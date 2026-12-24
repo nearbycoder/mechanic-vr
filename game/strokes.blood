@@ -4,6 +4,7 @@ namespace mechanic
 
 @derive(Copy)
 struct Effort {
+    traced: bool=false
     angle: f32=0.0
     travel: f32=0.0
 }
@@ -11,6 +12,7 @@ struct Effort {
 fn follow_stroke(mut e: Effort,s: Shop,step: u64,distance: f32,roll: f32) -> f32 {
     let reach=s.reach.to_f32()*0.01
     if step==STEP_TIGHTEN || step==STEP_REMOVE {
+        e.traced=true
         let change=bxr.input.wrap_angle(roll-e.angle)
         if change.abs()>=0.025 {
             let turn=if step==STEP_TIGHTEN { -change } else { change }

@@ -18,6 +18,10 @@ struct Stage {
     bench: bool=false
     part: u64=NO_PART
     work: f32=0.0
+    latched: bool=false
+    startAngle: f32=0.0
+    fulcrum: math.Vec3=math.Vec3.ZERO
+    plane: math.Quat=math.Quat.IDENTITY
     exercise: u64=0
     sector: u64=0
     weight: u64=5
@@ -152,35 +156,6 @@ fn bolt_point(m: Mount,p: u64,i: u64,n: u64) -> math.Vec3 {
     m.face.add(tangent.scale(cs(a)*x)).add(up.scale(sn(a)*radius-y))
 }
 
-fn fasteners(mut w: bxr.World,mut c: Automobile,s: Shop,show: bool) {
-    let p=s.selected
-    let d=s.parts[p]
-    let m=c.parts[p]
-    let n=if show && m.visible && d.state!=ON_BENCH { bolts(s.vehicle,p) } else { 0u64 }
-    let fitted_bolts=d.loose!=0 && d.state==REFIT
-    c.fastener=if n>0 && (fitted_bolts || d.loose!=all_bolts(s.vehicle,p)) { next_bolt(s,p,fitted_bolts) } else { NO_PART }
-    let q=rot_axis(m.normal)
-    for i in 0..6u64 {
-        let screw=c.screws[i]
-        let ring=c.studs[i]
-        let loose=flag(d.loose,i)
-        let ready=i<n && (loose==fitted_bolts)
-        w.set_shown(screw,i<n && !loose)
-        w.set_shown(ring,ready)
-        if i>=n { c.marks[i]=zero(); continue }
-        let pt=bolt_point(m,p,i,n).add(m.placed.sub(m.center))
-        let radius=clamp(m.size*0.15,0.012,0.027)
-        w.set_pos(screw,pt)
-        w.set_rot(screw,q)
-        w.set_scale(screw,v(radius*0.62,0.023,radius*0.62))
-        w.set_pos(ring,pt.add(m.normal.scale(0.011)))
-        w.set_rot(ring,q)
-        w.set_scale(ring,scale(radius))
-        w.set_material(ring,mat(if i==c.fastener { ACTIVE } else { ALLOY }))
-        c.marks[i]=locate(c,pt)
-    }
-}
-
 fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Body,dt: f32,dirty: bool,reset: bool) {
     let p0=s.selected
     let open=s.parts[P_HOOD].state==ON_BENCH && !b.bike
@@ -198,6 +173,7 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
     let move_all=dirty || before!=c.explode || previous!=c.hood || j.holding
     let benchRot=c.facing.conjugate().mul(ry(j.swivel)).mul(rx(j.tilt))
     let station=wheel_station(s)
+    let bolts_visible=highlight && s.view!=5 && p0<P_RAIL && s.tool!=T_SCANNER && s.tool!=T_LIFT && s.tool!=T_DYNO
     if station {
         let side=if (p0-P_TIRE_FL)/9%2==0 { -1.0f32 } else { 1.0f32 }
         let q=if s.tool==T_CHANGER { ry(j.work*TAU).mul(rz(side*HALF)) } else { ry(-side*HALF) }
@@ -224,8 +200,8 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
             m.motion=c.parts[p-1].motion
         }
         if m.visible!=visible || reset { w.set_shown(m.node,visible); m.visible=visible }
-        if is_rim(p) && (m.loose!=d.loose || reset) {
-            for lug in 0..bolts(b.id,p) { w.set_shown(c.lugs[(p-P_WHEEL_FL)/9*6+lug],!flag(d.loose,lug)) }
+        if is_rim(p) && (m.loose!=d.loose || dirty || reset) {
+            for lug in 0..bolts(b.id,p) { w.set_shown(c.lugs[(p-P_WHEEL_FL)/9*6+lug],!flag(d.loose,lug) && !(bolts_visible && selected && d.state!=ON_BENCH)) }
         }
         m.state=d.state
         m.loose=d.loose
@@ -278,8 +254,8 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
     c.aim=c.facing.mul_vec3(focus.rotation.mul_vec3(focus.normal))
     c.focus=locate(c,focus.placed)
     c.fsize=focus.size*focus.magnify*c.small
-    if move_all || wheel || s.view==5 || c.parts[p0].motion>0.0 {
-        fasteners(mut w,mut c,s,highlight && s.view!=5 && p0<P_RAIL && s.tool!=T_SCANNER && s.tool!=T_LIFT && s.tool!=T_DYNO)
+    if move_all || wheel || s.view==5 || c.parts[p0].motion>0.0 || c.turning.index<6 || (j.work>0.0 && j.exercise<6) {
+        stage_bolts(mut w,mut c,s,j,bolts_visible)
     }
 }
 

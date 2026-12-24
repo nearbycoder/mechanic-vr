@@ -2,6 +2,7 @@ import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
 import { rendererFor, meterFace, yardDecals, loadCourse, cluster, bodyDecals } from './graphics.js';
 import { updateInstruments } from './bench.js';
+import { wrenchPanel } from './turn.js';
 import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
@@ -62,6 +63,8 @@ async function boot() {
     stroke: (w) => display?.progress(w),
     feedback: (event, tool, ms) => {
       audio.play(event, tool, ms);
+      if (event === 'pawl') return pulse(0.147, 13);
+      if (event === 'detent') return pulse(0.89, 61);
       if (event !== 'park' && event !== 'drive')
         pulse(
           event === 'ok' ? 0.27 : event === 'error' ? 0.55 : tool === 2 ? 0.91 : 0.36,
@@ -221,6 +224,7 @@ async function boot() {
     if (s.view === 7 && s.settings & 2048 && !(app.xr && s.settings & 128)) cluster(r, sim.meter, s, now);
     if (s.view === 6 || s.view === 7) display.readings(r, now);
     updateInstruments(r, sim, display, now);
+    if (app.xr && app.stroke?.bolt < 6) wrenchPanel(r, app);
     display.performance(now, r);
     r.begin(x);
   }

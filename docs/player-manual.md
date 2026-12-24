@@ -37,6 +37,10 @@ Headset controls depend on the input profiles the browser exposes. With tracked 
 
 Enable **Settings → Physical tool strokes** for direct work. Aim at a highlighted bolt or touch it with a controller or tracked fingertip. Hold the trigger or pinch. Turn counterclockwise to loosen or clockwise to tighten. The ratchet keeps the progress from each working stroke as you bring your wrist back. A stationary hand does no work. Release early to cancel. For bolts on a screen, drag left to undo or right to tighten. The impact wrench runs under power.
 
+For a hands-on ratchet stroke, squeeze the grip to pick up the wrench. Bring the socket down onto a bolt, then hold the trigger. Swing your hand in an arc around the bolt. Short strokes work in tight spaces. A return stroke lets you reposition the handle without losing progress. Release the trigger to cancel and keep holding the grip to carry the wrench. Letting go returns a dropped tool to your kit after a short delay.
+
+The wrench fits a socket extension where it needs clearance. The head rises away from its washer as you loosen the threads. On refit, the reading stays low until the washer seats, then rises toward the setting. In the headset, the live value stays beside the bolt even when the tablet is hidden. Listen for the click and look for the next numbered target.
+
 With bare hands, squeeze and move a released component about 10 cm to pull it off or seat it. Increase **Reach** for shorter movements. Hold a damaged component on the bench by the grip alone to inspect it. Use the tablet to order the replacement. The named tablet buttons work even when you use physical strokes. **Single-tap strokes** turns off the motion requirement.
 
 ## How an assembly works

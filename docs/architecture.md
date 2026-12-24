@@ -46,6 +46,14 @@ Version 3 keeps the model, part and fleet dimensions. The importer expands the 7
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
+## Working a fastener
+
+[Fasteners](../game/fasteners.blood) reuse six sets of heads and spring clips and one active threaded shank. The pick targets stay fixed. Tool travel controls thread exposure, socket height and the rate of load buildup. The service step still validates the socket, torque and order before it changes the bit mask. Load values model the feel of the fictional fastener. They do not measure real hand force.
+
+[Tool handling](../game/handling.blood) defines the contact origin, handle offset and Blood XR compound rigid body for each grip. A loose tool interacts with the workbench and floor. A held socket can contact the mount directly. A trigger press at contact latches the plane through the bolt head, so moving the grip in an arc drives the ratchet. For distance selection, the signed rotation around the initial aim direction controls travel. Both routes and pointer dragging use [the same one-way stroke](../game/strokes.blood).
+
+Outside instrument views, words 130–137 hold bolt index, refit flag, rise in metres, shaft and handle angles, load in Nm, stroke progress and tool validation. Words 138–149 are XYZ triples for seat, engaged tip, drawn working end and handle. Words 150–153 give the drop timeout, gripping hand, latch state and extension length. [The headset display](../web/turn.js) and flat controls share the measurement.
+
 ## Electrical diagnosis and test values
 
 [Service readings](../game/readings.blood) calculate each component's measurement and its reference interval. Integer status fields use thousandths. The public UI receives a zero measurement until a test, inspection or repair identifies that part. These fields are derived from the vehicle and have no effect on save length.

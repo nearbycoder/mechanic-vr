@@ -181,6 +181,9 @@ async function directRepair(page) {
           state: s.parts[2].state,
           progress: pad.a.stroke?.progress,
           physical: pad.a.stroke?.physical,
+          rise: m[132],
+          swing: m[134],
+          load: m[135],
           next: s.nextStep,
           head: [...m.slice(114, 120)],
           target,
@@ -215,12 +218,15 @@ async function directRepair(page) {
     }
     r = await aim(bolt, 0.6);
     assert(r.progress > 0.22 && r.progress < 0.78, JSON.stringify(r));
+    assert(r.rise > 0.006 && Math.abs(r.swing - 0.6) < 0.038, JSON.stringify(r));
     if (!bolt) {
       await page.screenshot({ path: '.work/shots/quest3s-ratchet.png' });
       await page.waitForTimeout(820);
       assert.equal(await page.evaluate(() => pad.a.s.current.loose), 0);
     }
+    const beforeReturn = r.rise;
     r = await aim(bolt, 0.09);
+    assert(Math.abs(beforeReturn - r.rise) < 0.0003, JSON.stringify(r));
     assert(r.progress >= 0.39 && r.progress < 0.8, JSON.stringify(r));
     r = await aim(bolt, 0.945, 0, null, 13);
     assert.equal(r.loose, bolt === 0 ? 1 : 3, JSON.stringify(r));
@@ -266,6 +272,9 @@ async function directRepair(page) {
     await aim(bolt, 0, 0, ['trigger', 1]);
     r = await aim(bolt, 0.31);
     assert(r.progress < 0.09, JSON.stringify(r));
+    r = await aim(bolt, -0.416);
+    assert(r.load > 1 && r.load < 8 && r.rise < 0.0001, JSON.stringify(r));
+    if (!bolt) await page.screenshot({ path: '.work/shots/quest3s-torque.png' });
     r = await aim(bolt, -1.03, 0, null, 12);
     assert.equal(r.loose, bolt ? 0 : 2, JSON.stringify(r));
     await aim(bolt, -1.03, 0, ['trigger', 0]);

@@ -205,5 +205,23 @@
       },
       "seconds": 3
     }
+  },
+  {
+    "name": "pawl",
+    "args": {
+      "caption": {
+        "description": "Dry, close recorded mechanical sounds. True metal automotive 72-tooth ratchet socket wrench, cycling backward only two or three little teeth, with a long silent pause between each short chirr of the pawl. Four distinct, quick, crisp ticks separated by silence in a sound booth. Metal not plastic, not electronic. Isolated foley for video game tactile feedback. No voices, no music or other sounds."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "detent",
+    "args": {
+      "caption": {
+        "description": "Non-musical, clean realistic automotive workshop foley for a VR game. Close microphone on heavy steel click-type torque wrench. Three separated single decisive click-clunks as the handle cam breaks at set torque and springs back. Deep and dry metallic transients, mechanical tension and then silence, about two seconds apart. No ratcheting, no engine, no voices, no music, quiet sound booth."
+      },
+      "seconds": 6
+    }
   }
 ]

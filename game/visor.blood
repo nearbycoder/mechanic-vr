@@ -11,6 +11,7 @@ struct Pilot {
     root: bxr.Entity=VOID
     tablet: bxr.Entity=VOID
     screen: bxr.Entity=VOID
+    setting: bxr.Entity=VOID
     beams: [bxr.Entity;2]=[VOID;2]
     tips: [bxr.Entity;2]=[VOID;2]
     gloves: [Glove;2]=[Glove {};2]
@@ -52,6 +53,9 @@ fn build_visor(mut w: bxr.World) -> Pilot {
     soft(mut w,tablet,ENAMEL,RED,v(0.0,-PAD_H*0.5-0.019,-0.002),v(0.121,0.009,0.012))
     cylinder(mut w,tablet,ACTIVE,WHITE,v(0.0,PAD_H*0.5+0.016,-0.001),0.004,0.009,rx(HALF))
     let pilot=Pilot { tracker:bxr.input.Tracker.new(),moves:move moves,root:group,tablet,screen }
+    pilot.setting=piece(mut w,group,QUAD,DRIVE_GAUGE,WHITE,zero(),v(0.22,0.074,1.0))
+    w.set_pickable(pilot.setting,false)
+    w.set_shown(pilot.setting,false)
     for i in 0..2u64 {
         pilot.beams[i]=piece(mut w,group,LINE,MARK,0xc9e3ee,zero(),scale(0.001))
         pilot.tips[i]=piece(mut w,group,ORB,ACTIVE,WHITE,zero(),scale(0.006))
@@ -229,9 +233,7 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
             j.part=hit.part
             j.holding=true
         } else if a.grab.down && s.tool!=T_HANDS && p.hold==NO_PART {
-            k.pick=h
-            k.dropped=0.0
-            k.physical.teleport(k.object,a.grip.pos,a.grip.rot)
+            take_tool(mut k,s.tool,h,a.grip)
         } else if a.grab.down && hit.part==NO_PART && a.kind!=bxr.abi.HAND_TRACKED_HAND {
             p.moving=h
             p.offset=j.center
@@ -242,7 +244,9 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
     if a.select.down && k.pick==h {
         p.start=a.grip
         p.axis=if hit.distance==0.0 { c.aim.neg() } else { a.aim.forward() }
+        latch_socket(mut j,s,c,a,hit)
     }
+    if !a.select.held || k.pick!=h { j.latched=false }
     let delta=a.grip.pos.sub(p.start.pos)
     let turn=a.grip.rot.mul(p.start.rot.conjugate())
     let reach=s.reach.to_f32()*0.01
@@ -252,8 +256,9 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
         j.spin=turn.mul(p.object)
     }
     if k.pick==h {
-        k.drop_pos=a.grip.pos
-        k.drop_rot=a.grip.rot.mul(rx(-HALF))
+        let carried=hand_tool(s.tool,a.grip)
+        k.drop_pos=carried.pos
+        k.drop_rot=carried.rot
     }
     if p.moving==h {
         let z=p.offset.add(delta.scale(2.44*reach))
@@ -278,7 +283,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     // hand carrying a part when the browser returns to a flat display.
     if entered || !vr || p.old_view!=s.view || (s.active==0 && p.hand!=NO_PART) {
         p.hand=NO_PART;p.moving=NO_PART;p.hold=NO_PART
-        j.holding=false;j.part=NO_PART;j.leadHeld=false
+        j.holding=false;j.part=NO_PART;j.leadHeld=false;j.latched=false
         k.pick=NO_PART;k.dropped=0.0
     }
     if !vr {
@@ -326,7 +331,8 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let active=a.active && (test_bay || !p.moves.busy[h])
         draw_hand(mut w,p.gloves[h],f,a,h)
         if p.tracker.hands[h].menu.down { dock(mut p,f,s) }
-        let near=if active && s.view!=TRACK { glove_contact(c,s,a) } else { Hit {} }
+        let bit=if active && k.pick==h { bit_contact(c,s,hand_tool(s.tool,a.grip).pos) } else { Hit {} }
+        let near=if bit.part!=NO_PART { bit } else if active && s.view!=TRACK { glove_contact(c,s,a) } else { Hit {} }
         let direct=near.part!=NO_PART
         let hit=if direct { near } else if active && s.view!=TRACK { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
         let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
@@ -347,7 +353,8 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let spin=a.grip.rot.mul(p.start.rot.conjugate())
         // Viewed from the wrist, positive is counterclockwise. Project
         // around the tool's original axis so a drifting aim does not turn it.
-        let angle=-2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(p.axis),spin.w)
+        let angle=if j.latched { grip_angle(j,a.grip.pos)-j.startAngle }
+            else { -2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(p.axis),spin.w) }
         let d=offset
         p.cursor[d]=if over { uv.x } else { -1.0 }
         p.cursor[d+1]=if over { uv.y } else { -1.0 }
@@ -373,6 +380,21 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     w.set_pos(p.tablet,pad.pos)
     w.set_rot(p.tablet,pad.rot)
     w.set_shown(p.tablet,p.seen)
+    // Keep the active bolt and the gauge together when the user turns
+    // their head, even with the tablet stowed. Leave the socket visible.
+    let turning=c.turning.index<6 && j.work>0.0
+    w.set_shown(p.setting,turning)
+    if turning {
+        let height=clamp(f.head.pos.sub(c.turning.tip).length(),0.47,1.5)
+        let body=ry(bxr.input.heading(f.head))
+        let side=if option(s,5) { -1.0f32 } else { 1.0f32 }
+        let at=c.turning.tip.add(body.mul_vec3(v(side*0.089,0.182,0.0).scale(height)))
+        let back=body.conjugate().mul_vec3(f.head.pos.sub(at)).normalize_or_zero()
+        let q=body.mul(math.Quat.from_rotation_arc(math.Vec3.Z,back))
+        w.set_pos(p.setting,at)
+        w.set_rot(p.setting,q)
+        w.set_scale(p.setting,v(0.274*height,0.085625*height,1.0))
+    }
     p.cursor[48]=if p.seen { 1.0 } else { 0.0 }
     p.cursor[49]=if p.pinned { 1.0 } else { 0.0 }
     laid(mut p.cursor,50,f.head.pos)

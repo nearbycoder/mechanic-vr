@@ -2,6 +2,8 @@
 // as the Blood rig. Long sources loop inside a steady portion of the take.
 const clips = [
   'ratchet',
+  'pawl',
+  'detent',
   'metal',
   'meter',
   'impact',
@@ -56,6 +58,8 @@ const work = {
   20: 'meter',
 };
 const starts = {
+  pawl: [0.39, 2.181, 3.956],
+  detent: [0.152, 1.844, 3.961],
   shift: [0.247, 2.267, 4.039],
   crank: [0.747, 2.775, 4.365, 5.647],
   airline: [0.179],
@@ -180,6 +184,15 @@ export class GarageAudio {
   }
   async play(event, tool, ms = 560) {
     if (!this.ac || !this.volume || event === 'park' || event === 'drive' || event === 'dyno') return;
+    if (event === 'pawl' || event === 'detent') {
+      const release = event === 'pawl';
+      const at = this.a.sim.meter;
+      const pos = at[130] < 6 ? at.slice(141, 144) : at.slice(16, 19);
+      const offset = starts[event][this.counter++ % starts[event].length];
+      if (!(await this.cache[event])) return;
+      this.spawn(event, release ? 0.34 : 0.71, offset, pos, false, release ? 0.165 : 0.33);
+      return;
+    }
     const finishing = event === 'ok' || event === 'tool';
     const rig = this.a.s.view === 14;
     const name =

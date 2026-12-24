@@ -184,6 +184,14 @@ export class Director {
         }
         range = this.fit(Math.max(0.538, r * 3.988), Math.max(0.438, r * 3.111), 0.56, 2.2);
       }
+      if (s.station && [1, 2, 3, 4, 5].includes(s.tool)) {
+        // Frame both the working face and the handle sweep. Adjusting as
+        // the socket rises would move the target during a pointer gesture.
+        const space = s.tool === 3 ? 1.061 : 0.871;
+        const center = (s.selected === partId.battery ? 0.144 : 0.088) * scale;
+        at = at.map((v, i) => v + norm[i] * center);
+        range = Math.max(range, this.fit(space * 1.244 * scale, space * 0.878 * scale, 0.464, 2.36));
+      }
     } else if (s.view === 1) {
       yaw = v.bike ? 1.113 : v.mid ? pi + 0.225 : 0.157;
       pitch = v.bike ? 0.22 : 0.77;

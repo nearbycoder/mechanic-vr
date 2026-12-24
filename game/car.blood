@@ -100,8 +100,9 @@ struct Automobile {
     origin: math.Vec3=math.Vec3.ZERO
     facing: math.Quat=math.Quat.IDENTITY
     parts: Vec<Mount>=[]
-    screws: Vec<bxr.Entity>=[]
-    studs: Vec<bxr.Entity>=[]
+    screws: Vec<Screw>=[]
+    thread: bxr.Entity=VOID
+    turning: Turn=Turn {}
     lugs: [bxr.Entity;24]=[VOID;24]
     model: u64=NO_PART
     style: u64=0
@@ -165,10 +166,8 @@ fn build_car(mut w: bxr.World,mut car: Automobile,id: u64,style: u64) {
         w.set_pickable(print,false)
         car.footprints[corner]=print
     }
-    for _ in 0..6u64 {
-        car.screws.push(piece(mut w,base,HEX,ALLOY,LIGHT,zero(),scale(0.01)))
-        car.studs.push(piece(mut w,base,LOOP,ACTIVE,WHITE,zero(),scale(0.018)))
-    }
+    for _ in 0..6u64 { car.screws.push(make_screw(mut w,base)) }
+    car.thread=make_thread(mut w,base)
 }
 
 fn package_driveline(mut w: bxr.World,mut car: Automobile,b: Body) {

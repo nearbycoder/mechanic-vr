@@ -1,0 +1,172 @@
+/// The pick target is the seat, which stays fixed throughout a stroke. The
+/// threaded hardware and the tool contact move relative to that seat.
+namespace mechanic
+
+const DRIVE_GAUGE: u64=72
+
+@derive(Copy)
+struct Screw {
+    root: bxr.Entity=VOID
+    head: bxr.Entity=VOID
+    bolt: bxr.Entity=VOID
+    phillips: bxr.Entity=VOID
+    clip: bxr.Entity=VOID
+    washer: bxr.Entity=VOID
+    marker: bxr.Entity=VOID
+}
+
+@derive(Copy)
+struct Turn {
+    index: u64=NO_PART
+    refit: bool=false
+    rise: f32=0.0
+    spindle: f32=0.0
+    wrist: f32=0.0
+    extension: f32=0.0
+    load: f32=0.0
+    seat: math.Vec3=math.Vec3.ZERO
+    tip: math.Vec3=math.Vec3.ZERO
+    progress: f32=0.0
+    reject: u64=0
+}
+
+fn make_screw(mut w: bxr.World,parent: bxr.Entity) -> Screw {
+    let base=branch(mut w,parent)
+    let head=branch(mut w,base)
+    let bolt=branch(mut w,head)
+    let cross=branch(mut w,head)
+    let clip=branch(mut w,head)
+    let washer=piece(mut w,base,HOLLOW,SATIN,STEEL,v(0.0,0.0007,0.0),v(0.0128,0.002,0.0128))
+    let marker=piece(mut w,base,LOOP,ACTIVE,WHITE,v(0.0,0.012,0.0),scale(0.02))
+    form(mut w,bolt,HEX,ALLOY,STEEL,v(0.0,0.006,0.0),v(0.01,0.01,0.01))
+    form(mut w,bolt,HEX,MIRROR,LIGHT,v(0.0,0.0109,0.0),v(0.0091,0.0016,0.0091))
+    form(mut w,bolt,HEX,SATIN,GRAY,v(0.0,0.0117,0.0),v(0.0031,0.0004,0.0031))
+    // A witness mark gives a visible index on the top of the bolt.
+    box(mut w,bolt,ENAMEL,AMBER,v(0.0056,0.0118,0.0),v(0.005,0.0006,0.0017))
+    cylinder(mut w,cross,ALLOY,STEEL,v(0.0,0.0039,0.0),0.009,0.006)
+    cylinder(mut w,cross,TRIM,LIGHT,v(0.0,0.0067,0.0),0.0081,0.0018)
+    for turn in [0.0f32,HALF] {
+        box(mut w,cross,ROUGH,BLACK,v(0.0,0.0078,0.0),v(0.0028,0.0007,0.0124),ry(turn))
+    }
+    // Spring clips have two ears to squeeze together with the pliers.
+    form(mut w,clip,HOLLOW,ALLOY,STEEL,v(0.0,0.005,0.0),v(0.012,0.008,0.012))
+    for side in [-1.0f32,1.0] {
+        box(mut w,clip,ENAMEL,BRASS,v(side*0.005,0.011,0.005),v(0.003,0.013,0.01),rz(-side*0.141))
+    }
+    w.set_shown(base,false)
+    Screw { root:base,head,bolt,phillips:cross,clip,washer,marker }
+}
+
+fn make_thread(mut w: bxr.World,parent: bxr.Entity) -> bxr.Entity {
+    // Only the active screw needs an exposed shank. The helix is the same
+    // indexed mesh as the suspension spring with a smaller pitch.
+    let shaft=branch(mut w,parent)
+    cylinder(mut w,shaft,SATIN,GRAY,v(0.0,-0.013,0.0),0.0047,0.03)
+    form(mut w,shaft,HELIX,TRIM,STEEL,v(0.0,-0.015,0.0),v(0.006,0.0044,0.006))
+    w.set_shown(shaft,false)
+    shaft
+}
+
+fn shank_scale(p: u64) -> f32 {
+    if PART_SOCKET[p]==0 { return 0.94 }
+    71.0*bit_radius(PART_SOCKET[p])
+}
+
+/// Give the handle room to swing past the fender, sill or wheel arch.
+/// Choose one length at the seat so it never changes during a stroke.
+fn extension_length(m: Mount,b: Body,at: math.Vec3) -> f32 {
+    if b.bike { return 0.0 }
+    let length=if m.normal.y>0.8 { b.deck+0.012-at.y }
+        else if m.normal.y< -0.8 { at.y-b.sill-0.02 }
+        else if m.normal.x.abs()>0.6 { b.wide-at.x.abs() }
+        else { 0.0f32 }
+    if length>0.22 { return 0.296 }
+    if length>0.119 { return 0.191 }
+    if length>0.04 { return 0.116 }
+    if length>0.0 { return 0.064 }
+    0.0
+}
+
+fn bolt_travel(s: Shop,j: Stage,i: u64,refit: bool,at: math.Vec3,axis: math.Vec3,scale: f32) -> Turn {
+    let t=j.work
+    let p=s.selected
+    let clip=PART_TOOL[p]==T_PLIERS
+    let cross=PART_TOOL[p]==T_DRIVER
+    let reverse=if refit { -1.0f32 } else { 1.0f32 }
+    let reach=shank_scale(p)
+    let normalized=if refit { 1.0-t } else { t }
+    // After breaking free the fastener spins without a heavy load. On
+    // installation the torque climbs when the washer meets its seat.
+    let fraction=clamp((normalized-0.154)/0.846,0.0,1.0)
+    let rise=if clip { smooth(clamp((normalized-0.5)*2.0,0.0,1.0))*0.019 } else { fraction*0.024 }
+    let offset=if clip { 0.008f32 } else if cross { 0.012f32 } else { 0.001f32 }
+    let engaged=if refit { s.torque.to_f32() } else { PART_NM[p].to_f32() }
+    let load=if PART_NM[p]==0 { 0.0f32 }
+        else if refit { engaged*(0.064*t+0.936*smooth(clamp((t-0.726)/0.274,0.0,1.0))) }
+        else { engaged*(0.08*(1.0-t)+0.92*smooth(clamp(t/0.115,0.0,1.0))*(1.0-smooth(clamp((t-0.13)/0.15,0.0,1.0)))) }
+    let spin=if clip { 0.0f32 } else { 5.44*TAU*fraction }
+    let ratchet=if s.tool==T_IMPACT || s.tool==T_PLIERS { 0.0f32 }
+        else if option(s,10) && j.effort.traced { j.effort.angle }
+        else if s.tool==T_DRIVER { spin }
+        else { reverse*(-0.56*cs(t*HALF*6.0)+0.263*t) }
+    let reject=check_tool(s,p,if refit { STEP_TIGHTEN } else { STEP_REMOVE })
+    let lift=if reject==ERR_SOCKET || reject==ERR_TOOL { 0.0f32 } else { rise*reach*scale }
+    Turn { index:i,refit,rise:lift,spindle:spin,wrist:ratchet,load,seat:at,
+        tip:at.add(axis.scale(lift+offset*reach*scale)),progress:t,reject }
+}
+
+fn stage_bolts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,show: bool) {
+    let p=s.selected
+    let d=s.parts[p]
+    let m=c.parts[p]
+    let n=if show && m.visible && d.state!=ON_BENCH { bolts(s.vehicle,p) } else { 0u64 }
+    let refit=d.loose!=0 && d.state==REFIT
+    c.fastener=if n>0 && (refit || d.loose!=all_bolts(s.vehicle,p)) { next_bolt(s,p,refit) } else { NO_PART }
+    let q=rot_axis(m.normal)
+    let k=shank_scale(p)
+    let clip=PART_TOOL[p]==T_PLIERS
+    let cross=PART_TOOL[p]==T_DRIVER
+    c.turning=Turn {}
+    for i in 0..6u64 {
+        let screw=c.screws[i]
+        w.set_shown(screw.root,i<n)
+        if i>=n { c.marks[i]=zero(); continue }
+        let loose=flag(d.loose,i)
+        let ready=loose==refit
+        let working=ready && j.work>0.0 && j.exercise==i
+        let pt=bolt_point(m,p,i,n).add(m.placed.sub(m.center))
+        c.marks[i]=locate(c,pt)
+        let a=i.to_f32()*0.4363
+        let height=0.0f32
+        if working {
+            let turn=bolt_travel(s,j,i,refit,c.marks[i],c.aim,c.small)
+            if socket_ready(s.tool) && c.explode<0.3 {
+                turn.extension=extension_length(m,profile(s.vehicle),pt)
+            }
+            c.turning=turn
+            height=turn.rise/c.small
+            if turn.reject!=ERR_SOCKET && turn.reject!=ERR_TOOL { a+=turn.spindle }
+            if !clip {
+                w.set_pos(c.thread,pt.add(m.normal.scale(height)))
+                w.set_rot(c.thread,q.mul(ry(a)))
+                w.set_scale(c.thread,scale(k))
+            }
+        }
+        w.set_pos(screw.root,pt)
+        w.set_rot(screw.root,q)
+        w.set_shown(screw.head,!loose || working)
+        w.set_shown(screw.bolt,!clip && !cross)
+        w.set_shown(screw.clip,clip)
+        w.set_shown(screw.phillips,cross)
+        w.set_shown(screw.washer,!clip && (!loose || working))
+        w.set_scale(screw.washer,v(0.0126*k,0.002,0.0126*k))
+        w.set_pos(screw.head,v(0.0,height,0.0))
+        w.set_rot(screw.head,ry(a))
+        w.set_scale(screw.head,scale(k))
+        w.set_shown(screw.marker,ready)
+        w.set_scale(screw.marker,scale(maxf(0.018*k,clamp(m.size*0.15,0.014,0.027))))
+        w.set_pos(screw.marker,v(0.0,0.011+height,0.0))
+        w.set_material(screw.marker,mat(if i==c.fastener || working { ACTIVE } else { ALLOY }))
+    }
+    w.set_shown(c.thread,!clip && c.turning.index<6 && c.turning.rise>0.0001)
+}

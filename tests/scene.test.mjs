@@ -484,3 +484,148 @@ test('all fitted wheel bolts stay pickable when changing the factory center, off
     sim.require('ABANDON');
   }
 });
+
+test('the real socket turns on a fixed seat, ratchet return preserves thread travel, torque builds on refit', async () => {
+  const sim = await game();
+  sim.require('ACCEPT', 1, 0);
+  sim.require('OPTIONS', 1029);
+  sim.require('PULL');
+  sim.require('SELECT', id.battery);
+  sim.require('ASSIST', 1);
+  sim.require('VIEW', 1, 1);
+  sim.pose(0.31, 0.18, -0.66, 0.82, 0.66);
+  eye(sim);
+  const m = sim.meter;
+  const seat = [...m.subarray(24, 27)];
+  const normal = [...m.subarray(20, 23)];
+  const stroke = (step, angle) => {
+    const f = sim.effort(step, 0, angle);
+    sim.stroke(Math.max(0.001, f), 0);
+    eye(sim);
+    assert.equal(m[130], 0);
+    near(m[134], angle);
+    assert.deepEqual([...m.slice(24, 27)], seat);
+    assert.deepEqual([...m.slice(138, 141)], seat);
+    for (let i = 0; i < 3; i++) near(m[141 + i], m[144 + i], 1e-6);
+    return f;
+  };
+  assert.equal(stroke('REMOVE', -0.334), 0);
+  near(m[132], 0);
+  assert(stroke('REMOVE', 0.23) > 0.42);
+  const rise = m[132],
+    spin = m[133],
+    handle = m.slice(147, 150);
+  assert(rise > 0.003 && spin > 4);
+  near(m[135], 0.3, 0.1);
+  for (let i = 0; i < 3; i++) near(m[141 + i], seat[i] + normal[i] * rise);
+  stroke('REMOVE', -0.21);
+  near(m[132], rise);
+  near(m[133], spin);
+  assert.notDeepEqual(m.slice(147, 150), handle);
+  sim.stroke();
+  eye(sim);
+  assert.equal(m[130], 255);
+  assert.equal(sim.s.current.loose, 0);
+  sim.require('SETTING', 30, 8);
+  stroke('REMOVE', 0.75);
+  near(m[132], 0);
+  assert.notEqual(m[137], 0);
+  sim.stroke();
+  sim.require('ASSIST', 1);
+  for (const i of [0, 1]) sim.require('REMOVE', i);
+  sim.require('ASSIST', 1);
+  sim.require('PULL');
+  sim.require('SEAT');
+  sim.require('ASSIST', 1);
+  assert.equal(sim.s.tool, t.torque);
+  stroke('TIGHTEN', 0);
+  const height = m[132];
+  assert(height > rise && m[131] === 1);
+  stroke('TIGHTEN', -0.46);
+  assert(m[132] < height && m[135] < 1);
+  stroke('TIGHTEN', -0.76);
+  assert(m[132] === 0 && m[135] > 2 && m[135] < 8);
+  stroke('TIGHTEN', -1.12);
+  near(m[135], 8);
+  sim.require('TIGHTEN', 0);
+  eye(sim);
+  assert.equal(m[130], 255);
+  assert.equal(sim.s.current.loose, 2);
+});
+test('a socket can contact a bolt while the controller ray misses, and a free tool falls out of the hand', async () => {
+  const sim = await game();
+  sim.require('ACCEPT', 1, 0);
+  sim.require('OPTIONS', 1029);
+  sim.require('PULL');
+  sim.require('SELECT', id.battery);
+  sim.require('ASSIST', 1);
+  sim.require('VIEW', 1, 1);
+  eye(sim, true, 40);
+  const m = sim.meter,
+    b = sim.x.input;
+  const camera = b.slice(0, abi.IN_HANDS),
+    off = abi.IN_HANDS + abi.HAND_STRIDE;
+  const move = (point, grip, ticks = 14, trigger = 0) => {
+    for (let i = 0; i < ticks; i++) {
+      b.set(camera);
+      b.set([0, 1.25, 0, 0, 0, 0, 1], abi.IN_HEAD);
+      const room = point.map((v, i) => v - m[114 + i] + (i === 1 ? 1.25 : 0));
+      b[off + abi.HAND_KIND] = abi.HAND_CONTROLLER;
+      b[off + abi.HAND_TRACKED] = abi.TRACKED_GRIP | abi.TRACKED_AIM;
+      b.set([...room, 0, 0, 0, 1], off + abi.HAND_GRIP);
+      b.set([...room, 0, 1, 0, 0], off + abi.HAND_AIM);
+      b[off + abi.HAND_SQUEEZE] = grip;
+      b[off + abi.HAND_TRIGGER] = trigger;
+      advance(sim, 1 / 90);
+    }
+  };
+  const mark = [...m.slice(24, 27)],
+    point = [mark[0], mark[1] + 0.073, mark[2] + 0.209];
+  move(point, 0);
+  assert(m[91] > 5);
+  move(point, 1, 32);
+  assert.equal(m[151], 1);
+  assert.deepEqual([...m.slice(90, 92)], [id.battery, 0]);
+  assert.equal(m[126], 1);
+  for (let i = 0; i < 3; i++) {
+    near(m[144 + i], mark[i], 0.005);
+    near(m[147 + i], point[i], 0.005);
+  }
+  // The controller stays unrotated. A circular movement alone can work
+  // the engaged handle, including its return without loosening the bolt.
+  move(point, 1, 5, 1);
+  assert.equal(m[152], 1);
+  const swing = (rad) => {
+    const at = [mark[0] + Math.sin(rad) * 0.209, point[1] + 0.116, mark[2] + Math.cos(rad) * 0.209];
+    move(at, 1, 7, 1);
+    near(m[99], rad, 0.011);
+    const progress = sim.effort('REMOVE', 0, m[99]);
+    sim.stroke(progress, 0);
+    move(at, 1, 7, 1);
+    near(m[153], 0.116);
+    near(m[147], at[0], 0.003);
+    near(m[149], at[2], 0.003);
+    return progress;
+  };
+  const fraction = swing(0.59);
+  assert(fraction > 0.45 && fraction < 0.61);
+  near(swing(0.13), fraction);
+  sim.stroke();
+  move(point, 1, 4);
+  assert.equal(m[152], 0);
+  assert.equal(sim.s.current.loose, 0);
+  move(point, 0, 67);
+  assert.equal(m[151], 255);
+  assert(m[150] > 1);
+  assert(m[148] < 0.21);
+  assert(m[51] > 0);
+  move(point, 0, 187);
+  assert.equal(m[150], 0);
+  for (const tool of [t.impact, t.pliers, t.washer, t.driver, t.meter, t.torque, t.ratchet]) {
+    sim.require('TOOL', tool);
+    move(point, 1, 9);
+    assert.equal(m[151], 1);
+    for (let i = 0; i < 3; i++) near(m[147 + i], point[i], 0.002);
+    move(point, 0, 2);
+  }
+});

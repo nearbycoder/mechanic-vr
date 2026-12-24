@@ -41,7 +41,26 @@ async function desktop({ page: p, url }) {
   await p.reload();
   await loaded(p);
   await top(p, /bolt 2/i);
-  await act(p, 'bolt:1');
+  await click(p, 'page:options');
+  await click(p, 'toggle:10');
+  await click(p, 'page:service');
+  const turn = async (direction) => {
+    await fast.waitFor();
+    await fast.hover();
+    const rect = await fast.boundingBox();
+    const x = rect.x + rect.width / 2,
+      y = rect.y + rect.height / 2;
+    const drag = (n) => p.mouse.move(x + direction * n, y, { steps: 5 });
+    await p.mouse.down();
+    await drag(direction === -1 ? 38 : 41);
+    await p.locator('#hold-label').filter({ hasText: /Nm/ }).waitFor();
+    await shot(p, direction === -1 ? 'full-ratchet' : 'full-torque');
+    await drag(3);
+    await drag(43);
+    await p.mouse.up();
+    await p.locator('#hold').waitFor({ state: 'hidden' });
+  };
+  await turn(-1);
   await top(p, /Remove 12/i);
   await act(p, 'service:PULL');
   await top(p, /Buy/);
@@ -52,7 +71,8 @@ async function desktop({ page: p, url }) {
   assert.match(await p.locator('#career').innerText(), /755/);
   await act(p, 'service:SEAT');
   await top(p, /Torque bolt 1/i);
-  await act(p, 'service:TIGHTEN');
+  await turn(1);
+  await top(p, /Torque bolt 2/i);
   await act(p, 'service:TIGHTEN');
   await top(p, /Close Hood/i);
   await act(p, 'service:SEAT');

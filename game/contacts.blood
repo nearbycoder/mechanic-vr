@@ -84,7 +84,7 @@ fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
 }
 
 fn animated(op: u64) -> bool {
-    op==DO_SCAN || op==DO_TEST || op==DO_REMOVE || op==DO_TIGHTEN || op==DO_FIX || op==DO_BALANCE ||
+    op==DO_SCAN || op==DO_TEST || op==DO_FIX || op==DO_BALANCE ||
         op==DO_PIN || op==DO_PULL || op==DO_SEAT || op==DO_LIFT || op==DO_BRUSH
 }
 
@@ -99,12 +99,22 @@ fn animate(mut g: Game,op: u64,index: u64) {
         g.stage.left=0.0
         g.stage.holding=false
         g.stage.work=0.0
+        g.stage.effort=Effort {}
+        if g.kit.solid!=g.shop.tool { g.kit.pick=NO_PART;g.kit.dropped=0.0 }
+    }
+    // A host stroke has already animated the hardware and tool up to the
+    // commitment point. Avoid playing a second turn after removing a bolt.
+    if op==DO_REMOVE || op==DO_TIGHTEN {
+        g.stage.left=0.0
+        g.stage.work=0.0
+        g.stage.effort=Effort {}
+        return
     }
     if !animated(op) { return }
-    let seconds=if op==DO_FIX { 0.717f32 } else if op==DO_REMOVE || op==DO_TIGHTEN { 0.31f32 } else { 0.43f32 }
+    let seconds=if op==DO_FIX { 0.717f32 } else { 0.43f32 }
     g.stage.duration=seconds
     g.stage.left=if option(g.shop,2) { 0.0 } else { seconds }
-    g.stage.exercise=if op==DO_REMOVE || op==DO_TIGHTEN { index } else if op==DO_BRUSH { BRUSH_MARK+index } else { NO_PART }
+    g.stage.exercise=if op==DO_BRUSH { BRUSH_MARK+index } else { NO_PART }
     g.stage.holding=false
     g.stage.work=0.0
 }
@@ -129,6 +139,25 @@ fn scene(g: Game,mut d: [f32]) {
     if d.len()>=130 {
         d[128]=c.lamps.state.to_f32()
         d[129]=c.model.to_f32()
+    }
+    if d.len()>=160 && !instrument_bay(g.shop) {
+        let turn=c.turning
+        d[130]=turn.index.to_f32()
+        d[131]=if turn.refit { 1.0 } else { 0.0 }
+        d[132]=turn.rise
+        d[133]=turn.spindle
+        d[134]=turn.wrist
+        d[135]=turn.load
+        d[136]=turn.progress
+        d[137]=turn.reject.to_f32()
+        laid(mut d,138,turn.seat)
+        laid(mut d,141,turn.tip)
+        laid(mut d,144,g.kit.at)
+        laid(mut d,147,g.kit.handle)
+        d[150]=g.kit.dropped
+        d[151]=g.kit.pick.to_f32()
+        d[152]=if g.stage.latched { 1.0 } else { 0.0 }
+        d[153]=turn.extension
     }
     laid(mut d,42,c.desk)
     d[45]=c.elevation

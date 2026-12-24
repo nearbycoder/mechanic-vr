@@ -20,6 +20,7 @@ import {
 import { clamp } from './graphics.js';
 import { PowerChart } from './dyno.js';
 import { benchReadout } from './bench.js';
+import { toolReading } from './turn.js';
 
 export const byId = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -355,7 +356,7 @@ export class Display {
   targets(cam, m) {
     for (const [el, at] of this.points || []) {
       const [x, y, d] = cam.project(m.subarray(at, at + 3));
-      el.hidden = d < 0.04 || x < 0 || x > 1 || y < 0 || y > 1 || !m[63];
+      el.hidden = d < 0.04 || x < 0 || x > 1 || y < 0 || y > 1 || !m[63] || (at >= 24 && !!this.a.stroke);
       if (!el.hidden) {
         el.style.left = x * 100 + '%';
         el.style.top = y * 100 + '%';
@@ -370,9 +371,14 @@ export class Display {
   progress(w) {
     this.hold.hidden = !w;
     if (!w) return;
-    if (w.progress === 0)
-      byId('hold-label').textContent = w.instruction || serviceLabel(this.a.s, w.step, w.part, w.bolt);
-    this.hold.querySelector('i').style.width = w.progress * 100 + '%';
+    const reading = toolReading(this.a);
+    const bar = this.hold.querySelector('i');
+    bar.style.background = reading?.tone || '';
+    bar.style.width = w.progress * 100 + '%';
+    const verb = w.instruction || serviceLabel(this.a.s, w.step, w.part, w.bolt);
+    const line = reading ? verb + ' · ' + reading.value : verb;
+    const target = byId('hold-label');
+    if (target.textContent !== line) target.textContent = line;
   }
   training(now, force = false) {
     if (!this.rig || (!force && (this.a.xr || now < this.nextRig))) return;

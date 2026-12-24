@@ -104,7 +104,8 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
           if (part < parts.length && (down || grabPart)) app.stageInput({ part, bolt }, name);
         }
       }
-      if ((!held && !grab) || !live) {
+      const releaseTool = !held && hand.held && grab && app.stroke?.source === name && app.stroke.bolt < 6;
+      if ((!held && !grab) || !live || releaseTool) {
         if (hand.held || hand.grab)
           app.release(
             name,

@@ -444,13 +444,19 @@ export class Workshop {
       physical,
       instruction,
       click: 0,
+      handle: 0,
+      returnTravel: 0,
+      soundAt: 0,
       progress: 0,
       manual: 0,
       delta: [0, 0, 0],
       ...extra,
     };
     this.sim.stroke(0.001, index);
-    this.hooks.feedback?.(step, s.tool, length);
+    if (physical && turning) {
+      this.sim.effort(step, 0, 0);
+      this.hooks.feedback?.('tool', s.tool);
+    } else this.hooks.feedback?.(step, s.tool, length);
     this.hooks.stroke?.(this.stroke);
     return true;
   }
@@ -458,6 +464,18 @@ export class Workshop {
     const w = this.stroke;
     if (!w) return;
     const amount = this.sim.effort(w.step, distance, angle);
+    if (w.physical && (w.tool === toolId.ratchet || w.tool === toolId.torque)) {
+      const diff = angle - w.handle;
+      const change = Math.atan2(Math.sin(diff), Math.cos(diff));
+      w.handle = angle;
+      w.returnTravel += Math.max(0, w.step === 'TIGHTEN' ? change : -change);
+      const now = performance.now();
+      if (w.returnTravel >= 0.103 && now > w.soundAt) {
+        w.soundAt = now + 88;
+        w.returnTravel = 0;
+        this.hooks.feedback?.('pawl', w.tool, 122);
+      }
+    }
     w.manual = Math.max(w.manual, amount);
     if (w.bolt !== 255 && w.tool !== toolId.impact && Math.floor(amount * 6) > w.click) {
       w.click = Math.floor(amount * 6);
@@ -676,7 +694,7 @@ export class Workshop {
                 ? 'Cleaned. Finish the repair.'
                 : serviceLabel(s, w.step, s.selected, w.bolt) + ' ✓';
       this.message(msg, w.step === 'TEST' && bad(s.current) ? 'warn' : 'good');
-      this.hooks.feedback?.('ok', w.tool);
+      this.hooks.feedback?.(w.step === 'TIGHTEN' && w.tool === toolId.torque ? 'detent' : 'ok', w.tool);
       this.afterWork();
     } else this.redraw();
   }

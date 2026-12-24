@@ -1,0 +1,107 @@
+/// Grips, rigid bodies and the drawn tool use the same coordinate system.
+/// The origin of each tool is the part of it that touches the work.
+namespace mechanic
+
+fn pistol(t: u64) -> bool {
+    t==T_IMPACT || t==T_SANDER || t==T_WELDER || t==T_POLISH || t==T_SPRAY
+}
+
+fn tool_handle(t: u64) -> math.Vec3 {
+    if t==T_RATCHET || t==T_TORQUE { return v(if t==T_RATCHET { 0.209 } else { 0.358 },0.073,0.0) }
+    if t==T_DRIVER { return v(0.0,0.202,0.0) }
+    if t==T_PLIERS { return v(0.0,0.156,0.0) }
+    if t==T_CHANGER { return v(0.0,0.281,0.0) }
+    if pistol(t) { return v(0.104,if t==T_SPRAY { 0.265 } else { 0.161 },0.0) }
+    if t==T_WASHER || t==T_DRAIN { return v(0.217,0.083,0.0) }
+    if t==T_SCANNER || t==T_DYNO || t==T_BALANCER { return v(0.209,0.147,0.0) }
+    if t==T_METER || t==T_GAUGE { return v(0.122,0.141,0.0) }
+    v(0.0,0.077,0.0)
+}
+
+fn hand_tool(t: u64,grip: bxr.input.Pose) -> bxr.input.Pose {
+    // Handle along local +Z points toward the player, with the socket
+    // facing down. Upright controls keep their screens facing the player.
+    let q=if t==T_RATCHET || t==T_TORQUE { ry(-HALF) }
+        else if t==T_DRIVER || t==T_PLIERS || t==T_CHANGER { rx(HALF) }
+        else if pistol(t) { rx(HALF).mul(ry(-HALF)) }
+        else { q0() }
+    let rot=grip.rot.mul(q)
+    bxr.input.Pose { pos:grip.pos.sub(rot.mul_vec3(tool_handle(t))),rot }
+}
+
+/// When the player actually places a held socket on the bolt, measure the
+/// arc of the hand around its axis. Ray usage permits a wrist twist instead.
+fn grip_angle(j: Stage,grip: math.Vec3) -> f32 {
+    let delta=j.plane.conjugate().mul_vec3(grip.sub(j.fulcrum))
+    if delta.x*delta.x+delta.z*delta.z<0.0025 { return j.startAngle+j.effort.angle }
+    std.f32.atan2(-delta.z,delta.x)
+}
+
+fn latch_socket(mut j: Stage,s: Shop,c: Automobile,a: bxr.interact.Actor,hit: Hit) {
+    j.latched=false
+    if (s.tool!=T_RATCHET && s.tool!=T_TORQUE) || hit.bolt>=6 || hit.distance>0.0 || !option(s,10) { return }
+    if bit_contact(c,s,hand_tool(s.tool,a.grip).pos).bolt!=hit.bolt { return }
+    j.plane=c.facing.mul(rot_axis(c.parts[s.selected].normal))
+    j.fulcrum=c.marks[hit.bolt]
+    j.startAngle=grip_angle(j,a.grip.pos)
+    j.latched=true
+}
+
+fn tool_solid(t: u64,mut world: bxr.phys.Physics) -> bxr.phys.BodyId {
+    let body=bxr.phys.Body { shape:.Nothing,friction:0.69,restitution:0.184,angular_damping:0.417 }
+    let handle=tool_handle(t)
+    if t==T_RATCHET || t==T_TORQUE {
+        let x=handle.x
+        return world.add_pieces(body,[
+            bxr.phys.Piece { shape:.Capsule { radius:0.027,half:0.021 },pos:v(0.0,0.049,0.0),mass:0.266 }
+            bxr.phys.Piece { shape:.Capsule { radius:0.015,half:x*0.5-0.027 },pos:v(x*0.5,0.073,0.0),rot:rz(HALF),mass:1.14*x }
+            bxr.phys.Piece { shape:.Capsule { radius:0.025,half:if t==T_RATCHET { 0.054 } else { 0.088 } },pos:handle,rot:rz(HALF),mass:0.151 }
+        ])
+    }
+    if pistol(t) {
+        return world.add_pieces(body,[
+            bxr.phys.Piece { shape:.Capsule { radius:0.043,half:handle.y*0.45 },pos:v(0.0,handle.y*0.62,0.0),mass:0.92 }
+            bxr.phys.Piece { shape:.Capsule { radius:0.026,half:0.063 },pos:handle,rot:rz(HALF),mass:0.237 }
+            bxr.phys.Piece { shape:.Box { half:v(0.035,0.056,0.046) },pos:handle.add(v(0.083,0.016,0.0)),mass:0.32 }
+        ])
+    }
+    if t==T_DRIVER || t==T_CHANGER || t==T_PLIERS {
+        return world.add_pieces(body,[
+            bxr.phys.Piece { shape:.Capsule { radius:0.011,half:handle.y*0.45 },pos:handle.scale(0.45),mass:0.091 }
+            bxr.phys.Piece { shape:.Capsule { radius:if t==T_PLIERS { 0.044 } else { 0.023 },half:0.06 },pos:handle,mass:0.135 }
+        ])
+    }
+    if t==T_WASHER || t==T_DRAIN {
+        return world.add_pieces(body,[bxr.phys.Piece { shape:.Box { half:v(0.211,0.054,0.147) },pos:v(0.0,0.044,0.0),mass:0.841 }])
+    }
+    if t==T_SCANNER || t==T_METER || t==T_GAUGE || t==T_BALANCER || t==T_DYNO {
+        return world.add_pieces(body,[bxr.phys.Piece { shape:.Box { half:v(if handle.x<0.2 { 0.069 } else { 0.121 },0.092,0.034) },pos:v(0.122,0.193,0.0),mass:0.482 }])
+    }
+    world.add_pieces(body,[bxr.phys.Piece { shape:.Capsule { radius:0.041,half:0.067 },pos:handle,mass:0.348 }])
+}
+
+fn take_tool(mut k: Kit,t: u64,hand: u64,pose: bxr.input.Pose) {
+    let carried=hand_tool(t,pose)
+    k.pick=hand
+    k.dropped=0.0
+    if k.solid!=t {
+        if k.solid!=NO_PART { k.physical.remove(k.object) }
+        k.object=tool_solid(t,mut k.physical)
+        k.solid=t
+    }
+    k.physical.teleport(k.object,carried.pos,carried.rot)
+}
+
+fn bit_contact(c: Automobile,s: Shop,touch: math.Vec3) -> Hit {
+    let h=Hit {}
+    let p=s.selected
+    if c.fastener>=6 || s.focus==0 || s.view==5 || s.view==10 || s.view==YARD || s.view==SURFACE || instrument_bay(s) { return h }
+    if !socket_ready(s.tool) && s.tool!=T_DRIVER && s.tool!=T_PLIERS { return h }
+    let radius=clamp(0.032*s.reach.to_f32()*0.01,0.024,0.051)
+    for i in 0..bolts(s.vehicle,p) {
+        if flag(s.parts[p].loose,i)!=(s.parts[p].state==REFIT) { continue }
+        let dist=touch.sub(c.marks[i]).length_sq()
+        if dist<radius*radius && dist<h.score { h=Hit { part:p,bolt:i,distance:0.0,score:dist } }
+    }
+    h
+}

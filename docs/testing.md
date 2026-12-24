@@ -6,7 +6,8 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | --- | --- |
 | `blood test game` | Fit, service bounds, mesh slot reuse and teardown of every modeled vehicle |
 | `npm test` | Compiled simulation, service controls, full teardowns, each type of fault, all 72 commissions, payments, migrations, direct contact, pose changes, both courses for all 18 vehicles and distribution checks |
-| `npm run test:browser` | Guided starter through invoice, reload between bolts, EV customization, exploded view, tools, throttle chart and presets, road controls, export, portrait and landscape touch controls |
+| `npm run test:browser` | Guided starter through invoice, reload between bolts, manual ratchet and torque strokes, EV customization, exploded view, tools, throttle chart and presets, road controls, export, portrait and landscape touch controls |
+| `node --test tests/scene.test.mjs` | Pick targets, moving hardware, physical socket contact, handle swing, torque buildup, tool drops, light states, orientation, fixture geometry and bodywork |
 | `node --test tests/inspection.test.mjs` | Four-stroke kinematics, 178 cylinder, gearbox and EV channels, cutaway isolation, bank-specific repairs, measurements across saves and mesh reuse |
 | `node --test tests/fluids.test.mjs` | All 66 fluid circuits, wrong grade, overfill, air purge, cancellation, missing parts, save boundaries and flow consistency at three frame rates |
 | `node --test tests/circuit.test.mjs` | 1,594 fitted fault cases, 230 electrical combinations, reversed polarity, current and voltage drops, open circuits, range selection, two independent leads and interruption |
