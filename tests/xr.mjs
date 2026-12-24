@@ -46,7 +46,8 @@ async function interact(page, cmd) {
     // Aim an unrotated ray at the selected physical spot on the display.
     const y = (0.5 - v) * 0.631,
       x = (u - 0.5) * 0.566;
-    let px = m[122] - m[114] + x * Math.cos(0.468) - Math.sin(0.468) * Math.sin(0.146) * y;
+    const angle = sim.s.view === 7 && sim.s.settings & 2048 && !(sim.s.settings & 128) ? -0.82 : 0.468;
+    let px = m[122] - m[114] + x * Math.cos(angle) - Math.sin(angle) * Math.sin(0.146) * y;
     let py = m[123] - m[115] + 1.25 + y * Math.cos(0.146);
     h.position.set(px, py, -0.272);
     const loop = async (n) => {
@@ -275,6 +276,73 @@ async function directRepair(page) {
   );
 }
 
+async function physicalDrive(page) {
+  const press = async (cmd) => {
+    if (!(await page.evaluate((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd)))
+      await interact(page, '@next');
+    return interact(page, cmd);
+  };
+  await press('page:course');
+  await press('roadView:1');
+  await press('drive:0');
+  await page.waitForFunction(
+    () => pad.a.s.view === 7 && Math.abs(pad.a.sim.meter[115] - pad.a.sim.meter[33]) < 0.005,
+  );
+  await page.screenshot({ path: '.work/shots/quest-cockpit.png' });
+  const motion = await page.evaluate(async () => {
+    const wait = async (n = 6) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+    };
+    const m = pad.a.sim.meter;
+    rightHand.updateButtonValue('a-button', 1);
+    await wait();
+    rightHand.updateButtonValue('a-button', 0);
+    await wait();
+    const hidden = m[112] === 0;
+    leftHand.position.set(-0.16, 1.11, -0.425);
+    rightHand.position.set(0.16, 0.928, -0.425);
+    for (const hand of [leftHand, rightHand]) hand.updateButtonValue('squeeze', 1);
+    rightHand.updateButtonValue('trigger', 0.87);
+    const check = async (sign) => {
+      for (let i = 0; i < 80; i++) {
+        await wait(1);
+        if (m[22] * sign > 0.45 && m[3] > 1.4) break;
+      }
+      return [m[22], m[3], m[15]];
+    };
+    const right = await check(1);
+    leftHand.position.set(-0.16, 0.928, -0.425);
+    rightHand.position.set(0.16, 1.11, -0.425);
+    const left = await check(-1);
+    for (const hand of [leftHand, rightHand]) hand.updateButtonValue('squeeze', 0);
+    rightHand.updateButtonValue('trigger', 0);
+    leftHand.updateButtonValue('trigger', 1);
+    await wait(8);
+    const brake = m[30];
+    leftHand.updateButtonValue('trigger', 0);
+    rightHand.updateButtonValue('b-button', 1);
+    await wait();
+    rightHand.updateButtonValue('b-button', 0);
+    await wait();
+    return { hidden, right, left, brake, docked: m[112] };
+  });
+  assert(motion.hidden && motion.docked === 1, JSON.stringify(motion));
+  assert(
+    motion.right[0] > 0.45 &&
+      motion.left[0] < -0.45 &&
+      motion.right[1] > 1 &&
+      motion.right[2] > 0.8 &&
+      motion.brake > 0.9,
+    JSON.stringify(motion),
+  );
+  await press('roadView:2');
+  await page.waitForFunction(() => Math.abs(pad.a.sim.meter[55] - 0.071) < 0.001);
+  await page.screenshot({ path: '.work/shots/quest-tabletop.png' });
+  await press('park');
+  await page.waitForFunction(() => pad.a.s.view === 0);
+  console.log('Seated steering, throttle, braking, tablet recall and tabletop drive passed');
+}
+
 export async function xrChecks(device) {
   await chromiumTest(
     async ({ page, url }) => {
@@ -361,6 +429,7 @@ export async function xrChecks(device) {
       await page.waitForFunction(() => pad.a.s.verified === 1);
       await press('park');
       await page.waitForFunction(() => pad.a.s.view === 0);
+      if (device === 'quest') await physicalDrive(page);
       await press('finish:1');
       await page.waitForFunction(() => pad.a.s.active === 0);
       assert.equal(await page.evaluate(() => pad.a.s.jobs), 1);

@@ -181,6 +181,84 @@ export async function rendererFor(canvas) {
   shopDecals(r);
   return r;
 }
+// Delay course-specific reflections until the road test is offered. The
+// garage and showroom need neither panorama. Each loads once per renderer.
+export function loadCourse(r, index) {
+  trackSigns(r);
+  const slots = (r.courses ??= []);
+  return (slots[index] ??= (async () => {
+    const img = new Image();
+    img.src = new URL('../art/' + (index ? 'basin' : 'cinder') + '.webp', import.meta.url).href;
+    try {
+      await img.decode();
+      const bitmap = await createImageBitmap(img, { imageOrientation: 'flipY' });
+      r.setTexture(28 + index, bitmap);
+      return true;
+    } catch {
+      slots[index] = null;
+      return false;
+    }
+  })());
+}
+
+function trackSigns(r) {
+  if (r.signsReady) return;
+  for (const [n, label] of ['CINDER   /   PORT', 'BASIN   /   CROSSING'].entries()) {
+    r.setTexture(
+      31 + n,
+      texture(
+        768,
+        (g, w, h) => {
+          g.fillStyle = n ? '#201c1a' : '#10141d';
+          g.fillRect(0, 0, w, h);
+          g.fillStyle = n ? '#f29c32' : '#ed193d';
+          for (let k = -1; k < 4; k++) {
+            g.beginPath();
+            const x = k * 32;
+            g.moveTo(x, 0);
+            g.lineTo(x + 15, 0);
+            g.lineTo(x + 64, h);
+            g.lineTo(x + 49, h);
+            g.fill();
+          }
+          g.fillRect(146, h - 15, w - 146, 15);
+          g.textAlign = 'center';
+          g.fillStyle = '#f2ede1';
+          g.font = 'italic 900 80px sans-serif';
+          g.fillText(label, 435, 114, 563);
+        },
+        176,
+      ),
+    );
+  }
+  r.setTexture(
+    33,
+    texture(
+      336,
+      (g, w, h) => {
+        g.fillStyle = '#151517';
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffc243';
+        for (let k = 0; k < 3; k++) {
+          const x = k * 109 - 5;
+          g.beginPath();
+          for (const [u, v] of [
+            [0, 0],
+            [63, 0],
+            [119, h * 0.5],
+            [63, h],
+            [0, h],
+            [56, h * 0.5],
+          ])
+            g.lineTo(x + u, v);
+          g.fill();
+        }
+      },
+      176,
+    ),
+  );
+  r.signsReady = true;
+}
 export function filmFrame(sim, r, cam, time = 0, dt = 0) {
   if (sim.s.view === 12) yardDecals(r);
   const { width, height } = r.gl.canvas;
@@ -454,4 +532,71 @@ function shopDecals(r) {
       320,
     ),
   );
+}
+
+// The scene supplies the actual driver's eye position. Desktop follows a
+// fixed downward gaze, while immersive sessions use the tracked head pose.
+export function driverLens(cam, m, aspect) {
+  const pitch = 0.194;
+  cam.indoor = false;
+  cam.range = 1;
+  cam.yaw = 0;
+  cam.pitch = pitch;
+  cam.shift = 0;
+  cam.lift = 0;
+  cam.fov = clamp(1.055 / Math.min(1, aspect / 1.47), 1.055, 1.68);
+  cam.at[0] = m[32];
+  cam.at[1] = m[33] - Math.sin(pitch);
+  cam.at[2] = m[34] - Math.cos(pitch);
+}
+
+// A single small dynamic texture per renderer. Text, telltales and the tach
+// are all readable through the steering rim without extra geometry.
+export function cluster(r, m, s, now = performance.now()) {
+  if (now < (r.nextCluster ?? 0) && !m[13]) return;
+  if (m[13] && m[13] === r.clusterDone && r.clusterCar === s.vehicle) return;
+  r.nextCluster = now + 77;
+  r.clusterDone = m[13];
+  r.clusterCar = s.vehicle;
+  const width = 512,
+    h = 192;
+  const canvas = (r.instruments ??= texture(width, () => {}, h));
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#090b0e';
+  g.fillRect(0, 0, width, h);
+  const color = s.car.electric ? '#52e0ff' : '#ff3348',
+    rpm = m[0] / m[9];
+  g.textAlign = 'center';
+  g.fillStyle = '#d9edf9';
+  g.font = 'bold 15px monospace';
+  g.fillText(s.car.make.toUpperCase() + '   /   ' + s.car.name.toUpperCase(), width / 2, 24, 380);
+  const count = 38;
+  for (let i = 0; i < count; i++) {
+    const edge = i > count * 0.846;
+    g.fillStyle = i / count <= rpm ? (edge ? '#ff1735' : '#e5f4ff') : edge ? '#692331' : '#313441';
+    g.fillRect(28 + i * 12.05, 38, 9, 17);
+  }
+  g.font = 'bold 70px sans-serif';
+  g.fillStyle = '#ffffff';
+  g.fillText(String(Math.round(m[3])).padStart(3, '0'), 256, 125);
+  g.font = 'bold 17px monospace';
+  g.fillStyle = '#afb8c4';
+  g.fillText('KM/H', 256, 151);
+  g.fillText('GEAR', 87, 151);
+  g.fillText('GATES', 424, 151);
+  g.fillStyle = color;
+  g.font = 'bold 52px sans-serif';
+  g.fillText(m[12], 87, 121);
+  g.fillStyle = m[10] >= 4 ? '#53efba' : '#eff6ff';
+  g.font = 'bold 42px sans-serif';
+  g.fillText(m[10] + '/6', 424, 121);
+  g.fillStyle = '#292c37';
+  g.fillRect(37, 167, 438, 11);
+  if (m[11] < 6) {
+    g.fillStyle = '#3aceab';
+    g.fillRect(37 + 438 * (0.353 + m[14] * 0.078), 167, 438 * 0.294, 11);
+  }
+  g.fillStyle = '#fff';
+  g.fillRect(33 + 438 * (0.5 + m[4] * 0.078), 163, 8, 19);
+  r.setTexture(30, canvas);
 }

@@ -458,8 +458,11 @@ export class Display {
       byId('pace').innerHTML = Math.round(m[3]) + ' <small>KM/H</small>';
       lane.querySelector('span').textContent =
         m[10] +
-        '/6 GATES  ·  ' +
+        '/6  ·  ' +
+        m[7].toFixed(2) +
+        ' S  ·  ' +
         (m[11] === 6 ? 'FINISH' : Math.max(0, Math.ceil(55 * (m[11] + 1) - m[5])) + ' M');
+      lane.classList.toggle('rough', m[26] > 0.5);
       lane.querySelector('i').style.left = 50 + m[14] * 8 + '%';
       lane.querySelector('b').style.left = 50 + m[4] * 8 + '%';
     }

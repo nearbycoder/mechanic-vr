@@ -29,6 +29,8 @@ In **Jobs → Manufacturer jobs**, 72 individually written orders tell the stori
 
 You can also buy an imperfect vehicle at auction or uncover a project key in the salvage yard. The collection remembers wear on every fitted component, the money you put into each project and the distance it has covered.
 
+Take the wheel at Cinder port or on the wet gravel at Basin crossing. Hit four gates for a road certificate or all six without scraping a barrier to set a personal best. Choose a cockpit, chase camera or seated tabletop track in XR.
+
 The [player manual](docs/player-manual.md) covers the controls, your first invoice, diagnosis, the workbench and saving. All names, measurements, electrical procedures and service specifications are fictional and simplified for play. Use a vehicle’s official service information for real repairs.
 
 ## Browser and headset support

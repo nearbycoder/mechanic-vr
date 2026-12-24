@@ -98,6 +98,7 @@ async function desktop({ page: p, url }) {
   await p.getByRole('heading', { name: 'Run verified' }).waitFor({ timeout: 45000 });
   await click(p, 'park');
   await click(p, 'page:course');
+  await click(p, 'roadView:1');
   await click(p, 'drive:1');
   await p.keyboard.down('w');
   await p.waitForFunction(
@@ -105,6 +106,9 @@ async function desktop({ page: p, url }) {
     {},
     { timeout: 30000 },
   );
+  await shot(p, 'driver-ev');
+  await click(p, 'roadView:0');
+  await p.waitForTimeout(620);
   await shot(p, 'road-ev');
   await p.keyboard.up('w');
   await p.keyboard.down('s');

@@ -153,6 +153,15 @@ pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
     let (lease,s)=open(h)
     meter(s.game.stand,mut data)
     scene(s.game,mut data)
+    if data.len()>=35 && s.game.shop.view==TRACK {
+        let r=s.game.stand
+        data[19]=r.grip;data[20]=r.braking;data[21]=r.damping;data[22]=r.turn;data[23]=r.load
+        data[24]=r.sprint;data[25]=r.contact.to_f32();data[26]=r.scrub
+        data[27]=if r.record { 1.0 } else { 0.0 }
+        data[28]=if r.started { 1.0 } else { 0.0 }
+        data[29]=r.passed.to_f32();data[30]=r.brake;data[31]=r.course.to_f32()
+        laid(mut data,32,driver_position(profile(s.game.shop.vehicle)))
+    }
     if data.len()>=128 && s.game.stage.visor && s.game.pilots.len()>0 {
         for i in 0..64u64 { data[64+i]=s.game.pilots[0].cursor[i] }
     }

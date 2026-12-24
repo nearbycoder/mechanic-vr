@@ -63,7 +63,18 @@ Sand all eight sections to reveal primer. Select a color in **Build** and use **
 - **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
 - **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures.
 
-Recheck the dyno after changing anything that affects performance. On a road contract, pass through at least four of the six gates and finish the 360 m course. The white mark is your position and the colored zone is the next gate. The two routes differ in grip and gate positions.
+## Proving ground
+
+Run the dyno after changing anything that affects power. Select **Road test** or **Choose a course**. Choose **Chase** to see the car or **Driver** to sit behind the wheel. The headset also has a **Tabletop** view. You can switch during a run. The road clock starts on the throttle. A Speed Mechanic contract has its own clock that keeps counting while you set up.
+
+Cross the finish line at 360 m and pass at least four of six gates to certify the repair. Match the white mark to the colored zone as you reach each pair of flags. Collect all six without touching a barrier for a clean time. Each save slot tracks clean runs and records your fastest vehicle and time on each course. **Run again** restarts a test before returning to the bay.
+
+* **Cinder straight** runs through a container port. The dry asphalt gives you room for late corrections.
+* **Basin crossing** follows a power line through the canyon. Wet gravel takes longer to stop on. Ease off before the flags and start steering early.
+
+Tread, dampers, springs, pads and rotors all affect handling. A strong brake imbalance can pull the car to one side. The rear wing adds grip at speed and increases drag. Check top speed, 0–100 km/h when reached, barrier contacts and time on the results panel.
+
+In a headset with controllers, point clear of the tablet and hold both grips. Turn your hands as if holding a wheel. Raising your left hand turns right. Release a grip to steer with a stick. Right trigger gives throttle, left trigger brakes. A hides the panel, B or Y recalls it. With tracked hands, hold the road panel's steering and pedal buttons.
 
 ## Keep the business running
 

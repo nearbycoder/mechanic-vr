@@ -1,4 +1,4 @@
-import { Camera, clamp } from './graphics.js';
+import { Camera, clamp, driverLens } from './graphics.js';
 import { narrow, byId } from './display.js';
 import { partId } from './jobs.js';
 
@@ -280,6 +280,8 @@ export class Director {
     const minPitch = Math.asin(clamp((0.067 - cam.at[1]) / cam.range, -1, 1));
     const maxPitch = Math.asin(clamp((5.178 - cam.at[1]) / cam.range, -1, 1));
     cam.pitch = clamp(cam.pitch, minPitch, maxPitch);
+    if (s.view === 7 && s.settings & 2048 && sim.meter[33] > 0.4)
+      driverLens(cam, sim.meter, innerWidth / innerHeight);
     this.first = false;
   }
   orbit(dx, dy) {

@@ -1,6 +1,6 @@
 import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
-import { rendererFor, meterFace, yardDecals } from './graphics.js';
+import { rendererFor, meterFace, yardDecals, loadCourse, cluster } from './graphics.js';
 import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
@@ -34,6 +34,8 @@ async function boot() {
   const app = new Workshop(sim, {
     update: (a, reset) => {
       if (a.s.view === 12) yardDecals(r);
+      if (a.page === 'course') loadCourse(r, a.course);
+      if (a.s.view === 7) loadCourse(r, a.course);
       display.update(a, reset);
       if (a.s.tool === toolId.meter) {
         const value =
@@ -204,6 +206,7 @@ async function boot() {
     x.frame();
     x.sync(r);
     const changed = sim.observe();
+    app.feedback();
     if (changed) {
       if (s.view === 6 || s.view === 7) app.handleResult();
       if (s.limit && s.seconds !== before) app.redraw();
@@ -213,6 +216,7 @@ async function boot() {
       saveAt = now;
     }
     audio.frame(dir.cam);
+    if (s.view === 7 && s.settings & 2048 && !(app.xr && s.settings & 128)) cluster(r, sim.meter, s, now);
     if (s.view === 6 || s.view === 7) display.readings(r, now);
     display.performance(now, r);
     r.begin(x);

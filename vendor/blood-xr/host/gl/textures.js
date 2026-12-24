@@ -80,6 +80,7 @@ export class Textures {
   }
 
   get(id) {
+    if ((id === 28 || id === 29) && !this.handles[id]) return this.handles[10] ?? this.white;
     return this.handles[id] ?? this.white;
   }
 

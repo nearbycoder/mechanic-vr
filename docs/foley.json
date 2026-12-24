@@ -106,5 +106,50 @@
       },
       "seconds": 7
     }
+  },
+  {
+    "name": "asphalt",
+    "args": {
+      "caption": {
+        "description": "Steady automotive foley for a motorsport game. Close mounted microphone near a car's tire rolling smoothly across textured tarmac on a dry freeway. A low-rumbling road hiss, slight air rush and subtle rolling tire texture. Constant speed throughout, smooth even loudness for looping. Only road and tire noise. No motor, no music, no voices, no honking, no squeal."
+      },
+      "seconds": 7
+    }
+  },
+  {
+    "name": "gravel",
+    "args": {
+      "caption": {
+        "description": "Field recording from just above an off-road vehicle wheel on a damp gravel track. A constant crunchy rolling rumble with many crisp small stones pattering against the underbody and occasional water spray. A close, continuous, seamless rolling tire loop at constant speed. Road noise only. No engine, music, speech, horns or other vehicles."
+      },
+      "seconds": 7
+    }
+  },
+  {
+    "name": "scrub",
+    "args": {
+      "caption": {
+        "description": "Isolated sharp tire scrub sound effect for a driving game. Sporadic short skidding chirps, tires briefly squealing across asphalt while a car rounds a tight turn. Crisp clean recording, no crash or impact, no voices or music, no engine."
+      },
+      "seconds": 4
+    }
+  },
+  {
+    "name": "twin",
+    "args": {
+      "caption": {
+        "description": "Solo vintage 900cc V-twin motorcycle engine, already running, rhythmic pulsing low bass from the exhaust with bright mechanical tappet and uneven throaty growl. Medium 3300 RPM at steady speed for the entire take, constant volume, dry close microphone, clean loopable vehicle sound. Engine only. No wind, music, voice or other vehicles."
+      },
+      "seconds": 8
+    }
+  },
+  {
+    "name": "six",
+    "args": {
+      "caption": {
+        "description": "Loud, full-bodied sound effect. A very powerful sports car revs its engine hard right next to the microphone, a rich deep roaring exhaust note rising to a sustained intense higher pitched furious race car engine sound, holding high revs until the end. Very close high quality isolated car sound, no people, no voices, no music."
+      },
+      "seconds": 9
+    }
   }
 ]

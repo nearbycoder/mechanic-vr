@@ -19,6 +19,7 @@ struct Bay {
     hoist: bxr.Entity=VOID
     dark: bxr.Entity=VOID
     outside: bxr.Entity=VOID
+    panorama: bxr.Entity=VOID
 }
 
 fn label(mut w: bxr.World,parent: bxr.Entity,kind: u64,pos: math.Vec3,width: f32,height: f32,rot: math.Quat=math.Quat.IDENTITY) {
@@ -111,6 +112,7 @@ fn workshop(mut w: bxr.World) -> Bay {
         dark:branch(mut w,room),outside:root(mut w),tires:tire_shop(mut w,room),harness:harness_jig(mut w,room) }
     // All four directions are furnished. The testing apron remains outside.
     let sky=piece(mut w,bay.outside,ORB,OUTDOOR,WHITE,zero(),scale(72.0))
+    bay.panorama=sky
     w.set_pickable(sky,false)
     let floor=piece(mut w,room,BOX,FLOOR,0x888994,v(0.0,-0.057,0.0),v(32.0,0.114,28.0))
     w.set_pickable(floor,false)

@@ -13,11 +13,21 @@ struct Circuit {
     debris: bxr.Entity=VOID
     tabletop: bxr.Entity=VOID
     edges: Vec<bxr.Entity>=[]
+    port: Vec<bxr.Entity>=[]
+    basin: Vec<bxr.Entity>=[]
+    kerbs: Vec<bxr.Entity>=[]
+    finishSign: bxr.Entity=VOID
 }
 
 const COURSE_SCALE: f32=0.071
 const COURSE_Y: f32=0.862
 const COURSE_Z: f32=0.981
+const PORT_SKY: u64=44
+const MESA_SKY: u64=45
+const INSTRUMENTS: u64=46
+const PORT_SIGN: u64=47
+const BASIN_SIGN: u64=48
+const DIRECTION: u64=49
 fn on_table(s: Shop,visor: bool) -> bool { s.view==TRACK && visor && option(s,7) }
 
 fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
@@ -54,7 +64,7 @@ fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
         for k in [-1.0f32,1.0] {
             box(mut w,mark,ROUGH,0xb2b2ac,v(k*3.17,0.006,0.0),v(0.089,0.008,2.84))
             for j in 0..4u64 {
-                box(mut w,mark,SATIN,if j%2==0 { RED } else { LIGHT },v(6.591*k,0.295,j.to_f32()*2.0-3.0),v(0.359,0.624,1.97))
+                circuit.kerbs.push(piece(mut w,mark,BOX,SATIN,if j%2==0 { RED } else { LIGHT },v(6.591*k,0.295,j.to_f32()*2.0-3.0),v(0.359,0.624,1.97)))
             }
             let pole=v(k*6.773,1.334,0.0)
             if i%3==0 {
@@ -66,12 +76,6 @@ fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
                 let matpos=v(k*7.372,1.073,-0.141)
                 box(mut w,roadside,SATIN,BLACK,matpos,v(0.288,1.238,4.21))
                 label(mut w,roadside,SIGN,matpos.sub(v(k*0.159,0.0,0.0)),4.027,1.183,ry(-k*HALF))
-            }
-            if i%4==1 {
-                let pos=v(k*14.421,0.412,-0.141)
-                for j in 0..3u64 {
-                    soft(mut w,roadside,ROUGH,0x604b43,pos.add(v(k*2.452*j.to_f32(),0.074*j.to_f32(),0.792*j.to_f32())),v(3.692,1.23+j.to_f32()*0.39,3.17),ry(j.to_f32()*0.682))
-                }
             }
         }
     }
@@ -85,8 +89,10 @@ fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
             for j in [0.24f32,0.51] {
                 cylinder(mut w,g,GLOW,0xffefb3,center.add(v(0.0,j,0.0)),0.205*(1.0-j),0.104)
             }
-            cylinder(mut w,g,ACTIVE,WHITE,center.add(v(0.0,1.172,0.0)),0.023,1.23)
-            box(mut w,g,ACTIVE,WHITE,center.add(v(-k*0.233,1.723,0.0)),v(0.489,0.159,0.063),rz(0.522*k))
+            cylinder(mut w,g,GLOW,0x30ece1,center.add(v(0.0,1.487,0.0)),0.039,1.84)
+            for sign in [-1.0f32,1.0] {
+                box(mut w,g,GLOW,0x5effed,center.add(v(-k*0.281,2.253+sign*0.146,0.0)),v(0.632,0.161,0.085),rz(0.522*k*sign))
+            }
         }
     }
     let finish=circuit.finish
@@ -100,7 +106,12 @@ fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
         box(mut w,finish,ENAMEL,RED,v(k*5.903,1.957,0.0),v(0.299,4.101,0.299))
     }
     box(mut w,finish,SATIN,BLACK,v(0.0,4.361,0.0),v(12.167,1.113,0.213))
-    label(mut w,finish,SIGN,v(0.0,4.354,0.11),3.621,1.068)
+    circuit.finishSign=piece(mut w,finish,QUAD,PORT_SIGN,WHITE,v(0.0,4.354,0.11),v(4.623,1.068,1.0))
+    for side in [-1.0f32,1.0] {
+        for i in 0..5u64 {
+            box(mut w,finish,GLOW,0x5affd4,v((3.117+i.to_f32()*0.606)*side,4.36,0.121),v(0.218,0.718,0.08),rz(-side*0.331))
+        }
+    }
     for i in 0..18u64 {
         let pos=v((i%6).to_f32()*2.38-6.17,0.0,-4.266-(i/6).to_f32()*1.327)
         let at=pos.add(v(0.135*i.to_f32(),0.17,0.0))
@@ -118,7 +129,7 @@ fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
     circuit
 }
 
-fn run_course(mut w: bxr.World,c: Circuit,s: Shop,r: Stand,dirty: bool,visor: bool) {
+fn run_course(mut w: bxr.World,mut c: Circuit,sky: bxr.Entity,s: Shop,r: Stand,dirty: bool,visor: bool) {
     let road=s.view==TRACK
     let table=on_table(s,visor)
     if dirty {
@@ -130,13 +141,44 @@ fn run_course(mut w: bxr.World,c: Circuit,s: Shop,r: Stand,dirty: bool,visor: bo
         w.set_scale(c.road,scale(if table { COURSE_SCALE } else { 1.0 }))
         for edge in c.edges { w.set_shown(edge,!table) }
         w.set_shown(c.debris,s.view==11 || s.view==YARD)
-        if (road && !table) || s.view==11 || s.view==YARD {
+        if road {
+            w.set_material(c.finishSign,mat(if r.course==1 { BASIN_SIGN } else { PORT_SIGN }))
+            let even=if r.course==1 { 0xe46714u64 } else { RED }
+            let odd=if r.course==1 { 0x2e2a27u64 } else { LIGHT }
+            for i in 0..c.kerbs.len() { w.set_color(c.kerbs[i],tint(if i%2==0 { even } else { odd })) }
+        }
+        if road && !table {
+            let wet=r.course==1
+            if (wet && c.basin.len()==0) || (!wet && c.port.len()==0) { route_props(mut w,mut c,r) }
+            for cluster in c.basin { w.set_shown(cluster,wet) }
+            for cluster in c.port { w.set_shown(cluster,!wet) }
+            w.set_material(sky,mat(if wet { MESA_SKY } else { PORT_SKY }))
+            w.set_scale(sky,scale(93.0))
+            w.set_rot(sky,ry(-TAU*(if wet { 0.42f32 } else { 0.346f32 })))
+            w.set_pos(sky,v(0.0,if wet { 7.2 } else { 12.47 },0.0))
+            if wet {
+                w.env=bxr.Env { sun_dir:v(-0.38,-0.424,0.717),sun_color:v(1.082,0.842,0.854),
+                    sky_top:v(0.293,0.369,0.582),sky_horizon:v(0.442,0.36,0.411),sky_ground:v(0.15,0.116,0.093),
+                    fog_start:55.0,fog_end:161.0,exposure:1.04,reflection:29 }
+            } else {
+                w.env=bxr.Env { sun_dir:v(-0.338,-0.378,0.854),sun_color:v(2.63,1.292,0.57),
+                    sky_top:v(0.21,0.242,0.394),sky_horizon:v(0.81,0.397,0.251),sky_ground:v(0.134,0.083,0.057),
+                    fog_start:65.0,fog_end:191.0,exposure:1.045,reflection:28 }
+            }
+        } else if s.view==11 || s.view==YARD {
+            w.set_material(sky,mat(OUTDOOR))
+            w.set_scale(sky,scale(72.0))
+            w.set_rot(sky,q0())
+            w.set_pos(sky,zero())
             w.env=bxr.Env { sun_dir:v(0.067,-0.527,-0.802),sun_color:v(1.988,1.12,0.814),
                 sky_top:v(0.139,0.219,0.367),sky_horizon:v(0.62,0.411,0.296),sky_ground:v(0.123,0.074,0.067),
                 fog_start:43.0,fog_end:125.0,exposure:1.06,reflection:10 }
         } else { lighting(mut w) }
     }
     if !road { return }
+    // The road and the car body never require a partial finish together.
+    // A negative mode selects pavement in the same projection vector.
+    w.env.surface=if table { math.Vec4.ZERO } else { math.Vec4.new(r.distance,r.side,r.speed,-1.0-r.course.to_f32()) }
     w.set_pos(c.road,if table { v(0.0,COURSE_Y,COURSE_Z) } else { v(-r.side,0.0,0.0) })
     for j in 0..c.marks.len() {
         let z=std.f32.rem_euclid(j.to_f32()*8.0+r.distance,96.0)-74.0

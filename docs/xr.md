@@ -20,6 +20,8 @@ A tracked head is independent of the car. The rig can move to the hood, a wheel,
 
 The default is teleportation and snap turning. Smooth movement, smooth turn and a comfort vignette are configurable. Station changes move the rig while keeping tracked head orientation. To test, start in a clear seated area inside the configured boundary.
 
+Driver view fits a seat datum to each chassis. Head position remains tracked relative to that point, independent of the suspension and steering animation. The tablet sits above the center console in this view. With both controller grips pressed, the angle between the hands supplies steering. Releasing either grip returns control to the sticks. Hand tracking retains separate steering and pedal targets on the tablet. The finish screen recalls the tablet automatically.
+
 ## Performance targets
 
 `bxr_boot` requests 90 Hz. That is roughly 11.1 ms per frame including compositor overhead. The browser decides the available refresh rates. [Blood XR adaptive quality](../vendor/blood-xr/host/xr/adapt.js) adjusts render quality to the session. [The WebGL backend](../vendor/blood-xr/host/gl/renderer.js) supports multiple views and can render each eye separately if the layer or multiview path is unavailable.

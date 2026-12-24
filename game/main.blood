@@ -77,7 +77,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     if vr || (entered && g.pilots.len()>0) {
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
     }
-    run_course(mut w,g.road,scene,g.stand,dirty,vr)
+    run_course(mut w,mut g.road,g.bay.panorama,scene,g.stand,dirty,vr)
     coating_passes(mut w,mut g.passes,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)
     cycle_machines(mut w,g,scene)

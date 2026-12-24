@@ -13,7 +13,7 @@
 | Geometry | [coachwork](../game/coachwork.blood), [engine](../game/engine.blood), [transmission](../game/transmission.blood), [running](../game/running.blood), [electrical](../game/electrical.blood), [bike](../game/bike.blood) | Vehicle shapes and components |
 | Workshop fixtures | [tire machines](../game/machines.blood), [electrical jig](../game/harness.blood), [socket rail](../game/socket_rack.blood) | The same contact positions drive rendering and selection on flat screens and in stereo |
 | Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
-| Driving | [testing](../game/testing.blood), [course](../game/course.blood) | Power band, throttle, grip, steering, course and miniature table |
+| Driving | [testing](../game/testing.blood), [course](../game/course.blood), [scenery](../game/scenery.blood), [cockpit](../game/cockpit.blood) | Power band, traction, suspension, rolling course, miniature table and driver station |
 | XR | [visor](../game/visor.blood), [gloves](../game/gloves.blood), [tool strokes](../game/strokes.blood), [headset](../web/headset.js) | Room transforms, finger articulation, direct and distant contact, locomotion, grip, ratchet travel and haptics |
 | Bridge | [exports](../game/exports.blood), [simulation](../web/simulation.js) | Versioned state transfer, actions, quotes, frame and mesh access |
 | User interface | [controller](../web/controller.js), [screens](../web/screens.js), [display](../web/display.js), [tablet](../web/tablet.js) | Shared work order and action records, DOM, touch and the in-world panel |
@@ -45,6 +45,12 @@ Version 2 appends a wear table in vehicle-major order after the fleet records. T
 Version 3 keeps the model, part and fleet dimensions. The importer expands the 76-word v2 header and preserves the existing assembly and vehicle records. The [version 2 fixture](../tests/fixtures/v2-career.json) has an earned manufacturer stamp and the next commission in progress. Four eight-bit masks record sanding, spraying, welding and polishing. An eighth valid sample completes the step and clears its mask. Leaving the view or reloading the save preserves incomplete work.
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
+
+## Road tests
+
+The same fixed-length strip drives chase, cockpit and miniature views. Integration splits long frames into steps of at most 16 ms. The motor supplies wheel power, limited by speed, vehicle mass and grip. Tread and surface determine traction. The front brake split affects yaw response, while wheelbase and damper condition govern lateral response. The wing adds speed-dependent grip and drag. A gate is sampled once when the front of the simulation reaches its mark. The finish time subtracts the last step's overshoot. The v3 header stores a best time in milliseconds and vehicle index per surface, plus a clean finish count.
+
+In view 7, meter words 19–23 are grip, brake factor, damping, steering response and load. Words 24–31 give 0–100 time, barrier contacts, scrub, record flag, start flag, gate mask, brake and route. Words 32–34 are the stationary eye datum. Setting bit 11 selects the cockpit. Bit 7 takes precedence in a headset for tabletop play. Both use the same measured road position.
 
 The static host needs to serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and video with range support. All runtime assets are local to the deployment. [tools/offline.mjs](../tools/offline.mjs) hashes game files at build time. The worker installs a complete versioned cache before activation. A waiting update takes over after old tabs close. Art galleries and the movie stay out of the game cache.
 

@@ -195,7 +195,7 @@ fn shell(mut w: bxr.World,mut car: Automobile,b: Body) {
             soft(mut w,body,LACQUER,WHITE,v(side*b.wide*0.72,b.deck-0.08,center),v(0.095,0.30,span))
             box(mut w,body,TRIM,LIGHT,v(side*b.wide*0.72,b.deck+0.075,center),v(0.11,0.018,span))
         }
-        box(mut w,body,LACQUER,WHITE,v(0.0,b.deck,b.back+(b.front-b.back)*0.5),v(1.55*b.wide,0.1,b.front-b.back))
+        box(mut w,body,RUBBER,GRAPHITE,v(0.0,b.deck-0.374,b.back+(b.front-b.back)*0.5),v(1.55*b.wide,0.1,b.front-b.back))
     }
     // Leave a driveline tunnel and expose both rails below the stamped floor.
     let run=b.axle*2.0-b.arch*2.0
@@ -226,6 +226,8 @@ fn windshield(b: Body,u: f32,t: f32,front: bool) -> math.Vec3 {
 }
 fn greenhouse(mut w: bxr.World,mut car: Automobile,b: Body) {
     let c=car.cabin
+    let outside=branch(mut w,c)
+    car.exterior=outside
     let roof=sheet(24,18,math.Vec3.Y,|u,t| {
         let x=u*2.0-1.0
         let r=1.0-x*x
@@ -237,7 +239,7 @@ fn greenhouse(mut w: bxr.World,mut car: Automobile,b: Body) {
         let front=k==1
         let side=if front { 1.0f32 } else { -1.0f32 }
         let window=sheet(22,9,v(0.0,0.38,side),|u,t| windshield(b,u*2.0-1.0,t,front))
-        press(mut w,c,10+k,GLASS,WHITE,move window)
+        press(mut w,if front { outside } else { c },10+k,GLASS,WHITE,move window)
         let glass=sheet(24,9,v(side,0.22,0.0),|u,t| cabin_point(b,side,t,u))
         press(mut w,c,12+k,GLASS,WHITE,move glass)
         let seal=if b.sport { GRAPHITE } else { LIGHT }
@@ -276,7 +278,7 @@ fn greenhouse(mut w: bxr.World,mut car: Automobile,b: Body) {
             cylinder(mut w,c,TRIM,LIGHT,mirror,0.079,0.047,rx(HALF))
             cylinder(mut w,c,MIRROR,0xd3d9e8,mirror.sub(v(0.0,0.0,0.027)),0.07,0.01,rx(HALF))
         } else { soft(mut w,c,LACQUER,WHITE,mirror,v(0.214,0.098,0.123),ry(-side*0.2)) }
-        let seatZ=blend(b.back,b.front,if b.truck { 0.37 } else { 0.52 })
+        let seatZ=minf(seat_point(b).z-0.093,blend(b.back,b.front,if b.truck { 0.37 } else { 0.52 }))
         let seatX=side*b.wide*0.424
         let chair=if b.retro { 0x683c25u64 } else { 0x24242cu64 }
         soft(mut w,c,RUBBER,chair,v(seatX,b.deck-0.20,seatZ),v(0.49,0.15,0.51))
@@ -286,15 +288,15 @@ fn greenhouse(mut w: bxr.World,mut car: Automobile,b: Body) {
             soft(mut w,c,SATIN,if b.sport { RED } else { GRAPHITE },v(seatX+offset,minf(b.deck-0.004,b.high-0.285),seatZ-0.12),v(0.046,0.39,0.054),rx(-0.18))
         }
     }
-    box(mut w,c,RUBBER,BLACK,v(0.0,b.deck-0.154,(b.front+b.back)*0.5),v(b.wide*1.64,0.07,b.front-b.back-0.034))
+    box(mut w,c,RUBBER,BLACK,v(0.0,b.deck-0.415,(b.front+b.back)*0.5),v(b.wide*1.64,0.07,b.front-b.back-0.034))
     let wheel=v(0.38,b.deck+0.024,b.front-0.32)
-    rod(mut w,c,SATIN,BLACK,wheel,v(0.38,b.deck-0.232,b.front+0.02),0.043)
-    form(mut w,c,LOOP,RUBBER,BLACK,wheel,scale(0.179),rx(1.15))
+    rod(mut w,outside,SATIN,BLACK,wheel,v(0.38,b.deck-0.232,b.front+0.02),0.043)
+    form(mut w,outside,LOOP,RUBBER,BLACK,wheel,scale(0.179),rx(1.15))
     for i in 0..3u64 {
         let a=i.to_f32()*TAU/3.0-HALF
-        rod(mut w,c,ALLOY,STEEL,wheel,wheel.add(v(cs(a)*0.152,sn(a)*0.137,-sn(a)*0.064)),0.014)
+        rod(mut w,outside,ALLOY,STEEL,wheel,wheel.add(v(cs(a)*0.152,sn(a)*0.137,-sn(a)*0.064)),0.014)
     }
-    soft(mut w,c,RUBBER,GRAPHITE,v(0.0,b.deck-0.053,b.front-0.053),v(b.wide*1.67,0.146,0.273))
+    soft(mut w,outside,RUBBER,GRAPHITE,v(0.0,b.deck-0.053,b.front-0.053),v(b.wide*1.67,0.146,0.273))
     for i in 0..2u64 {
         let p=v(-0.334+0.64*i.to_f32(),b.deck+0.032,b.front+0.036)
         rod(mut w,c,RUBBER,GRAPHITE,p,p.add(v(0.232,0.048,-0.043)),0.008)

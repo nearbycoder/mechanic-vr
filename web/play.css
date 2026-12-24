@@ -954,6 +954,9 @@ body.playing {
   right: 17px;
   width: 253px;
 }
+#hud.road.finished :is(.pedals, .helm) {
+  display: none;
+}
 .helm,
 .pedals {
   display: flex;
@@ -1012,6 +1015,9 @@ body.playing {
   text-align: center;
   font: 500 11px var(--mono);
   color: white;
+}
+#lane.rough {
+  box-shadow: inset 0 0 0 1px #ff815b;
 }
 #lane div {
   position: relative;

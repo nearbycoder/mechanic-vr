@@ -104,6 +104,9 @@ export class Workshop {
     this.aimDelay = 0;
     this.tabOpen = true;
     this.frameUpdate = 0;
+    this.impact = 0;
+    this.lastGate = 0;
+    this.lastContact = 0;
     this.ready = false;
     this.drive = { throttle: 0, steer: 0, brake: 0 };
     this.model = null;
@@ -679,10 +682,27 @@ export class Workshop {
       this.afterWork();
     }
   }
+  feedback() {
+    const m = this.sim.meter;
+    if (m[51] > this.impact) {
+      this.hooks.feedback?.('PULL', 0);
+    }
+    this.impact = m[51];
+    if (this.s.view !== 7) return;
+    if (m[25] > this.lastContact) this.hooks.pulse?.(0.86, 112);
+    else if (m[11] > this.lastGate) {
+      const hit = m[29] & (1 << (m[11] - 1));
+      this.hooks.pulse?.(hit ? 0.23 : 0.61, hit ? 27 : 84);
+    }
+    this.lastContact = m[25];
+    this.lastGate = m[11];
+  }
   handleResult() {
     if (!inTest(this.s) || !this.sim.meter[13] || this.frameUpdate === this.sim.meter[13]) return;
     this.frameUpdate = this.sim.meter[13];
     this.throttle = 0;
+    this.tabOpen = true;
+    if (this.s.view === 7) this.station(0);
     this.hooks.feedback?.(this.frameUpdate === 1 ? 'ok' : 'error', 15);
     this.save();
     this.redraw(true);
@@ -868,6 +888,14 @@ export class Workshop {
           return;
         }
         break;
+      case 'roadView': {
+        const flags = (s.settings & ~2048 & (this.xr ? ~128 : 65535)) | (k === 2 ? 128 : k === 1 ? 2048 : 0);
+        if (run('OPTIONS', flags) && s.view === 7) {
+          this.aim('view');
+          this.station(2, 7);
+        }
+        break;
+      }
       case 'drive':
         this.course = k;
         if (run('DRIVE', k)) {
@@ -1084,6 +1112,8 @@ export class Workshop {
     this.save();
   }
   startTest(view) {
+    this.lastGate = 0;
+    this.lastContact = 0;
     this.frameUpdate = 0;
     this.drive = { throttle: 0, steer: 0, brake: 0 };
     this.throttle = 0;

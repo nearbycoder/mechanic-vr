@@ -12,8 +12,25 @@ const clips = [
   'fluid',
   'garage',
   'motor',
-  'ev',
 ];
+// Steady, phase-matched sections of the individual field-style takes.
+// Gains compensate for the very different levels of each recording.
+const loops = {
+  motor: [5.449271, 9.929333, 1.42],
+  ev: [1.772625, 3.969771, 1.31],
+  twin: [3.790688, 7.792792, 0.134],
+  six: [3.339042, 7.57625, 0.256],
+  asphalt: [0.486312, 6.698396],
+  gravel: [3.735021, 6.769958],
+};
+const driveSample = (car) =>
+  car.electric
+    ? 'ev'
+    : car.bike
+      ? 'twin'
+      : car.turbo || car.cyl >= 10 || car.body === 'sport'
+        ? 'six'
+        : 'motor';
 const work = {
   1: 'ratchet',
   2: 'impact',
@@ -55,7 +72,7 @@ export class GarageAudio {
     this.cache = {};
     this.counter = 0;
     this.listeners = [];
-    this.hit = 0;
+    this.slipAt = -1;
     this.failed = false;
   }
   unlock() {
@@ -82,8 +99,8 @@ export class GarageAudio {
       this.failed = true;
     }
   }
-  preload() {
-    for (const name of clips) {
+  preload(names = clips) {
+    for (const name of names) {
       if (!this.cache[name])
         this.cache[name] = fetch(new URL('../audio/' + name + '.mp3', import.meta.url))
           .then((r) => r.arrayBuffer())
@@ -111,13 +128,9 @@ export class GarageAudio {
     source.buffer = buf;
     source.loop = loop;
     source.playbackRate.value = pitch;
-    if (loop && name === 'motor') {
-      source.loopStart = 5.2;
-      source.loopEnd = 9.89;
-    }
-    if (loop && name === 'ev') {
-      source.loopStart = 1.6;
-      source.loopEnd = 4.24;
+    if (loop && loops[name]) {
+      source.loopStart = loops[name][0];
+      source.loopEnd = loops[name][1];
     }
     const t = c.currentTime;
     level.gain.setValueAtTime(0.0001, t);
@@ -150,7 +163,7 @@ export class GarageAudio {
     };
     source.start(t, start);
     if (!loop) source.stop(t + seconds + 0.01);
-    return { source, level, pan };
+    return { source, level, pan, name };
   }
   stop(mix) {
     if (!mix || !this.ac) return;
@@ -182,12 +195,71 @@ export class GarageAudio {
       pitch,
     );
   }
+  motors(t, m) {
+    const { a } = this;
+    const active = (a.s.view === 6 || a.s.view === 7) && !m[13] && this.volume > 0;
+    const road = active && a.s.view === 7;
+    const name = active && driveSample(a.s.car);
+    const ground = road && (m[31] ? 'gravel' : 'asphalt');
+    if (this.room && this.rev !== active)
+      this.room.level.gain.setTargetAtTime(active ? 0.048 : 0.195, t, 0.25);
+    this.rev = active;
+    if (this.engine && this.engine.name !== name) {
+      this.stop(this.engine);
+      this.engine = null;
+    }
+    if (this.track && this.track.name !== ground) {
+      this.stop(this.track);
+      this.track = null;
+    }
+    if (!active) return;
+    if (!this.cache[name]) this.preload([name]);
+    if (!this.engine && this.buf[name]) {
+      const at = road ? [0, 0.68, a.s.car.mid ? 0.64 : -1.15] : [0, 0.66, 1.16];
+      this.engine = this.spawn(name, 0.1 * loops[name][2], loops[name][0], at, true);
+      if (name === 'motor' || name === 'six')
+        this.spawn(name, name === 'six' ? 0.125 : 0.245, 0.16, at, false, 2.38);
+    }
+    if (this.engine) {
+      const ratio = m[0] / Math.max(1000, m[9]);
+      this.engine.source.playbackRate.setTargetAtTime(
+        0.685 + (name === 'twin' ? 1.27 : 1.94) * ratio,
+        t,
+        0.04,
+      );
+      const load = 0.285 + 0.331 * m[15] + 0.138 * ratio;
+      this.engine.level.gain.setTargetAtTime(loops[name][2] * load, t, 0.09);
+    }
+    if (!road) return;
+    if (!this.cache[ground]) this.preload([ground, 'scrub']);
+    if (!this.track && this.buf[ground]) this.track = this.spawn(ground, 0, loops[ground][0], null, true);
+    if (this.track) {
+      const pace = Math.min(1, m[3] / 122);
+      this.track.source.playbackRate.setTargetAtTime(0.72 + 0.65 * pace, t, 0.18);
+      this.track.level.gain.setTargetAtTime((ground === 'gravel' ? 0.111 : 0.079) * pace, t, 0.08);
+    }
+    if (m[26] > 0.17 && t >= this.slipAt && this.buf.scrub) {
+      const start = [0.116, 1.705, 2.976][this.counter++ % 3];
+      this.spawn(
+        'scrub',
+        0.076 + 0.112 * m[26],
+        start,
+        [Math.sign(m[22]) * 0.74, 0.31, 0.84],
+        false,
+        0.47,
+        0.92 + 0.16 * m[26],
+      );
+      this.slipAt = t + 0.59;
+    }
+  }
   frame(cam) {
     const { ac: c, a } = this;
-    if (!c || !this.volume) return;
+    if (!c) return;
     const m = a.sim.meter,
       listen = c.listener;
     const t = c.currentTime;
+    this.motors(t, m);
+    if (!this.volume) return;
     const eye = a.xr ? m.subarray(114, 117) : cam.eye;
     const look = a.xr ? m.subarray(117, 120) : cam.axes.subarray(6, 9);
     const sign = a.xr ? 1 : -1;
@@ -203,33 +275,6 @@ export class GarageAudio {
         listen.upY.value = cam.axes[4];
         listen.upZ.value = cam.axes[5];
       }
-    }
-    const active = [6, 7].includes(a.s.view) && !m[13];
-    if (this.room && this.rev !== active)
-      this.room.level.gain.setTargetAtTime(active ? 0.048 : 0.195, t, 0.25);
-    this.rev = active;
-    if (active && !this.engine) {
-      const ev = a.s.car.electric;
-      this.engine = this.spawn(ev ? 'ev' : 'motor', 0.312, ev ? 1.65 : 5.27, [0, 0.66, 1.16], true);
-      if (!ev && this.engine) this.spawn('motor', 0.356, 0.16, [0, 0.67, 1.12], false, 2.7);
-    }
-    if (this.engine) {
-      if (active) {
-        this.engine.source.playbackRate.setTargetAtTime(
-          0.685 + (1.94 * m[0]) / Math.max(1000, m[9]),
-          t,
-          0.04,
-        );
-        this.engine.level.gain.setTargetAtTime(0.212 + 0.217 * m[15], t, 0.12);
-      } else {
-        this.stop(this.engine);
-        this.engine = null;
-      }
-    }
-    if (m[51] > this.hit) {
-      this.hit = m[51];
-      this.play('PULL', 0);
-      this.a.hooks.pulse?.(0.3, 60);
     }
   }
   pause(hide) {

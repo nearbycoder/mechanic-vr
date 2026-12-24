@@ -224,6 +224,12 @@ export class FlatInput {
       else if (this.a.model.back) this.a.act('back');
       else this.a.act('hide');
     }
+    if ([6, 7].includes(this.a.s.view)) {
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (this.a.s.view === 7 && e.code === 'KeyC')
+        this.a.act('roadView:' + (this.a.s.settings & 2048 ? 0 : 1));
+      return;
+    }
     if (e.code === 'KeyF' && !this.a.preview && this.a.s.view !== 12) this.a.act('focus');
     if (e.code === 'KeyV' && !this.a.preview && this.a.s.view !== 12)
       this.a.act('view:' + ((this.a.s.view + 1) % 6));

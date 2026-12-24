@@ -72,6 +72,7 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         app.station(0);
         tablet.invalidate(true);
       }
+      if (edge & 8 && h === 1 && drive) app.station(1);
       if (edge & 8 && !drive && !dyno) {
         if (h === 0) app.station(2, 12);
         else app.station(1);
@@ -118,6 +119,13 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       hand.bits = bits;
     }
     if (!m[13] && drive) {
+      // The two grip positions are in the rig's world frame. A higher
+      // left hand tilts the wheel clockwise. Releasing either grip returns
+      // control to the sticks. A pinch remains a pedal on tracked hands.
+      if (hands[0].grab && hands[1].grab && m[68] && m[92] && !m[78] && !m[102]) {
+        const tilt = Math.atan2(m[80] - m[104], Math.max(0.16, Math.abs(m[103] - m[79])));
+        steer = clamp(tilt * 1.32, -1, 1);
+      }
       app.fuel(
         pressed.has('@gas') ? 90 : throttle,
         pressed.has('@left') ? -95 : pressed.has('@right') ? 95 : Math.abs(steer) < 0.135 ? 0 : steer * 100,

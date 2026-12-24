@@ -70,6 +70,10 @@ fn sweep_pick(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
 }
 
 fn coating_passes(mut w: bxr.World,mut rack: PassRack,c: Automobile,s: Shop,b: Body) {
+    if s.view==TRACK {
+        if rack.on { w.set_shown(rack.root,false);rack.on=false }
+        return
+    }
     // The override is zero outside a paint job. No extra texture uploads or
     // distinct materials for individual panels, even in binocular views.
     let bits=if s.finish==1 { 256+s.paintPass } else { s.sandPass }

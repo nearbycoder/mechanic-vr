@@ -32,6 +32,7 @@ struct Pilot {
     next: u64=NO_PART
     old_view: u64=NO_PART
     miniature: bool=false
+    driver: bool=false
     height: f32=1.27
     at: math.Vec3=math.Vec3.ZERO
     closed: bool=false
@@ -62,11 +63,15 @@ fn build_visor(mut w: bxr.World) -> Pilot {
 }
 
 fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
-    let side=if option(s,5) { 1.0f32 } else { -1.0f32 }
-    let depth=clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19)
+    let seat=in_seat(s,true)
+    let side=if option(s,5) || seat { 1.0f32 } else { -1.0f32 }
+    let depth=if seat { clamp(0.478*100.0/s.reach.to_f32(),0.38,0.51) }
+        else { clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19) }
     let body=ry(bxr.input.heading(f.head))
-    let at=f.head.pos.add(body.mul_vec3(v(0.514*depth*side,-0.141,-depth)))
-    let rot=body.mul(ry(-0.468*side)).mul(rx(-0.146))
+    // Place the tablet over the centre console, clear of the instruments.
+    let offset=if seat { v(0.493,-0.034,-depth) } else { v(0.514*depth*side,-0.141,-depth) }
+    let at=f.head.pos.add(body.mul_vec3(offset))
+    let rot=body.mul(ry(if seat { -0.82 } else { -0.468*side })).mul(rx(-0.146))
     p.anchor=f.rig.to_room(bxr.input.Pose { pos:at,rot })
     p.seen=true;p.pinned=false;p.hold=NO_PART
 }
@@ -177,6 +182,7 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         targetY=c.focus.y+clamp(face.y*0.55+0.17,-0.4,0.65)
     } else if where==TRACK {
         if option(s,7) { at=v(0.0,0.0,2.138);targetY=1.437 }
+        else if in_seat(s,true) { at=driver_position(b);targetY=at.y }
         else { at=v(0.0,0.0,5.1);targetY=2.16 }
     }
     at.y=clamp(targetY-f.rig.to_room(f.head).pos.y,-1.13,1.5)
@@ -264,8 +270,9 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         p.old_view=s.view
         p.hand=NO_PART;p.hold=NO_PART
     }
-    if p.old_view!=s.view || p.miniature!=on_table(s,vr) {
+    if p.old_view!=s.view || p.miniature!=on_table(s,vr) || p.driver!=in_seat(s,vr) {
         p.miniature=on_table(s,vr)
+        p.driver=in_seat(s,vr)
         p.old_view=s.view
         if s.view!=8 && s.view!=11 { p.next=s.view }
         else if s.active==0 { p.next=0 }

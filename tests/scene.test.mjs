@@ -91,6 +91,30 @@ test('tabletop drive keeps the workshop still, with the same road physics and fu
   near(sim.meter[55], 1);
 });
 
+test('every driver station anchors to the calibrated eyes and releases to chase and tabletop', async () => {
+  const sim = await game();
+  for (let car = 0; car < 18; car++) {
+    sim.require('ACCEPT', 1, car);
+    verify(sim);
+    sim.require('OPTIONS', 2049);
+    sim.require('DRIVE', car % 2);
+    eye(sim, true, 4);
+    const m = sim.meter;
+    for (let c = 0; c < 3; c++) near(m[114 + c], m[32 + c]);
+    assert(m[122] - m[114] > 0.42 && m[116] - m[124] < 0.515, 'tablet clears the dash');
+    sim.require('OPTIONS', 2049 | 128);
+    eye(sim, true, 4);
+    near(sim.meter[55], 0.071);
+    near(sim.meter[115], 1.437);
+    sim.require('OPTIONS', 1);
+    eye(sim, true, 4);
+    near(sim.meter[55], 1);
+    near(sim.meter[116], 5.1);
+    sim.require('PARK');
+    sim.require('ABANDON');
+  }
+});
+
 async function serviceStation(id0, tool, vehicle = 0) {
   const { parts, prerequisites } = await import('../content/parts.mjs');
   const { Workshop } = await import('../web/controller.js');

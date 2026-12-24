@@ -13,6 +13,11 @@ vec3 probe(highp vec3 d, float lod) {
   highp vec2 uv = vec2(0.5+atan(d.x,-d.z)*0.15915494, 0.5-asin(clamp(d.y,-1.0,1.0))*0.31830989);
   bool outside=e_horizon.w>0.0;
   if(outside) uv.y=1.0-uv.y;
+  if(e_horizon.w>27.5) {
+    bool wet=e_horizon.w>28.5;
+    uv.x=(wet?0.92:0.846)-uv.x;
+    uv.y-=wet?0.024:0.043;
+  }
   vec3 value = textureLod(u_shop,uv,lod).rgb;
   return value*(outside ? 1.95+3.2*value : 1.16+9.5*value*value);
 }
@@ -46,6 +51,27 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     }
   }
   if (style==8.0 || style==11.0) {
+    if(style==11.0 && e_surface.w<0.) {
+      highp vec2 road=v_place.xz+vec2(e_surface.y,-e_surface.x);
+      bool gravel=e_surface.w<-1.5;
+      highp vec2 q=road*vec2(0.55,0.372);
+      vec3 grain=texture(u_grit,q).rgb;
+      float coat=texture(u_grit,road*0.057).r;
+      float ruts=abs(fract((road.x+0.2)*0.316)-0.5);
+      float lines=1.0-smoothstep(0.015,0.073,abs(ruts-0.231));
+      float dark=1.0-0.21*lines*(0.37+coat);
+      float verge=smoothstep(5.4,6.51,abs(road.x));
+      if (gravel) {
+        vec3 stones=texture(u_oxide,road*0.448).rgb;
+        vec3 terrain=mix(vec3(0.097,0.066,0.058),vec3(0.142,0.086,0.057),verge);
+        float pooling=1.0-smoothstep(0.041,0.153,coat+grain.g*0.103);
+        vec3 wet=probe(normalize(r+vec3(grain.r-0.176,0.,grain.b-0.12)*0.196),3.1);
+        return (terrain*(0.47+grain.g*2.8+stones.r*0.67+coat)*dark)*(1.0-pooling*0.55)+wet*(0.024+pooling*(0.083+0.46*fresnel));
+      }
+      vec3 stone=mix(vec3(0.045,0.044,0.049),vec3(0.12,0.091,0.078),verge);
+      float glare=pow(max(0.,dot(normalize(r),normalize(vec3(0.36,0.028,-0.95)))),36.);
+      return stone*dark*(0.75+grain.r*2.03+coat*0.85)+vec3(1.,0.49,0.173)*glare*(0.033+grain.r*0.27)*fresnel+probe(r,4.7)*0.08*fresnel;
+    }
     highp vec2 uv=v_place.xz*0.204;
     vec3 cement=texture(u_grit,uv).rgb;
     float blotch=texture(u_grit,uv*0.51+0.16).r;

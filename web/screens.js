@@ -110,6 +110,19 @@ const control = (text, value, less, more) => ({ kind: 'control', text, value: St
 const option = (text, cmd, value, on = 'On', off = 'Off') =>
   btn(text, cmd, '', value ? on : off, value ? 'enabled' : '');
 const tokens = (items) => ({ kind: 'tokens', items });
+const runTime = (ms) => (ms ? (ms / 1000).toFixed(3) + ' s' : 'No clean run');
+const record = (car, ms) => (ms ? runTime(ms) + ' · ' + vehicles[car].name : 'No clean run');
+function roadViews(a) {
+  const set = a.s.settings;
+  const current = a.xr && set & 128 ? 2 : set & 2048 ? 1 : 0;
+  return tokens(
+    ['Chase', 'Driver', ...(a.xr ? ['Tabletop'] : [])].map((text, i) => ({
+      text,
+      cmd: 'roadView:' + i,
+      selected: i === current,
+    })),
+  );
+}
 const swatches = (items) => ({ kind: 'swatches', items });
 const meter = (type) => ({ kind: 'meter', type });
 const card = (kicker, name, items, back = '', icon = 'work') => ({
@@ -422,23 +435,39 @@ export function screen(a) {
     );
   }
   if (s.active && s.view === 7 && page !== 'options') {
-    const done = sim.meter[13];
+    const m = sim.meter,
+      done = m[13],
+      clean = done && m[10] === 6 && !m[25];
     return card(
-      'Road test   /   ' + (a.course ? 'Gravel' : 'Tarmac'),
-      done === 1 ? 'Road certified' : done ? 'Missed gates' : 'Slalom',
+      'Road test   /   ' + (a.course ? 'Basin' : 'Cinder'),
+      done === 1
+        ? m[27]
+          ? 'Personal best'
+          : clean
+            ? 'Clean run'
+            : 'Road certified'
+        : done
+          ? 'Missed gates'
+          : 'Slalom',
       [
         meter('drive'),
         done
           ? row('Gates passed', sim.meter[10] + ' / 6', done === 1 ? 'ok' : 'warn')
           : note('Pass at least four gates. Keep the center of your vehicle inside the markers.'),
+        done && row('Time', runTime(Math.round(m[7] * 1000)), clean ? 'ok' : ''),
+        done && row('Top speed', Math.round(m[8]) + ' km/h'),
+        done && m[24] > 0 && row('0–100 km/h', runTime(Math.round(m[24] * 1000))),
+        done && row('Barrier contacts', m[25], m[25] ? 'warn' : 'ok'),
+        done && !clean && note('Pass all six gates without touching a barrier to set a record.'),
         done && primary('Return to bay', 'park', 'check'),
         done && btn('Run again', 'drive:' + a.course, 'rotate'),
+        !done && roadViews(a),
         !done && btn('End drive', 'park', 'close'),
         !done &&
           note(
             a.xr
-              ? 'Right trigger for gas. Left trigger brakes. Steer with either stick or the tablet arrows.'
-              : 'W accelerates. S brakes. A and D steer. Touch the pedals and arrows on a phone.',
+              ? 'Right trigger for gas, left to brake. Use a stick, the arrows or hold both grips and turn your hands like a wheel.'
+              : 'W accelerates. S brakes. A and D steer. C changes view. Use the pedals and arrows on a phone.',
           ),
       ],
       '',
@@ -818,14 +847,16 @@ export function screen(a) {
       'Select course',
       [
         note(
-          'Drive 360 m and pass at least four of six gates. Braking before a lane change helps keep the car in line.',
+          'Drive 360 m. Pass four gates to certify the car, or all six without touching the barriers to set a clean time. The clock starts on the throttle.',
         ),
+        title('Driving view'),
+        roadViews(a),
         primary('Cinder straight', 'drive:0', 'car', 'Tarmac · fast response'),
-        btn('Basin crossing', 'drive:1', 'car', 'Gravel', '', 'Longer bends and less grip'),
-        a.xr &&
-          note(
-            'The chase camera moves through the course. Switch to tabletop view in comfort settings to reduce motion.',
-          ),
+        btn('Basin crossing', 'drive:1', 'car', 'Gravel', '', 'Wet gravel · less grip'),
+        a.xr && note('Choose Tabletop for a stationary miniature track and less visual motion.'),
+        title('Personal bests', s.cleanRuns + ' clean'),
+        row('Cinder', record(s.dryCar, s.dryTime)),
+        row('Basin', record(s.wetCar, s.wetTime)),
       ],
       back,
       'car',

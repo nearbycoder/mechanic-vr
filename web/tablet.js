@@ -90,7 +90,7 @@ export class Tablet {
   measure(i) {
     if (i.kind === 'note' || i.kind === 'cue')
       return 20 + wrap(this.g, i.text, W - 80, font(21, false)).length * 27;
-    if (i.kind === 'meter') return i.type === 'drive' ? 199 : 109;
+    if (i.kind === 'meter') return i.type === 'drive' && !this.a.sim.meter[13] ? 199 : 109;
     if (i.kind === 'title' || i.kind === 'row') return 37;
     if (i.kind === 'tokens' || i.kind === 'swatches') return 61 * Math.ceil(i.items.length / 6);
     if (i.kind === 'lot') return 192;
@@ -195,23 +195,29 @@ export class Tablet {
         this.box(27 + w * (0.353 + m[14] * 0.078), y + 51, w * 0.294, 12, green);
         this.box(23 + w * (0.5 + m[4] * 0.078), y + 44, 9, 26, '#fff');
         this.line(
-          'Next gate   ' + Math.max(0, Math.ceil((m[11] + 1) * 55 - m[5])) + ' m',
+          (m[11] === 6
+            ? 'Finish   ' + Math.ceil(360 - m[5])
+            : 'Next gate   ' + Math.max(0, Math.ceil((m[11] + 1) * 55 - m[5]))) +
+            ' m    ·    ' +
+            m[7].toFixed(2) +
+            ' s',
           26,
           y + 92,
           font(20),
           gray,
         );
-        ['◀', '▶', 'Brake', 'Gas'].forEach((label, j) =>
-          this.button(
-            26 + (j * w) / 4,
-            y + 117,
-            w / 4 - 6,
-            67,
-            label,
-            ['@left', '@right', '@brake', '@gas'][j],
-            j === 3 ? red : '#373d48',
-          ),
-        );
+        if (!m[13])
+          ['◀', '▶', 'Brake', 'Gas'].forEach((label, j) =>
+            this.button(
+              26 + (j * w) / 4,
+              y + 117,
+              w / 4 - 6,
+              67,
+              label,
+              ['@left', '@right', '@brake', '@gas'][j],
+              j === 3 ? red : '#373d48',
+            ),
+          );
       } else {
         this.line(
           Math.round(m[0]) + ' rpm    ' + Math.round(m[1]) + ' hp    ' + m[6].toFixed(1) + ' / 2.4 s',

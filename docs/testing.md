@@ -5,11 +5,12 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | Command | Coverage |
 | --- | --- |
 | `blood test game` | Fit, service bounds, mesh slot reuse and teardown of every modeled vehicle |
-| `npm test` | Compiled simulation, service controls, full teardowns, each type of fault, all 72 commissions, payments, migrations, direct contact, pose changes and distribution checks |
+| `npm test` | Compiled simulation, service controls, full teardowns, each type of fault, all 72 commissions, payments, migrations, direct contact, pose changes, both courses for all 18 vehicles and distribution checks |
 | `npm run test:browser` | Guided starter through invoice, reload between bolts, EV customization, exploded view, tools, dyno, road controls, export, portrait and landscape touch controls |
 | `npm run test:bench` | Bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
+| `npm run test:drive` | Use the visible lane indicator and keyboard controls to get a clean time, check the save after reload and drive a motorcycle using multitouch in both orientations. |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
-| `npm run test:xr` | Three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Exit back to flat mode. |
+| `npm run test:xr` | Three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Check bodywork, two-handed steering, braking and tabletop recall. Exit back to flat mode. |
 | `npm run test:offline` | Load a ticket, disconnect the browser context, reopen and continue |
 | `npm run test:all` | Node and all browser suites in sequence |
 | `npm run test:native` | 300 stereo frames in native code and Wasm with identical output and mesh checksums on the build host |

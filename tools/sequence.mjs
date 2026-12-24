@@ -1,12 +1,13 @@
 // Mounted as /sequence.mjs by capture.mjs. Only the camera is special. Every
 // car, repair, particle and material is rendered by the shipping game.
-import { Camera, filmFrame, rendererFor } from './web/graphics.js';
+import { Camera, filmFrame, rendererFor, loadCourse } from './web/graphics.js';
 import { Simulation } from './web/simulation.js';
 import { partId as part } from './content/parts.mjs';
 import { toolId as tool } from './content/tools.mjs';
 
 const canvas = document.querySelector('canvas');
 const [r, sim] = await Promise.all([rendererFor(canvas), Simulation.load(undefined, 20811)]);
+await loadCourse(r, 0);
 const cam = new Camera();
 const doIt = (name, ...args) => sim.require(name, ...args);
 const view = (id, focus = 0) => doIt('VIEW', id, focus);

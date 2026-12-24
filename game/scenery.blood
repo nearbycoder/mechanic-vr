@@ -1,0 +1,124 @@
+/// Scenery attaches to the same 8 m pieces as the edge strips. Build
+/// a route's props once, on the first full-scale run, then wrap its roots.
+namespace mechanic
+
+fn freight(mut w: bxr.World,p: bxr.Entity,side: f32,level: u64,index: u64) {
+    let palette=[0x7b2616u64,0x27505b,0x194152,0xb86a24,0x656b67,0x643422,0x294d40]
+    let shade=palette[index%palette.len()]
+    let light=if index%2==0 { 0x986348u64 } else { 0x5a6671u64 }
+    let x=(11.961+2.1*(index%3).to_f32())*side
+    let h=level.to_f32()*2.62+1.294
+    let face=x-1.231*side
+    box(mut w,p,ENAMEL,shade,v(x,h,0.0),v(2.41,2.594,6.27))
+    for i in 0..12u64 {
+        let z=i.to_f32()*0.524-2.858
+        box(mut w,p,SATIN,shade,v(face,h,z),v(0.083,2.36,0.194))
+    }
+    for end in [-1.0f32,1.0] {
+        box(mut w,p,SATIN,light,v(face,h+1.191*end,0.0),v(0.099,0.08,6.339))
+        box(mut w,p,SATIN,light,v(x+end*0.51,h,3.144),v(0.061,2.45,0.07))
+        box(mut w,p,ROUGH,0xcaa848,v(x+end*0.881,h+1.025,3.148),v(0.362,0.123,0.021))
+    }
+    label(mut w,p,PORT_SIGN,v(face-side*0.044,h+0.04,0.0),3.53,0.828,ry(-side*HALF))
+    if level==0 { shadow(mut w,p,v(x,0.012,0.0),7.64,11.1) }
+}
+
+fn loading_tower(mut w: bxr.World,p: bxr.Entity,side: f32) {
+    let at=v(side*19.6,0.0,0.0)
+    for d in [-1.0f32,1.0] {
+        let foot=at.add(v(0.0,0.16,4.9*d))
+        let top=at.add(v(0.0,11.2,2.1*d))
+        box(mut w,p,ALLOY,GRAY,foot,v(2.653,0.95,3.115))
+        bar(mut w,p,ENAMEL,0xb04821,foot,top,0.867,0.717)
+        bar(mut w,p,ALLOY,GRAY,foot.add(v(0.0,2.2,-d*0.468)),at.add(v(0.0,8.78,-d*1.77)),0.266,0.337)
+        rod(mut w,p,SATIN,GRAY,at.add(v(0.0,16.7,0.0)),at.add(v(side*11.7*d,11.41,0.0)),0.091)
+        box(mut w,p,GLOW,0xffdf96,at.add(v(d*2.48,10.397,0.0)),v(0.69,0.32,0.37))
+    }
+    box(mut w,p,ENAMEL,0xad3a1a,at.add(v(0.0,11.0,0.0)),v(2.298,1.012,7.712))
+    box(mut w,p,ENAMEL,0xc3481f,at.add(v(0.0,11.34,0.0)),v(25.68,0.84,1.328))
+    box(mut w,p,SATIN,0x5a271a,at.add(v(0.0,14.471,0.0)),v(0.606,5.68,0.853))
+    box(mut w,p,GLOW,0xff230b,at.add(v(0.0,17.312,0.0)),v(0.214,0.331,0.214))
+    let cabin=at.add(v(-side*6.47,10.172,0.0))
+    box(mut w,p,ENAMEL,0xc07a3a,cabin,v(1.814,1.417,1.248))
+    box(mut w,p,WINDOW,WHITE,cabin.add(v(0.0,0.162,0.0)),v(1.899,0.666,1.284))
+    rod(mut w,p,ALLOY,GRAPHITE,cabin,cabin.sub(v(0.0,5.11,0.0)),0.052)
+    box(mut w,p,SATIN,AMBER,cabin.sub(v(0.0,5.19,0.0)),v(1.72,0.328,0.545))
+}
+
+fn port_track(mut w: bxr.World,p: bxr.Entity,i: u64,side: f32,k: u64) {
+    let fence=v(side*8.772,1.09,0.0)
+    box(mut w,p,SATIN,GRAPHITE,fence,v(0.105,2.224,0.123))
+    box(mut w,p,ALLOY,STEEL,fence.add(v(0.0,1.035,0.0)),v(0.055,0.072,8.018))
+    box(mut w,p,SATIN,GRAPHITE,fence.sub(v(0.0,0.089,0.0)),v(0.049,0.049,8.018))
+    if k==0 || k==1 || k==6 || k==8 {
+        freight(mut w,p,side,0,k)
+        if k==0 || k==6 { freight(mut w,p,side,1,k+3) }
+    }
+    if k==4 { loading_tower(mut w,p,side) }
+    if k==2 || k==9 {
+        let x=side*7.74
+        let panel=v(x,2.18,0.0)
+        let q=ry(-side*0.434)
+        box(mut w,p,SATIN,GRAPHITE,panel,v(2.22,0.909,0.076),q)
+        label(mut w,p,PORT_SIGN,panel.add(q.mul_vec3(v(0.0,0.0,0.049))),2.166,0.816,q)
+        box(mut w,p,ALLOY,GRAY,v(x,1.03,0.0),v(0.091,2.062,0.113))
+    }
+    if i%2==0 {
+        let lamp=v(side*6.35,0.457,0.0)
+        box(mut w,p,GLOW,if side<0.0 { 0xffb54c } else { 0xddf9ff },lamp,v(0.029,0.071,0.613))
+    }
+}
+
+fn quarry_track(mut w: bxr.World,p: bxr.Entity,side: f32,k: u64) {
+    let colors=[0x543934u64,0x683729,0x4b3637,0x785446,0x493c3b,0x51332d,0x644330]
+    // Layered cuts leave gaps for sight lines across the opposite ridge.
+    for j in 0..4u64 {
+        let seed=(k*11+j*7)%17
+        let height=0.411+(seed%4).to_f32()*0.36+minf(5.3,0.27*(k.to_f32()-6.0).abs()*j.to_f32())
+        let x=side*(9.546+j.to_f32()*4.243+(seed%3).to_f32()*0.55)
+        let stone=v(x,height*0.109,0.0)
+        let angle=0.071*seed.to_f32()
+        form(mut w,p,SOFT,ROUGH,colors[(k+j)%7],stone,v(4.659,height*1.388,6.491),ry(angle).mul(rz(side*0.33)))
+        if j==2 || j==3 {
+            form(mut w,p,BOX,ROUGH,colors[(k+j+3)%7],stone.add(v(2.47*side,height*0.5,1.2)),v(5.441,height*0.786,6.939),ry(angle*0.58).mul(rx(0.132)))
+        }
+        let bush=v(side*(7.477+0.592*(seed%3).to_f32()),0.191,-3.361+1.926*j.to_f32())
+        for a in 0..3u64 {
+            let lean=a.to_f32()-1.0
+            let top=bush.add(v(side*0.341*lean,0.432-0.16*lean.abs(),lean*0.338))
+            bar(mut w,p,ROUGH,if a==1 { 0x6d673d } else { 0x424126 },bush.sub(v(0.0,0.207,0.0)),top,0.102,0.077)
+        }
+    }
+    if k%3==2 {
+        let at=v(side*7.92,1.861,0.0)
+        box(mut w,p,SATIN,GRAY,at.sub(v(0.0,0.965,0.0)),v(0.117,1.921,0.117))
+        let q=ry(-side*0.347)
+        let turn=if side<0.0 { q } else { q.mul(rz(HALF*2.0)) }
+        box(mut w,p,ALLOY,GRAPHITE,at,v(1.463,0.787,0.119),q)
+        label(mut w,p,DIRECTION,at.add(q.mul_vec3(v(0.0,0.0,0.066))),1.424,0.755,turn)
+    }
+    if k==3 || k==9 {
+        let pos=v(side*14.475,3.742,0.0)
+        box(mut w,p,ALLOY,GRAY,pos,v(0.221,7.884,0.221))
+        for h in [2.655f32,3.721] {
+            box(mut w,p,SATIN,GRAY,pos.add(v(0.0,h,0.0)),v(3.37,0.153,0.151))
+            for d in [-1.0f32,1.0] {
+                let start=pos.add(v(1.313*d,h+0.21,0.0))
+                box(mut w,p,ALLOY,STEEL,start,v(0.154,0.465,0.154))
+                wire(mut w,p,ROUGH,GRAPHITE,start,start.add(v(0.0,-2.88,24.0)),start.add(v(0.0,0.0,48.0)),0.028)
+            }
+        }
+    }
+}
+
+fn route_props(mut w: bxr.World,mut c: Circuit,r: Stand) {
+    for i in 0..c.edges.len() {
+        let bay=branch(mut w,c.edges[i])
+        if r.course==1 { c.basin.push(bay) } else { c.port.push(bay) }
+        for side in [-1.0f32,1.0] {
+            let k=if side<0.0 { i } else { (i+5)%12 }
+            if r.course==1 { quarry_track(mut w,bay,side,k) }
+            else { port_track(mut w,bay,i,side,k) }
+        }
+    }
+}
