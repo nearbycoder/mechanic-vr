@@ -1,0 +1,260 @@
+/// Low-speed, guarded cutaways of the current powertrain. The inspection
+/// fixture has a separate state from the service stand. Only completed
+/// measurements are recorded in the work order.
+namespace mechanic
+
+const CUTAWAY: u64=14
+const CYLINDERS: u64=0
+const GEARBOX: u64=1
+const WINDINGS: u64=2
+const DEG: f32=0.01745329252
+const TEST_SECONDS: f32=1.08
+const PINIONS: [u64;7]=[13u64,18,22,26,29,31,33]
+const PAIR_TEETH: u64=56
+const CRANK_THROW: f32=0.049
+const ROD_LENGTH: f32=0.174
+
+struct RigState {
+    kind: u64=CYLINDERS
+    count: u64=0
+    pick: u64=0
+    speed: u64=0
+    angle: f32=0.0
+    turns: f32=0.0
+    measuring: f32=0.0
+    measured: u64=0
+    last: u64=NO_PART
+    inertia: f32=0.0
+    dog: f32=0.0
+    output: f32=0.0
+    gauge: f32=0.0
+    indexed: bool=false
+    solo: bool=false
+    destination: f32=0.0
+}
+
+fn within_cycle(deg: f32) -> f32 {
+    let x=deg
+    while x>=720.0 { x-=720.0 }
+    while x<0.0 { x+=720.0 }
+    x
+}
+fn relative_turn(deg: f32) -> f32 { within_cycle(deg+360.0)-360.0 }
+
+/// Each entry is the ordinal of this cylinder in the firing sequence.
+/// V engines use alternating bank numbers. A four-stroke cycle is 720°.
+fn ignition_point(id: u64,i: u64) -> f32 {
+    let n=CAR_CYL[id]
+    if n==0 { return 0.0 }
+    if n==2 { return if i==0 { 0.0 } else if CAR_YEAR[id]<1980 { 315.0 } else { 270.0 } }
+    if n==4 {
+        let inline=[0u64,3,1,2]
+        let flat=[0u64,2,1,3]
+        return (if CAR_LAYOUT[id]==5 { flat[i] } else { inline[i] }).to_f32()*180.0
+    }
+    if n==6 {
+        let inline=[0u64,4,2,3,1,5]
+        let vee=[0u64,3,4,1,2,5]
+        return (if CAR_LAYOUT[id]==1 { inline[i] } else { vee[i] }).to_f32()*120.0
+    }
+    if n==8 { let order=[0u64,7,4,2,5,6,3,1];return order[i].to_f32()*90.0 }
+    if n==12 { let order=[0u64,7,4,11,8,3,2,9,10,5,6,1];return order[i].to_f32()*60.0 }
+    720.0*i.to_f32()/n.to_f32()
+}
+
+/// Resolve a finite conrod against its bore, including secondary motion.
+fn wrist_height(a: f32) -> f32 {
+    let off=sn(a)*CRANK_THROW
+    cs(a)*CRANK_THROW+std.f32.sqrt(ROD_LENGTH*ROD_LENGTH-off*off)
+}
+fn piston_fraction(deg: f32) -> f32 {
+    clamp((wrist_height(deg*DEG)-(ROD_LENGTH-CRANK_THROW))/(2.0*CRANK_THROW),0.0,1.0)
+}
+fn valve_lift(deg: f32,inlet: bool) -> f32 {
+    let t=clamp((deg-(if inlet { 360.0f32 } else { 180.0f32 }))/180.0,0.0,1.0)
+    if t==0.0 || t==1.0 { return 0.0 }
+    let x=sn(t*2.0*HALF)
+    x*x
+}
+fn teeth(id: u64,gear: u64) -> u64 { if CAR_CYL[id]==0 { 11 } else { PINIONS[lowest(6,gear)] } }
+fn reduction(id: u64,gear: u64) -> f32 {
+    let n=teeth(id,gear)
+    (PAIR_TEETH-n).to_f32()/n.to_f32()
+}
+fn rig_count(id: u64,kind: u64) -> u64 {
+    if kind==GEARBOX { CAR_GEARS[id] } else if CAR_CYL[id]==0 { 3 } else { CAR_CYL[id] }
+}
+fn cam_bank(id: u64,channel: u64) -> u64 { if CAR_LAYOUT[id]==1 { 0 } else { channel%2 } }
+
+fn rig_item(id: u64,kind: u64,i: u64) -> u64 {
+    if kind==WINDINGS {
+        let parts=[P_MOTOR,P_INVERTER,P_CELLS]
+        parts[lowest(2,i)]
+    } else if kind==GEARBOX { if CAR_CYL[id]==0 { P_REDUCER } else { P_GEAR1+i } }
+    else { P_PISTON1+i*2 }
+}
+
+fn in_position(s: Shop,p: u64) -> bool {
+    s.parts[p].state==ON_CAR && s.parts[p].loose==0
+}
+
+/// Return the limiting seal in this cylinder. Healthy engines report the
+/// piston. Bank faults affect all bores on that bank. Missing service
+/// components inhibit a measurement even with the cylinder at TDC.
+fn test_point(s: Shop,t: RigState,i: u64) -> u64 {
+    let item=rig_item(s.vehicle,t.kind,i)
+    if !in_position(s,item) { return NO_PART }
+    if t.kind==GEARBOX {
+        if CAR_CYL[s.vehicle]==0 { return item }
+        let result=item
+        for p in [P_INPUT,P_SYNC,P_SELECTOR] {
+            if !in_position(s,p) { return NO_PART }
+            if s.parts[p].health<BAD && s.parts[result].health>=BAD { result=p }
+        }
+        return result
+    }
+    if t.kind!=CYLINDERS { return item }
+    let bank=cam_bank(s.vehicle,i)*6
+    let result=item
+    for p in [P_GASKET_L+bank,P_VALVES_L+bank,P_HEAD_L+bank,P_CAM_L+bank,P_CHAIN_TIME,P_ROD1+2*i,P_CRANK] {
+        if !in_position(s,p) { return NO_PART }
+        if s.parts[p].health<BAD && s.parts[p].health<s.parts[result].health { result=p }
+    }
+    result
+}
+
+fn instrument_value(s: Shop,t: RigState,p: u64) -> f32 {
+    if p==NO_PART { return 0.0 }
+    let h=s.parts[p].health.to_f32()
+    if t.kind==GEARBOX { return 0.069+(100.0-h)*(if h<55.0 { 0.012f32 } else { 0.0025f32 }) }
+    if t.kind==WINDINGS {
+        if p==P_MOTOR { return 0.165+(100.0-h)*(if h<55.0 { 0.023f32 } else { 0.00043f32 }) }
+        if p==P_INVERTER { return if h<55.0 { 42.0+0.63*h } else { 87.0+0.1*h } }
+        return if h<55.0 { 2.17+h*0.021 } else { 3.54+h*0.005 }
+    }
+    // The regulated leak-down test measures loss as a percentage.
+    if h<55.0 { 92.0-h*1.177 } else { 2.0+(100.0-h)*0.243 }
+}
+
+fn sample_allowed(s: Shop,t: RigState) -> u64 {
+    if t.measuring>0.0 { return ERR_MEASURING }
+    if t.kind==CYLINDERS && (t.speed!=0 || t.indexed || relative_turn(t.angle-ignition_point(s.vehicle,t.pick)).abs()>9.01) { return ERR_ALIGN }
+    if test_point(s,t,t.pick)==NO_PART { return ERR_OPEN }
+    ERR_OK
+}
+
+fn turn_to(mut t: RigState,id: u64,change: f32) {
+    t.angle=within_cycle(t.angle+change)
+    t.turns+=change
+    if t.turns.abs()>72000.0 { t.turns=t.angle }
+    if t.kind==GEARBOX {
+        t.output-=change/reduction(id,t.pick)
+        if t.output.abs()>1800.0 { t.output=within_cycle(t.output) }
+    }
+}
+
+fn control_rig(s: Shop,mut t: RigState,op: u64,a: u64,b: u64) -> u64 {
+    if t.measuring>0.0 { return ERR_MEASURING }
+    if op==DO_SECTION && a<=1 { t.solo=a==1;return ERR_OK }
+    if op==DO_CHANNEL && a<t.count {
+        t.pick=a;t.indexed=false
+        return ERR_OK
+    }
+    if op==DO_HANDWHEEL {
+        if b==0 && a<720 { turn_to(mut t,s.vehicle,relative_turn(a.to_f32()-t.angle)) }
+        else if b==1 && a<360 {
+            // The physical handwheel only indicates one turn. Cross zero
+            // in either direction without losing the camshaft's second turn.
+            let d=relative_turn(a.to_f32()-t.angle)
+            if d>180.0 { d-=360.0 } else if d< -180.0 { d+=360.0 }
+            turn_to(mut t,s.vehicle,d)
+        } else if b==2 && t.kind==CYLINDERS {
+            t.destination=ignition_point(s.vehicle,t.pick)
+            t.indexed=true
+        } else { return ERR_INVALID }
+        if b!=2 { t.indexed=false }
+        t.speed=0;t.inertia=0.0
+        return ERR_OK
+    }
+    if op==DO_SPIN && a<=2 {
+        t.speed=a;t.indexed=false
+        if a==0 { t.inertia=0.0 }
+        return ERR_OK
+    }
+    if op==DO_SAMPLE {
+        let e=sample_allowed(s,t)
+        if e!=ERR_OK { return e }
+        t.measuring=0.0001;t.gauge=0.0
+        if t.kind==GEARBOX { t.speed=1 }
+        else { t.speed=0;t.inertia=0.0 }
+        return ERR_OK
+    }
+    ERR_INVALID
+}
+
+fn operate_rig(mut s: Shop,mut r: Stand,op: u64,a: u64,b: u64) -> u64 {
+    if op==DO_RIG && a<=1 {
+        let kind=if a==GEARBOX { GEARBOX } else if CAR_CYL[s.vehicle]==0 { WINDINGS } else { CYLINDERS }
+        let count=rig_count(s.vehicle,kind)
+        if b>=count { return ERR_INVALID }
+        let speed=if option(s,2) { 0u64 } else { 1u64 }
+        s.view=CUTAWAY;s.focus=0;s.bench=a
+        r=Stand { rig:RigState { kind,count,pick:b,speed,dog:b.to_f32() } }
+        return ERR_OK
+    }
+    if s.view!=CUTAWAY || r.rig.count==0 { return ERR_INVALID }
+    control_rig(s,mut r.rig,op,a,b)
+}
+
+fn advance_rig(mut s: Shop,mut t: RigState,dt: f32) {
+    let delta=minf(0.1,dt)
+    if t.indexed {
+        let diff=relative_turn(t.destination-t.angle)
+        let rate=if option(s,2) { 720.0f32 } else { 465.0*delta }
+        turn_to(mut t,s.vehicle,clamp(diff,-rate,rate))
+        if diff.abs()<=rate { t.angle=t.destination;t.indexed=false;s.serial+=1 }
+    } else if t.speed>0 {
+        t.inertia=blend(t.inertia,if t.speed==1 { 132.0 } else { 480.0 },minf(1.0,delta*13.0))
+        turn_to(mut t,s.vehicle,t.inertia*delta)
+    }
+    t.dog=towards(t.dog,t.pick.to_f32(),delta*17.0)
+    if t.measuring>0.0 {
+        t.measuring+=delta
+        let p=test_point(s,t,t.pick)
+        if p==NO_PART { t.measuring=0.0; t.gauge=0.0; s.serial+=1; return }
+        let value=instrument_value(s,t,p)
+        t.gauge=value*ramp(t.measuring/TEST_SECONDS)
+        if t.measuring>=TEST_SECONDS {
+            if s.parts[p].known!=1 { s.tests+=1 }
+            s.parts[p].known=1
+            t.measured|=bit(t.pick)
+            t.measuring=0.0
+            t.last=p
+            s.serial+=1
+        }
+    }
+}
+
+fn rig_meter(s: Shop,t: RigState,mut d: [f32]) {
+    let point=if t.kind==CYLINDERS { ignition_point(s.vehicle,t.pick) } else { 0.0f32 }
+    let phase=within_cycle(t.angle-point)
+    let p=test_point(s,t,t.pick)
+    let seen=flag(t.measured,t.pick) && p!=NO_PART
+    d[130]=t.kind.to_f32(); d[131]=t.count.to_f32(); d[132]=t.pick.to_f32(); d[133]=t.speed.to_f32()
+    d[134]=t.angle; d[135]=phase; d[136]=point; d[137]=relative_turn(point-t.angle)
+    d[138]=piston_fraction(phase); d[139]=valve_lift(phase,true); d[140]=valve_lift(phase,false)
+    d[141]=if t.indexed { 1.0 } else { 0.0 }; d[142]=t.measuring/TEST_SECONDS; d[143]=t.measured.to_f32()
+    d[144]=sample_allowed(s,t).to_f32()
+    d[145]=if seen { p.to_f32() } else { NO_PART.to_f32() }
+    d[146]=if t.measuring>0.0 { t.gauge } else if seen { instrument_value(s,t,p) } else { 0.0 }
+    d[147]=if seen && s.parts[p].health<BAD { 1.0 } else { 0.0 }
+    d[148]=t.inertia/6.0; d[149]=t.output; d[150]=t.dog
+    d[151]=if t.kind==GEARBOX { reduction(s.vehicle,t.pick) } else { 0.0 }
+    let n=teeth(s.vehicle,t.pick)
+    d[152]=n.to_f32();d[153]=(PAIR_TEETH-n).to_f32()
+    d[154]=rig_item(s.vehicle,t.kind,t.pick).to_f32()
+    d[155]=t.turns
+    d[156]=t.last.to_f32();d[157]=if t.solo { 1.0 } else { 0.0 }
+    d[158]=if p==NO_PART { 1.0 } else { 0.0 }
+    d[159]=if t.kind==CYLINDERS { cam_bank(s.vehicle,t.pick).to_f32() } else { 0.0 }
+}

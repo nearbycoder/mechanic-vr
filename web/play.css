@@ -1485,3 +1485,35 @@ body.playing {
     font-size: 10px;
   }
 }
+
+.rig-meter {
+  padding: 12px 14px;
+  background: #08090d;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 500 12px var(--mono);
+}
+.rig-meter > div:first-child,
+.rig-meter > div:last-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.rig-meter strong {
+  font: italic 800 27px var(--title);
+  text-transform: uppercase;
+}
+.rig-meter b {
+  font-size: 19px;
+  font-weight: 500;
+}
+.rig-meter .progress {
+  margin: 8px 0 9px;
+}
+.rig-meter .progress i {
+  transition: none;
+}
+.rig-meter span:last-child {
+  text-align: right;
+}

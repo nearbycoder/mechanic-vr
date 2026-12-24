@@ -1,0 +1,204 @@
+/// Two-shaft constant mesh transmission and a three-phase electric
+/// machine. One mesh per tooth count is shared for the lifetime of a bay.
+namespace mechanic
+
+fn pinion_mesh(n: u64) -> bxr.geo.Mesh {
+    let profile: Vec<math.Vec2>=[]
+    let pitch=TAU/n.to_f32()
+    let r=n.to_f32()*MODULE_MM*0.5
+    let tip=r+MODULE_MM*0.83
+    let base=r-MODULE_MM*1.02
+    for k in 0..n {
+        let a=k.to_f32()*pitch
+        for i in 0..4u64 {
+            let b=a+pitch*(if i==0 { -0.342 } else if i==1 { -0.149 } else if i==2 { 0.149 } else { 0.342 })
+            let radius=if i==0 || i==3 { base } else { tip }
+            profile.push(xy(sn(b)*radius,cs(b)*radius))
+        }
+    }
+    bxr.geo.extrude(profile,0.027)
+}
+
+fn cut_gear(mut w: bxr.World,parent: bxr.Entity,idx: u64,n: u64,pos: math.Vec3,hot: bool) -> bxr.Entity {
+    let gear=branch(mut w,parent)
+    let color=if hot { 0xb38654u64 } else { 0x8c98a3u64 }
+    w.set_pos(gear,pos)
+    form(mut w,gear,idx,ALLOY,color,zero(),scale(1.0))
+    let radius=n.to_f32()*MODULE_MM*0.5
+    let across=rx(HALF)
+    cylinder(mut w,gear,SATIN,GRAPHITE,zero(),radius*0.642,0.029,across)
+    cylinder(mut w,gear,ALLOY,STEEL,zero(),radius*0.555,0.03,across)
+    cylinder(mut w,gear,MIRROR,STEEL,zero(),0.024,0.044,across)
+    if n>18 {
+        for i in 0..5u64 {
+            let a=i.to_f32()*TAU/5.0
+            cylinder(mut w,gear,RUBBER,0x0c0f15,v(sn(a)*radius*0.41,cs(a)*radius*0.41,0.0),radius*0.086,0.031,across)
+        }
+    }
+    box(mut w,gear,ENAMEL,if hot { 0xc92927 } else { 0xeee4c9 },v(0.0,radius*0.652,0.016),v(0.006,radius*0.382,0.003))
+    gear
+}
+
+fn gear_spacing(n: u64) -> f32 {
+    if n<=3 { 0.147 } else if n==4 { 0.135 } else if n==5 { 0.12 } else if n==6 { 0.103 } else { 0.093 }
+}
+
+fn gear_section(mut w: bxr.World,mut lab: Inspection,s: Shop) {
+    if lab.meshes.len()==0 {
+        for i in 0..8u64 {
+            let a=if i==7 { 11u64 } else { PINIONS[i] }
+            lab.meshes.push(w.mesh(pinion_mesh(a)).raw.to_u64())
+            lab.meshes.push(w.mesh(pinion_mesh(PAIR_TEETH-a)).raw.to_u64())
+        }
+    }
+    let group=branch(mut w,lab.bench.root)
+    let solo=lab.bench.solo!=NO_PART
+    let n=if solo { 1u64 } else { CAR_GEARS[s.vehicle] }
+    let single=n==1
+    let pitch=gear_spacing(n)
+    let length=if single { 0.265f32 } else { pitch*n.to_f32() }
+    let offset= -PAIR_TEETH.to_f32()*MODULE_MM*0.5
+    let ratio=if single { 1.228f32 } else { 1.072f32 }
+    w.set_pos(group,v(-0.161,1.47,-0.026))
+    w.set_rot(group,ry(if single { 0.236 } else { 1.012 }))
+    w.set_scale(group,scale(ratio))
+    let shaft=branch(mut w,group)
+    let output=branch(mut w,group)
+    lab.bench.shaft=shaft
+    lab.bench.output=output
+    w.set_pos(output,v(0.0,offset,0.0))
+    let across=rx(HALF)
+    for p in [shaft,output] {
+        cylinder(mut w,p,MIRROR,STEEL,zero(),0.017,length+0.19,across)
+        cylinder(mut w,p,ALLOY,GRAY,v(0.0,0.0,length*0.5+0.061),0.029,0.046,across)
+        form(mut w,p,HEX,MIRROR,BRASS,v(0.0,0.0,length*0.5+0.088),v(0.014,0.016,0.014),across)
+        for j in 0..6u64 {
+            let a=j.to_f32()*TAU/6.0
+            box(mut w,p,SATIN,GRAPHITE,v(sn(a)*0.029,cs(a)*0.029,length*0.5+0.06),v(0.005,0.004,0.039),rz(-a))
+        }
+    }
+    for end in [-1.0f32,1.0] {
+        if single && end>0.0 { continue }
+        let z=length*0.5*end
+        let h=0.427/ratio
+        box(mut w,group,ALLOY,GRAY,v(0.0,-h*0.5,z),v(0.058,h,0.019))
+        for y in [0.0f32,offset] {
+            cylinder(mut w,group,ACCENT,WHITE,v(0.0,y,z),0.051,0.039,across)
+            cylinder(mut w,group,ALLOY,STEEL,v(0.0,y,z),0.037,0.043,across)
+            cylinder(mut w,group,RUBBER,BLACK,v(0.0,y,z),0.025,0.045,across)
+            for x in [-1.0f32,1.0] {
+                form(mut w,group,HEX,ALLOY,GRAY,v(0.043*x,y,z),v(0.005,0.044,0.005),across)
+            }
+        }
+        box(mut w,group,ACCENT,WHITE,v(0.0,-h,z),v(0.201,0.024,0.055))
+    }
+    cylinder(mut w,group,ALLOY,STEEL,v(-0.09,0.113,0.0),0.012,length+0.059,across)
+    for i in 0..n {
+        let z=(i.to_f32()-(n.to_f32()-1.0)*0.5)*pitch
+        let channel=if solo { lab.bench.solo } else { i }
+        let id=if CAR_CYL[s.vehicle]==0 { 14u64 } else { channel*2 }
+        let k=teeth(s.vehicle,channel)
+        let a=cut_gear(mut w,shaft,lab.meshes[id],k,v(0.0,0.0,z),false)
+        let b=cut_gear(mut w,group,lab.meshes[id+1],PAIR_TEETH-k,v(0.0,offset,z),true)
+        let item=s.parts[rig_item(s.vehicle,GEARBOX,channel)]
+        let exists=item.state!=ON_BENCH
+        if item.health<BAD { w.set_tree_param(a,0.673); w.set_tree_param(b,0.83) }
+        w.set_shown(a,exists);w.set_shown(b,exists)
+        lab.bench.driven.push(b)
+        let light=piece(mut w,group,CYL,GLOW,0x67deff,v(0.0,offset,z-0.022),v(0.029,0.008,0.029),across)
+        lab.bench.lamps.push(light)
+    }
+    let selector=branch(mut w,group)
+    lab.bench.fork=selector
+    w.set_shown(selector,single || s.parts[P_SELECTOR].state!=ON_BENCH)
+    cylinder(mut w,selector,ENAMEL,AMBER,v(-0.09,0.113,0.0),0.022,0.051,across)
+    bar(mut w,selector,ALLOY,BRASS,v(-0.09,0.112,-0.031),v(-0.09,offset+0.034,-0.03),0.021,0.012)
+    bar(mut w,selector,ALLOY,BRASS,v(-0.09,offset+0.042,-0.03),v(0.0,offset,-0.03),0.017,0.012)
+    cylinder(mut w,selector,MIRROR,STEEL,v(0.0,offset,-0.035),0.038,0.014,across)
+    band(mut w,selector,ENAMEL,AMBER,v(0.0,offset,-0.03),0.04,across)
+}
+
+fn mesh_pairs(mut w: bxr.World,model: BenchModel,s: Shop,t: RigState) {
+    w.set_rot(model.shaft,rz(-t.turns*DEG))
+    w.set_rot(model.output,rz(-t.output*DEG))
+    w.set_pos(model.fork,v(0.0,0.0,if t.solo { 0.0 } else { (t.dog-(t.count.to_f32()-1.0)*0.5)*gear_spacing(t.count) }))
+    for j in 0..model.driven.len() {
+        let i=if t.solo { t.pick } else { j }
+        let n=teeth(s.vehicle,i)
+        let phase=if n%2==0 { TAU*0.5/(PAIR_TEETH-n).to_f32() } else { 0.0f32 }
+        w.set_rot(model.driven[j],rz(phase+t.turns*DEG/reduction(s.vehicle,i)))
+        w.set_shown(model.lamps[j],i==t.pick)
+    }
+}
+
+fn electric_section(mut w: bxr.World,mut model: BenchModel,s: Shop) {
+    let mount=branch(mut w,model.root)
+    let apart=model.solo!=NO_PART
+    let center=if apart { v(-0.303,1.372,-0.082) } else { v(-0.145,1.372,-0.054) }
+    w.set_pos(mount,center);w.set_rot(mount,ry(if apart { 0.858 } else { 0.268 }))
+    let face=rx(HALF)
+    let visible=s.parts[P_MOTOR].state!=ON_BENCH
+    let body=branch(mut w,mount)
+    w.set_shown(body,visible)
+    form(mut w,body,HOLLOW,ALLOY,0x495461,zero(),v(0.283,0.27,0.283),face)
+    for side in [-1.0f32,1.0] {
+        let x=0.163*side
+        box(mut w,mount,SATIN,GRAPHITE,v(x,-0.246,0.0),v(0.07,0.176,0.086))
+        box(mut w,mount,ACCENT,WHITE,v(x,-0.321,0.0),v(0.105,0.028,0.26))
+        for i in 0..6u64 {
+            band(mut w,body,ALLOY,STEEL,v(0.0,0.0,side*(0.123-0.023*i.to_f32())),0.292,face)
+        }
+        for i in 0..10u64 {
+            let a=TAU*i.to_f32()/10.0
+            form(mut w,body,HEX,MIRROR,STEEL,v(sn(a)*0.264,cs(a)*0.264,0.139*side),v(0.009,0.017,0.009),face)
+        }
+    }
+    let rotor=branch(mut w,body)
+    if apart {
+        w.set_pos(rotor,v(0.0,0.0,0.37))
+        cylinder(mut w,body,MIRROR,STEEL,v(0.0,0.0,0.014),0.012,0.478,face)
+    }
+    model.shaft=rotor
+    cylinder(mut w,rotor,SATIN,GRAPHITE,zero(),0.152,0.269,face)
+    cylinder(mut w,rotor,ALLOY,GRAY,v(0.0,0.0,0.137),0.134,0.021,face)
+    cylinder(mut w,rotor,MIRROR,STEEL,zero(),0.038,0.487,face)
+    form(mut w,rotor,HEX,ALLOY,BRASS,v(0.0,0.0,0.242),v(0.026,0.031,0.026),face)
+    for i in 0..12u64 {
+        let a=i.to_f32()*TAU/12.0
+        box(mut w,rotor,ENAMEL,if i%2==0 { RED } else { 0x1160bc },v(sn(a)*0.13,cs(a)*0.13,0.134),v(0.056,0.033,0.032),rz(-a))
+        cylinder(mut w,rotor,RUBBER,BLACK,v(sn(a)*0.086,cs(a)*0.086,0.148),0.014,0.004,face)
+    }
+    for i in 0..18u64 {
+        let a=i.to_f32()*TAU/18.0
+        let unit=branch(mut w,body)
+        w.set_rot(unit,rz(-a))
+        box(mut w,unit,ALLOY,STEEL,v(0.0,0.206,0.0),v(0.043,0.092,0.226))
+        for j in 0..4u64 {
+            soft(mut w,unit,MIRROR,0xb85925,v(0.0,0.177+0.0165*j.to_f32(),0.002),v(0.052,0.015,0.279))
+        }
+        let coil=piece(mut w,unit,BOX,GLOW,0x289ece,v(0.0,0.184,0.144),v(0.036,0.012,0.005))
+        model.coils.push(coil)
+    }
+    // Three high-voltage leads terminate at the guarded converter housing.
+    for i in 0..3u64 {
+        let z=i.to_f32()*0.048-0.046
+        wire(mut w,mount,RUBBER,0xf0701d,v(-0.213,0.097,z),v(-0.471,0.166,z),v(-0.445,-0.178,z),0.015)
+        cylinder(mut w,mount,ALLOY,GRAY,v(-0.445,-0.178,z),0.023,0.038)
+    }
+    soft(mut w,mount,SATIN,GRAY,v(-0.437,-0.249,0.0),v(0.2,0.154,0.225))
+    for i in 0..8u64 {
+        box(mut w,mount,ALLOY,STEEL,v(-0.503+0.018*i.to_f32(),-0.242,0.115),v(0.009,0.096,0.021))
+    }
+}
+
+fn move_motor(mut w: bxr.World,model: BenchModel,s: Shop,t: RigState) {
+    w.set_rot(model.shaft,rz(-t.angle*DEG))
+    let bad=s.parts[P_MOTOR].health<BAD
+    let phase=s.seed%3
+    for i in 0..model.coils.len() {
+        let field=cs(t.angle*6.0*DEG-TAU*i.to_f32()/3.0)
+        let color=if bad && i%3==phase { 0x1a1112u64 }
+            else if field>0.22 { 0xff7a20u64 } else if field< -0.22 { 0x1e9bc8u64 } else { 0x394451u64 }
+        w.set_color(model.coils[i],tint(color))
+    }
+}

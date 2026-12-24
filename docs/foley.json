@@ -151,5 +151,32 @@
       },
       "seconds": 9
     }
+  },
+  {
+    "name": "airline",
+    "args": {
+      "caption": {
+        "description": "Real automotive workshop sound effect recording. An air line is attached to a mechanic’s cylinder tester. A crisp coupler click, compressed air escaping steadily with a soft shhh for one second, then stops sharply. Half a second of silence. Repeat the short burst twice with slightly different pressure. Dry close perspective, clean isolated sound effects only. No engine, no background, no speech and no music."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "shift",
+    "args": {
+      "caption": {
+        "description": "Three isolated takes of a manual transmission gear change. Dry, close, satisfying mechanical two-stage thunk-clack of a spring loaded steel lever seating into a greased synchronizer. Each quick, decisive metallic clack lasts a third of a second. A full second of silence between takes. Quiet workshop tone, no engine noise, voice or music."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "crank",
+    "args": {
+      "caption": {
+        "description": "Studio sound effect recording of a mechanic slowly turning an engine on a stand with a hand crank. A continuous subdued whir of oiled metal gears turning at low speed, a small ticking cam, and delicate clicks of valve springs. Constant pace for the entire recording, useful as a loop. No combustion, no running engine noise, no voices or music, clean dry foley."
+      },
+      "seconds": 7
+    }
   }
 ]

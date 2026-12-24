@@ -54,6 +54,9 @@ const work = {
   20: 'meter',
 };
 const starts = {
+  shift: [0.247, 2.267, 4.039],
+  crank: [0.747, 2.775, 4.365, 5.647],
+  airline: [0.179],
   ratchet: [0.21, 2.21, 4.06],
   metal: [1.17, 3.56, 5.07],
   meter: [0.023, 1.969, 3.253],
@@ -175,14 +178,25 @@ export class GarageAudio {
   async play(event, tool, ms = 560) {
     if (!this.ac || !this.volume || event === 'park' || event === 'drive' || event === 'dyno') return;
     const finishing = event === 'ok' || event === 'tool';
-    const name = event === 'error' ? 'meter' : finishing ? 'metal' : work[tool] || 'metal';
+    const rig = this.a.s.view === 14;
+    const name =
+      event === 'shift'
+        ? 'shift'
+        : rig && event === 'TEST' && tool === 20
+          ? 'airline'
+          : event === 'error'
+            ? 'meter'
+            : finishing
+              ? 'metal'
+              : work[tool] || 'metal';
+    if (!this.cache[name]) this.preload([name]);
     const request = performance.now();
     const choice = starts[name] || [0];
     const start = choice[this.counter++ % choice.length];
     if (!(await this.cache[name]) || performance.now() - request > 450) return;
     const section = this.a.sweep?.last ?? -1;
     const at = this.a.s.view === 13 && section >= 0 ? 16 + section * 3 : 16;
-    const location = Array.from(this.a.sim.meter.subarray(at, at + 3));
+    const location = rig ? [-0.14, 1.32, 0.04] : Array.from(this.a.sim.meter.subarray(at, at + 3));
     const pitch = event === 'error' ? 0.659 : finishing ? 1.16 : 1 + ((this.counter % 3) - 1) * 0.052;
     const seconds = finishing ? 0.29 : clampTime(name, ms);
     this.spawn(
@@ -260,6 +274,20 @@ export class GarageAudio {
     const t = c.currentTime;
     this.motors(t, m);
     if (!this.volume) return;
+    if (a.s.view === 14) {
+      if (!this.cache.airline) this.preload(['airline', 'shift', 'crank']);
+      const stroke = Math.floor(m[134] / 90);
+      if (
+        stroke !== this.crankStep &&
+        this.crankStep !== undefined &&
+        this.buf.crank &&
+        t >= (this.nextClick || 0)
+      ) {
+        this.nextClick = t + 0.13;
+        this.spawn('crank', 0.28, starts.crank[stroke % 4], [-0.14, 1.31, 0.04], false, 0.226);
+      }
+      this.crankStep = stroke;
+    } else this.crankStep = undefined;
     const eye = a.xr ? m.subarray(114, 117) : cam.eye;
     const look = a.xr ? m.subarray(117, 120) : cam.axes.subarray(6, 9);
     const sign = a.xr ? 1 : -1;

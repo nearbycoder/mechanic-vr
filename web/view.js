@@ -102,7 +102,12 @@ export class Director {
     const auto = this.tracking && s.focus;
     const wheel = s.selected >= 100 && s.selected < 136;
     const side = wheel && Math.floor((s.selected - 100) / 9) % 2 === 0 ? -1 : 1;
-    if (s.view === 13) {
+    if (s.view === 14) {
+      at = [-0.057, 1.415, 0.038];
+      yaw = 0.071;
+      pitch = 0.192;
+      range = this.fit(1.784, 1.189, 1.27, 3.04);
+    } else if (s.view === 13) {
       const finish = s.part.key === 'finish',
         detail = s.part.key === 'detail';
       const wide = v.width / 2000;

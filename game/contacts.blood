@@ -27,6 +27,7 @@ fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     let h=Hit {}
     if s.view==YARD { return bin_pick(s,from,dir) }
     if s.view==DYNO { return dial_pick(s,from,dir) }
+    if s.view==CUTAWAY { return rig_pick(s,from,dir) }
     if c.model==NO_PART || s.view==TRACK || s.active==0 { return h }
     let p=s.selected
     if s.view==SURFACE { return sweep_pick(c,s,from,dir) }

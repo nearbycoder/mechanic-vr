@@ -121,7 +121,10 @@ export class FlatInput {
       moved: false,
       work: false,
     };
-    if (this.a.s.view === 6 && hit.bolt >= 96 && hit.bolt <= 196 && !this.drag.pan) {
+    if (this.a.s.view === 14 && hit.bolt === 221 && !this.drag.pan) {
+      this.drag.wheel = true;
+      this.a.handwheel(hit.part);
+    } else if (this.a.s.view === 6 && hit.bolt >= 96 && hit.bolt <= 196 && !this.drag.pan) {
       this.drag.lever = true;
       this.a.setLever(hit.bolt - 96);
     } else if (target && this.a.s.view !== 6) this.drag.work = this.a.stageInput(hit, 'pointer');
@@ -145,6 +148,11 @@ export class FlatInput {
     }
     const g = this.drag;
     if (g && g.id === e.pointerId) {
+      if (g.wheel) {
+        const hit = this.hit(x, y);
+        if (hit.bolt === 221) this.a.handwheel(hit.part);
+        return;
+      }
       if (g.lever) {
         const { bolt } = this.hit(x, y);
         if (bolt >= 96 && bolt <= 196) this.a.setLever(bolt - 96);
@@ -180,24 +188,28 @@ export class FlatInput {
     if (e.pointerType === 'mouse' && e.target === this.canvas) {
       const hit = this.hit(x, y),
         hover = this.ui.hover;
-      hover.hidden = hit.part >= parts.length;
+      hover.hidden = hit.part >= parts.length && hit.bolt !== 221;
       if (!hover.hidden) {
         hover.textContent =
-          hit.bolt >= 96 && hit.bolt <= 196
-            ? 'Set throttle · ' + (hit.bolt - 96) + '%'
-            : hit.bolt >= 80 && hit.bolt < 88
-              ? 'Section ' + (hit.bolt - 79)
-              : hit.bolt >= 64 && hit.bolt < 73
-                ? 'Search ' + binName(hit.bolt - 64)
-                : hit.bolt >= 32 && hit.bolt < 32 + sockets.length
-                  ? sockets[hit.bolt - 32] + ' mm socket'
-                  : hit.bolt >= 16 && hit.bolt < 19
-                    ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
-                    : hit.bolt >= 19 && hit.bolt < 22
-                      ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
-                      : hit.bolt >= 8 && hit.bolt < 16
-                        ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
-                        : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
+          hit.bolt === 221
+            ? 'Drag to turn the shaft'
+            : hit.bolt >= 200 && hit.bolt < 212
+              ? 'Select channel ' + (hit.bolt - 199)
+              : hit.bolt >= 96 && hit.bolt <= 196
+                ? 'Set throttle · ' + (hit.bolt - 96) + '%'
+                : hit.bolt >= 80 && hit.bolt < 88
+                  ? 'Section ' + (hit.bolt - 79)
+                  : hit.bolt >= 64 && hit.bolt < 73
+                    ? 'Search ' + binName(hit.bolt - 64)
+                    : hit.bolt >= 32 && hit.bolt < 32 + sockets.length
+                      ? sockets[hit.bolt - 32] + ' mm socket'
+                      : hit.bolt >= 16 && hit.bolt < 19
+                        ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
+                        : hit.bolt >= 19 && hit.bolt < 22
+                          ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
+                          : hit.bolt >= 8 && hit.bolt < 16
+                            ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
+                            : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
         hover.style.left = clamp(x + 13, 4, innerWidth - hover.offsetWidth - 12) + 'px';
         hover.style.top = Math.max(6, y - 35) + 'px';
       }
@@ -209,7 +221,7 @@ export class FlatInput {
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
     if (d.work) this.a.release('pointer', abort, this.a.cable ? this.hit(e.clientX, e.clientY) : null);
-    else if (!d.moved && !d.pan && !abort && this.a.s.view !== 6) this.a.stageInput(d.hit, 'tap');
+    else if (!d.moved && !d.pan && !abort && !d.wheel && this.a.s.view !== 6) this.a.stageInput(d.hit, 'tap');
     if (this.a.stroke?.source === 'tap') this.a.release('tap');
     this.drag = null;
     this.cam.button = 0;

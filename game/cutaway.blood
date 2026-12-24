@@ -1,0 +1,180 @@
+/// The trainer is built only while the player is at the inspection station.
+/// The housings are sectioned, leaving the lower end, valves and cams exposed.
+namespace mechanic
+
+const RIG_DISPLAY: u64=58
+const RIG_STRIP: u64=59
+const GAS: u64=60
+const RIG_BACK: u64=61
+const HAND_DISK: u64=221
+const CHANNEL_KEY: u64=200
+const KNOB_RADIUS: f32=0.138
+const KEY_WIDTH: f32=0.756
+const KEY_ANGLE: f32=1.01
+const MODULE_MM: f32=0.006
+
+struct CylinderRig {
+    bank: bxr.Entity=VOID
+    journal: bxr.Entity=VOID
+    piston: bxr.Entity=VOID
+    link: bxr.Entity=VOID
+    cam: bxr.Entity=VOID
+    highlight: bxr.Entity=VOID
+    air: bxr.Entity=VOID
+    poppet: [bxr.Entity;2]=[VOID;2]
+    spark: bxr.Entity=VOID
+}
+struct BenchModel {
+    root: bxr.Entity=VOID
+    wheel: bxr.Entity=VOID
+    shaft: bxr.Entity=VOID
+    output: bxr.Entity=VOID
+    fork: bxr.Entity=VOID
+    lamp: bxr.Entity=VOID
+    solo: u64=NO_PART
+    cylinders: Vec<CylinderRig>=[]
+    driven: Vec<bxr.Entity>=[]
+    lamps: Vec<bxr.Entity>=[]
+    coils: Vec<bxr.Entity>=[]
+    kind: u64=NO_PART
+    id: u64=NO_PART
+}
+struct Inspection {
+    bench: BenchModel=BenchModel {}
+    meshes: Vec<u64>=[]
+}
+
+fn trainer_center() -> math.Vec3 { v(0.377,1.248,0.306) }
+fn channel_center() -> math.Vec3 { v(-0.151,1.071,0.322) }
+
+fn touch_controls(s: Shop,point: math.Vec3,depth: f32) -> Hit {
+    let delta=point.sub(trainer_center())
+    let dist=delta.x*delta.x+delta.y*delta.y
+    if delta.z.abs()<=0.127 && dist>=0.0025 && dist<0.0416 {
+        let a=std.f32.atan2(delta.x,delta.y)/DEG
+        let k=(within_cycle(a+0.5).to_u64()%360)/2
+        return Hit { part:k,bolt:HAND_DISK,distance:depth,score:0.0 }
+    }
+    let key=point.sub(channel_center())
+    let along=rx(KEY_ANGLE).mul_vec3(key)
+    if key.x.abs()<=KEY_WIDTH*0.5 && along.y.abs()<0.069 && along.z.abs()<0.065 {
+        let n=rig_count(s.vehicle,s.bench)
+        let i=lowest(n-1,((key.x/KEY_WIDTH+0.5)*n.to_f32()).to_u64())
+        return Hit { part:s.selected,bolt:CHANNEL_KEY+i,distance:depth,score:0.0 }
+    }
+    Hit {}
+}
+
+fn rig_pick(s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    if dir.z.abs()>0.015 {
+        let depth=(trainer_center().z-from.z)/dir.z
+        if depth>0.0 && depth<18.0 {
+            let hit=touch_controls(s,from.add(dir.scale(depth)),depth)
+            if hit.bolt==HAND_DISK { return hit }
+        }
+    }
+    let normal=rx(-KEY_ANGLE).mul_vec3(math.Vec3.Z)
+    let dot=dir.dot(normal)
+    if dot.abs()<=0.01 { return Hit {} }
+    let depth=channel_center().sub(from).dot(normal)/dot
+    if depth<=0.0 || depth>18.0 { return Hit {} }
+    let hit=touch_controls(s,from.add(dir.scale(depth)),depth)
+    if hit.bolt>=CHANNEL_KEY && hit.bolt<CHANNEL_KEY+12 { hit } else { Hit {} }
+}
+
+fn rig_housing(mut w: bxr.World,mut bench: BenchModel) {
+    let group=bench.root
+    // A cast base, rails and carriage for the visible rotating assembly.
+    let table=rack(mut w,group,v(0.0,0.0,-0.055),0.0,1.546)
+    soft(mut w,table,SATIN,BLACK,v(0.0,1.012,0.0),v(1.531,0.036,0.721))
+    for z in [-0.205f32,0.132] {
+        box(mut w,group,ALLOY,STEEL,v(-0.084,1.039,z),v(1.227,0.04,0.039))
+        box(mut w,group,SATIN,BLACK,v(-0.084,1.061,z),v(1.18,0.006,0.011))
+    }
+    for x in [-0.685f32,0.427] {
+        cylinder(mut w,group,ALLOY,STEEL,v(x,1.455,-0.325),0.018,0.858)
+        cylinder(mut w,group,SATIN,BLACK,v(x,1.122,-0.325),0.031,0.169)
+    }
+    // Readouts live behind the assembly. The indexed control strip and
+    // crank stay between the viewer and the mechanism at the seated datum.
+    let screen=branch(mut w,group)
+    w.set_pos(screen,v(-0.128,1.794,-0.284))
+    w.set_rot(screen,rx(0.179))
+    soft(mut w,screen,RUBBER,BLACK,zero(),v(1.197,0.207,0.069))
+    label(mut w,screen,RIG_DISPLAY,v(0.0,0.0,0.036),1.151,0.173)
+    for k in [-1.0f32,1.0] {
+        box(mut w,screen,ACCENT,WHITE,v(k*0.588,0.0,0.031),v(0.009,0.152,0.008))
+        for y in [-0.081f32,0.081] {
+            cylinder(mut w,screen,MIRROR,GRAY,v(k*0.587,y,0.035),0.005,0.008,rx(HALF))
+        }
+    }
+    let strip=branch(mut w,group)
+    w.set_rot(strip,rx(-KEY_ANGLE))
+    w.set_pos(strip,channel_center())
+    soft(mut w,strip,ALLOY,GRAPHITE,v(0.0,0.0,-0.029),v(KEY_WIDTH+0.043,0.126,0.053))
+    label(mut w,strip,RIG_STRIP,zero(),KEY_WIDTH,0.094)
+    for i in 0..13u64 {
+        let at=v((i.to_f32()-6.0)*0.062,1.052,-0.218)
+        form(mut w,group,HEX,MIRROR,GRAY,at,v(0.009,0.017,0.009))
+    }
+    shadow(mut w,group,v(-0.126,1.032,-0.044),1.349,0.743)
+    soft(mut w,group,SATIN,GRAPHITE,v(-0.128,1.371,-0.404),v(1.209,0.69,0.032))
+    label(mut w,group,RIG_BACK,v(-0.128,1.366,-0.386),1.194,0.658)
+    // Handwheel. The moving outer ring, fixed index and hand grip can
+    // be read even with the position display hidden.
+    let at=trainer_center()
+    soft(mut w,group,ACCENT,WHITE,at.add(v(0.0,-0.073,-0.265)),v(0.244,0.289,0.195))
+    box(mut w,group,SATIN,GRAY,at.add(v(0.0,-0.196,-0.202)),v(0.313,0.044,0.274))
+    cylinder(mut w,group,MIRROR,STEEL,at.add(v(0.0,0.0,-0.12)),0.044,0.224,rx(HALF))
+    cylinder(mut w,group,SATIN,GRAPHITE,at.add(v(0.0,0.0,-0.058)),0.187,0.054,rx(HALF))
+    cylinder(mut w,group,ALLOY,GRAY,at.add(v(0.0,0.0,-0.032)),0.189,0.012,rx(HALF))
+    cylinder(mut w,group,RUBBER,BLACK,at.add(v(0.0,0.0,-0.026)),0.181,0.006,rx(HALF))
+    for k in 0..36u64 {
+        let a=TAU*k.to_f32()/36.0
+        box(mut w,group,if k==0 { GLOW } else { ENAMEL },if k==0 { 0x5bf5c2 } else { LIGHT },
+            at.add(v(sn(a)*0.166,cs(a)*0.166,-0.021)),v(if k%9==0 { 0.007 } else { 0.003 },if k%3==0 { 0.019 } else { 0.011 },0.003),rz(-a))
+    }
+    let dial=branch(mut w,group)
+    bench.wheel=dial
+    w.set_pos(dial,at)
+    form(mut w,dial,LOOP,SATIN,GRAPHITE,zero(),scale(0.151),rx(HALF))
+    band(mut w,dial,MIRROR,STEEL,v(0.0,0.0,0.016),0.14,rx(HALF))
+    for i in 0..3u64 {
+        let a=i.to_f32()*TAU/3.0
+        let end=v(sn(a)*KNOB_RADIUS,cs(a)*KNOB_RADIUS,0.0)
+        bar(mut w,dial,ALLOY,STEEL,zero(),end,0.028,0.018)
+        bar(mut w,dial,SATIN,BLACK,v(0.0,0.0,0.009),end.add(v(0.0,0.0,0.009)),0.012,0.005)
+    }
+    cylinder(mut w,dial,MIRROR,STEEL,zero(),0.045,0.046,rx(HALF))
+    form(mut w,dial,HEX,SATIN,BLACK,v(0.0,0.0,0.03),v(0.026,0.022,0.026),rx(HALF))
+    bench.lamp=piece(mut w,dial,CYL,GLOW,AMBER,v(0.0,0.0,0.042),v(0.012,0.004,0.012),rx(HALF))
+    cylinder(mut w,dial,ALLOY,STEEL,v(0.0,KNOB_RADIUS,0.044),0.013,0.076,rx(HALF))
+    cylinder(mut w,dial,ENAMEL,RED,v(0.0,KNOB_RADIUS,0.073),0.024,0.086,rx(HALF))
+    cylinder(mut w,dial,RUBBER,BLACK,v(0.0,KNOB_RADIUS,0.116),0.023,0.008,rx(HALF))
+    cylinder(mut w,dial,MIRROR,STEEL,v(0.0,KNOB_RADIUS,0.122),0.009,0.005,rx(HALF))
+}
+
+fn inspection_view(mut w: bxr.World,mut lab: Inspection,room: bxr.Entity,s: Shop,t: RigState) {
+    if s.view!=CUTAWAY {
+        if lab.bench.root!=VOID {
+            w.despawn(lab.bench.root)
+            lab.bench=BenchModel {}
+        }
+        return
+    }
+    let solo=if t.solo { t.pick } else { NO_PART }
+    if lab.bench.id!=s.vehicle || lab.bench.kind!=t.kind || lab.bench.solo!=solo {
+        if w.alive(lab.bench.root) { w.despawn(lab.bench.root) }
+        lab.bench=BenchModel { root:branch(mut w,room),id:s.vehicle,kind:t.kind,solo }
+        rig_housing(mut w,mut lab.bench)
+        if t.kind==CYLINDERS { engine_section(mut w,mut lab.bench,s) }
+        else if t.kind==WINDINGS { electric_section(mut w,mut lab.bench,s) }
+        else { gear_section(mut w,mut lab,s) }
+    }
+    w.set_rot(lab.bench.wheel,rz(-t.angle*DEG))
+    let ready=sample_allowed(s,t)==ERR_OK
+    w.set_color(lab.bench.lamp,tint(if ready || t.measuring>0.0 { 0x28cf95 } else { AMBER }))
+    if t.kind==CYLINDERS { move_pistons(mut w,lab.bench,s,t) }
+    else if t.kind==WINDINGS { move_motor(mut w,lab.bench,s,t) }
+    else { mesh_pairs(mut w,lab.bench,s,t) }
+}

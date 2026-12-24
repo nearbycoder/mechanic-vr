@@ -121,7 +121,7 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     fit_socket(mut w,g.kit,s)
     w.set_shown(bay.hoist,(s.view!=5 && s.view!=10) || inspect==T_HOIST)
     let lift=(s.lift>0 || s.tool==T_LIFT) && s.view!=SURFACE
-    w.set_shown(bay.post,(lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10) || inspect==T_LIFT)
+    w.set_shown(bay.post,(lift && s.view!=TRACK && s.view!=DYNO && s.view!=CUTAWAY && s.view!=5 && s.view!=10) || inspect==T_LIFT)
     w.set_shown(bay.lift,w.shown(bay.post))
     if inspect==T_LIFT {
         place_machine(mut w,bay.post,v(0.0,1.035,0.0),-0.233,0.201)
@@ -137,7 +137,7 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     else { place_machine(mut w,bay.hoist,v(-4.461,0.0,-1.71),0.59,1.0) }
     let desk=if s.view==10 { v(0.0,0.0,0.0) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
     w.set_pos(bay.bench,desk)
-    w.set_shown(bay.bench,s.view!=SURFACE && !wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
+    w.set_shown(bay.bench,s.view!=SURFACE && s.view!=CUTAWAY && !wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
 }
 
 fn bolt_point(m: Mount,p: u64,i: u64,n: u64) -> math.Vec3 {
@@ -311,7 +311,7 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
         w.set_scale(c.shadows,scale(size))
     }
     if dirty || moved || prev!=c.elevation {
-        let show=s.view!=5 && s.view!=10 && s.view!=YARD && !showcase
+        let show=s.view!=5 && s.view!=10 && s.view!=YARD && s.view!=CUTAWAY && !showcase
         w.set_shown(c.shell,show)
         w.set_shown(c.cabin,show)
         w.set_shown(c.graphics,show && s.stripe>0)
@@ -324,7 +324,7 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
             let p=P_WHEEL_FL+corner*9
             w.set_shown(c.footprints[corner],height<0.048 && s.parts[p].state!=ON_BENCH && s.parts[p+1].state!=ON_BENCH)
         }
-        w.set_shown(c.base,s.view!=10 && s.view!=YARD)
+        w.set_shown(c.base,s.view!=10 && s.view!=YARD && s.view!=CUTAWAY)
     }
     step_parts(mut w,mut c,s,j,r,b,dt,dirty || moved,reset)
     if dirty || road { light_switch(mut w,mut c.lamps,s,r) }

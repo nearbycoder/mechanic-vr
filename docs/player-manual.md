@@ -63,6 +63,16 @@ Sand all eight sections to reveal primer. Select a color in **Build** and use **
 - **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
 - **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
 
+## Inspect a running assembly
+
+Select **Tools → Powertrain stand** during an active job. You can also enter through the repair card for a relevant component. The stand shows a slow-motion cutaway of this vehicle’s assembly. Choose a number on the bench or use the selector on the tablet. Drag the handwheel to turn the shaft, or use **Turn shaft** for 5° increments. A controller grip, hand pinch or screen drag works. **Slow** and **Fast** run the mechanism until you pause.
+
+- **Combustion engine.** Choose **Isolate** to see one cylinder and its four strokes. The handwheel turns twice for a full cycle. Pause near compression top dead center with both valves shut. The mark repeats after 720°, so halfway around the cycle the piston will also be at the top. **Align to TDC** takes you to the correct mark. Start a leak-down test within 9° of that point. A failed head gasket can affect more than one cylinder on the same bank.
+- **Gearbox.** Compare the number of teeth in each gear pair. Turning the input shaft moves the output at the selected ratio. Isolate a pair to see the teeth mesh and check backlash. Excess play can also be traced to the selector or synchronizers. Electric cars have a single reduction ratio.
+- **Electric motor.** Select the motor, inverter or cell channel to measure winding resistance, conversion efficiency or module voltage on the isolated fixture. **Split rotor** separates the rotor from the stator so you can follow the energized windings.
+
+Wait for the instrument to finish. Choose **Inspect** from the result to open the measured component. A missing or loose part can leave the assembly open and prevent a reading. Confirmed findings survive reloading. An interrupted test gives no diagnosis. Each newly identified part counts toward the diagnostic challenge’s test allowance.
+
 ## Power runs
 
 After the last component is secured, start the dynamometer. The rollers line up with the axles. Slide the red handle right to raise speed and left to lower it. Release the handle to leave the setting in place. A controller grip or a hand pinch works. The right trigger is a spring-loaded alternative. On a screen you can drag the chart, use **W** and **S**, or choose a preset.

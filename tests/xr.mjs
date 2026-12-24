@@ -276,6 +276,61 @@ async function directRepair(page) {
   );
 }
 
+async function physicalStand(page) {
+  const press = async (cmd) => {
+    await page.waitForFunction((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd);
+    return interact(page, cmd);
+  };
+  await press('page:tools');
+  await press('rig:0');
+  await page.waitForFunction(() => pad.a.s.view === 14 && Math.abs(pad.a.sim.meter[114] - 0.036) < 0.02);
+  const motion = await page.evaluate(async () => {
+    const m = pad.a.sim.meter;
+    const wait = async (n = 5) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+    };
+    const set = (x, y, z) => rightHand.position.set(x - m[114], y + 1.25 - m[115], z - m[116]);
+    await wait(10);
+    rightHand.quaternion.set(0, 0, 0, 1);
+    const wheel = (a) => set(0.377 + 0.137 * Math.sin(a), 1.248 + 0.137 * Math.cos(a), 0.306);
+    wheel(0);
+    await wait();
+    const start = [m[91], m[126]];
+    rightHand.updateButtonValue('squeeze', 1);
+    await wait();
+    const a = m[134];
+    for (let i = 1; i <= 8; i++) {
+      wheel((i * Math.PI) / 8);
+      await wait(3);
+    }
+    const end = m[134];
+    rightHand.updateButtonValue('squeeze', 0);
+    await wait();
+    set(-0.151 + 0.756 * (4.5 / 8 - 0.5), 1.071, 0.322);
+    await wait(8);
+    const hit = [m[91], m[126]];
+    rightHand.updateButtonValue('trigger', 1);
+    await wait();
+    rightHand.updateButtonValue('trigger', 0);
+    await wait();
+    rightHand.position.set(0.28, 1.04, -0.263);
+    return { start, a, end, hit, channel: m[132], speed: m[133] };
+  });
+  assert.deepEqual(motion.start, [221, 1], JSON.stringify(motion));
+  assert.deepEqual(motion.hit, [204, 1], JSON.stringify(motion));
+  assert.equal(motion.channel, 4, JSON.stringify(motion));
+  assert.equal(motion.speed, 0, JSON.stringify(motion));
+  assert.ok(Math.abs(((motion.end - motion.a + 720) % 720) - 180) < 11, JSON.stringify(motion));
+  await press('index');
+  await page.waitForFunction(() => pad.a.sim.meter[144] === 0);
+  await press('sample');
+  await page.waitForFunction(() => pad.a.sim.meter[145] !== 255);
+  await page.screenshot({ path: '.work/shots/quest3s-stand.png' });
+  await press('page:service');
+  await page.waitForFunction(() => pad.a.s.view === 0);
+  console.log('Seated handwheel rotation, physical cylinder selection and leak-down measurement passed');
+}
+
 async function physicalThrottle(page) {
   await page.waitForFunction(() => Math.abs(pad.a.sim.meter[114] + 1.952) < 0.01);
   const result = await page.evaluate(async () => {
@@ -457,6 +512,7 @@ export async function xrChecks(device) {
       await press('service:SEAT');
       await page.waitForFunction(() => pad.a.s.parts[0].state === 0);
       if (device === 'quest') await physicalFinish(page);
+      if (device === 'quest3s') await physicalStand(page);
       await press('dyno');
       await page.waitForFunction(() => pad.a.s.view === 6);
       if (device === 'quest3s') await physicalThrottle(page);

@@ -57,6 +57,12 @@ export const actions = [
   'RESUME',
   'DECLINE_FIND',
   'BRUSH',
+  'RIG',
+  'CHANNEL',
+  'HANDWHEEL',
+  'SPIN',
+  'SAMPLE',
+  'SECTION',
 ];
 export const steps = [
   'NONE',
@@ -124,6 +130,9 @@ export const problems = [
   ['OVER', 'Too much torque. Back it off and try again.'],
   ['DRIVE', 'Complete the road test.'],
   ['NOT_OWNED', 'That vehicle is not in your collection.'],
+  ['ALIGN', 'Pause at compression TDC. Both valves must be closed.'],
+  ['OPEN', 'Refit the missing or loose components before running this test.'],
+  ['MEASURING', 'Let the instrument finish measuring.'],
 ];
 // Fields in this group are the durable game. The host only stores a versioned
 // vector, never guesses a C struct layout and never deserializes raw Wasm memory.

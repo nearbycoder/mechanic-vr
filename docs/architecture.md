@@ -46,6 +46,24 @@ Version 3 keeps the model, part and fleet dimensions. The importer expands the 7
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
+## Powertrain inspection
+
+The `RIG` action puts an active vehicle into view 14. [The analyzer](../game/analyzer.blood) tracks a two-revolution cycle and drive speed independently of the vehicle’s service state. `CHANNEL` selects a cylinder, gear, or EV test circuit. `SECTION` isolates a single unit. `SPIN` sets the animation speed. `HANDWHEEL` accepts an absolute cycle angle, a physical single-turn angle tracked through wraparound, or a request to index the selected cylinder to compression TDC. `SAMPLE` starts a measurement. Leaving, timing out or reloading cancels an incomplete measurement. A successful test records the measured part as known and counts it once, even if another channel later exposes the same fault.
+
+The [cutaway](../game/cutaway.blood) uses a finite [slider and connecting rod](../game/reciprocating.blood) with an offset crank pin. Each cam turns at half speed. Teeth on the [gear pairs](../game/rotor.blood) have a common pitch and complementary tooth counts. A constant sum holds the center distance fixed. Mesh handles are reused across gearboxes. The display is an explanatory model with simplified angles, valve lift and hydraulic losses. It is independent of the high-speed driving integrator.
+
+The extended meter returns the following words for view 14. The original 130-word prefix still works with a host that does not display the stand.
+
+| Words | Measurements |
+| --- | --- |
+| 130–133 | Fixture kind, number of channels, active channel and speed setting |
+| 134–141 | Crank angle, channel phase, firing angle, signed distance to TDC, piston fraction, inlet and exhaust lift, indexing flag |
+| 142–147 | Test progress, completed mask, readiness result, reported part or 255, instrument reading and fault flag |
+| 148–155 | RPM, output angle, selector position, ratio, tooth counts, fitted part and accumulated degrees |
+| 156–159 | Last measured part, isolation flag, incomplete assembly and bank |
+
+The physical strip uses probe channels 200–211. On the wheel, result 221 carries half the single-turn angle in the low byte. The rig appears only while in use. Native tests measure entity counts after dismantling the fixture for each car.
+
 ## Power runs
 
 `game/curves.blood` models a full-load test. A cubic power profile has a zero derivative at peak output. A clutch ramp and turbo spool modify the low end. Electric motors use a constant-torque region with a rounded transition into field weakening. These are fictional performance curves. Torque in newton metres is proportional to horsepower divided by shaft RPM. The stationary EV limit is evaluated separately.

@@ -19,6 +19,7 @@ import {
 } from './jobs.js';
 import { clamp } from './graphics.js';
 import { PowerChart } from './dyno.js';
+import { rigReadout } from './instruments.js';
 
 export const byId = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -152,6 +153,8 @@ function html(x) {
         '</div>'
       );
     case 'meter':
+      if (x.type === 'rig')
+        return '<div class="rig-meter"><div><strong></strong><b></b></div><div class="progress"><i></i></div><div><span></span><span></span></div></div>';
       return (
         '<div class="live-meter" id="meter"><div class="number"><span></span><b>' +
         (x.type === 'dyno' ? 'rpm' : 'km/h') +
@@ -205,7 +208,8 @@ export class Display {
     const { s, model } = a;
     const drive = s.view === 7,
       dyno = s.view === 6;
-    const active = s.active === 1 && !drive && !dyno && ![12, 13].includes(s.view) && !a.preview;
+    const active = s.active === 1 && !drive && !dyno && ![12, 13, 14].includes(s.view) && !a.preview;
+    byId('vehicle-title').hidden = s.view === 14;
     const open = a.tabOpen;
     this.hud.classList.toggle('immersed', !open);
     this.hud.classList.toggle('testing', dyno || drive);
@@ -213,7 +217,7 @@ export class Display {
     this.hud.classList.toggle('finished', !!a.sim.meter[13]);
     if (reset && !['part', 'service', 'tools', 'views', 'balance', 'wiring'].includes(a.page))
       this.hud.classList.toggle('large', narrow());
-    if (reset && (a.preview || ['service', 'part', 'lot', 'surface'].includes(a.page)))
+    if (reset && (a.preview || ['service', 'part', 'lot', 'surface', 'rig'].includes(a.page)))
       this.hud.classList.remove('large');
     byId('tablet').hidden = !open;
     byId('reveal').hidden = open;
@@ -305,6 +309,8 @@ export class Display {
     }
     this.updateTargets(a);
     this.meter = byId('meter');
+    this.rig = this.panel.querySelector('.rig-meter');
+    if (this.rig) this.training(0, true);
     this.hud.hidden = false;
   }
   updateTargets(a) {
@@ -364,6 +370,22 @@ export class Display {
     if (w.progress === 0)
       byId('hold-label').textContent = w.instruction || serviceLabel(this.a.s, w.step, w.part, w.bolt);
     this.hold.querySelector('i').style.width = w.progress * 100 + '%';
+  }
+  training(now, force = false) {
+    if (!this.rig || (!force && (this.a.xr || now < this.nextRig))) return;
+    this.nextRig = now + 75;
+    const { primary, secondary, color, tone, level, result, status } = rigReadout(this.a.sim.meter);
+    const [first, last] = this.rig.querySelectorAll('span'),
+      bar = this.rig.querySelector('i');
+    const firstLine = this.rig.querySelector('strong');
+    firstLine.textContent = primary;
+    firstLine.style.color = tone;
+    this.rig.querySelector('b').textContent = secondary;
+    first.textContent = status;
+    last.textContent = result;
+    last.style.color = color;
+    bar.style.width = level * 100 + '%';
+    bar.style.background = tone;
   }
   testUI(dyno) {
     const overlay = byId('test-hud');

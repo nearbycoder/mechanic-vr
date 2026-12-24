@@ -12,7 +12,7 @@ export const saveWords = wearAt + parts.length * vehicles.length;
 const total = saveWords + telemetry.length;
 // 64 service + 64 headset + frame-specific diagnostics. Never reclaim
 // the last bolt or a controller word for another device.
-const meterWords = 130;
+const meterWords = 160;
 export const currentDay = () => Math.floor(Date.now() / 86400000);
 export const key = 'mechanic-vr.shop.v1';
 
@@ -146,7 +146,7 @@ export class Simulation {
     if (!(name in command)) throw Error('Unknown action ' + name);
     const { x } = this;
     const result = x.e.shop_action(x.h, command[name], a, b, c);
-    if (name !== 'FUEL') this.read();
+    if (name !== 'FUEL' && name !== 'HANDWHEEL') this.read();
     return result;
   }
   probe(origin, ray) {

@@ -542,6 +542,15 @@ export function prerequisites(p, v) {
     .map((k) => partId[k])
     .filter((id) => {
       if (!parts[id]) throw Error('Unknown dependency of ' + p.key);
+      // Even cylinders sit under the right head on a two-bank engine.
+      // An inline engine only has the left (single) bank record.
+      if (
+        banks(v) &&
+        p.key.startsWith('piston') &&
+        Number(p.key.slice(6)) % 2 === 0 &&
+        parts[id].key === 'gasketL'
+      )
+        return false;
       if (
         p.key === 'headL' &&
         banks(v) &&

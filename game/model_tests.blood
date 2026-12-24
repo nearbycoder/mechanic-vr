@@ -25,3 +25,30 @@ test "every fitted component has a mechanical mount inside its vehicle" {
     w.despawn(a.shadows)
     assert w.count()==0
 }
+
+test "inspection fixtures remove all child entities and reuse the same gear stock" {
+    let w=bxr.World.new()
+    mesh_stock(mut w)
+    material_stock(mut w)
+    let room=root(mut w)
+    let lab=Inspection {}
+    let s=Shop { active:1,mode:SANDBOX }
+    let r=Stand {}
+    for id in 0..MODELS {
+        s.vehicle=id
+        for i in 0..2u64 {
+            assert operate_rig(mut s,mut r,DO_RIG,i,0)==ERR_OK
+            inspection_view(mut w,mut lab,room,s,r.rig)
+            assert w.count()>160 && w.count()<1660
+            r.rig.solo=true
+            r.rig.pick=r.rig.count-1
+            inspection_view(mut w,mut lab,room,s,r.rig)
+            s.view=0
+            inspection_view(mut w,mut lab,room,s,r.rig)
+            assert w.count()==1
+        }
+        assert w.mesh_count()==PRESS+PANELS+16
+    }
+    w.despawn(room)
+    assert w.count()==0
+}

@@ -97,6 +97,59 @@ async function bench({ page: p, url }) {
     );
   }
   await load();
+  await click('rig:0');
+  await p.locator('.rig-meter').waitFor();
+  await click('section:1');
+  await p.locator('[data-do="section:0"]').waitFor();
+  const wheel = await project(
+    Array.from({ length: 13 }, (_, i) => [
+      0.377 + 0.138 * Math.sin((i * Math.PI) / 12),
+      1.248 + 0.138 * Math.cos((i * Math.PI) / 12),
+      0.306,
+    ]),
+    14,
+  );
+  await p.mouse.move(...wheel[0]);
+  await p.mouse.down();
+  for (const point of wheel.slice(1)) await p.mouse.move(...point);
+  await p.mouse.up();
+  await p.waitForFunction(
+    () => Math.abs(parseInt(document.querySelector('.rig-meter b').textContent) - 180) < 4,
+  );
+  await snap('engine');
+  const [fourth] = await project([[-0.151 + 0.756 * (3.5 / 8 - 0.5), 1.071, 0.322]], 14);
+  await p.mouse.click(...fourth);
+  await p.locator('#content .counter b').getByText('4 / 8').waitFor();
+  await click('index');
+  await p.locator('.rig-meter').getByText('Compression TDC').waitFor();
+  await click('sample');
+  await p.locator('.rig-meter').getByText('Within limit', { exact: true }).waitFor();
+  await snap('leak');
+  await click('section:0');
+  await click('rig:1');
+  await p
+    .locator('#content h2')
+    .getByText(/Gearbox cutaway/i)
+    .waitFor();
+  await click('spin:2');
+  await click('channel:1');
+  await click('sample');
+  await p.locator('.rig-meter').getByText('Within limit', { exact: true }).waitFor();
+  await snap('gears');
+  await click('part:' + partId.gear2);
+  await p
+    .locator('#content h2')
+    .getByText(/Gear pair 2/i)
+    .waitFor();
+  await p.reload();
+  await p.locator('#hud').waitFor({ timeout: 45000 });
+  const snapshot = await p.evaluate((key) => JSON.parse(localStorage.getItem(key + '.sandbox')), key);
+  const tested = await game();
+  assert.ok(tested.restore(snapshot));
+  assert.notEqual(tested.s.view, 14);
+  assert.equal(tested.s.parts[partId.piston4].known, 1);
+  assert.equal(tested.s.parts[partId.gear2].known, 1);
+  console.log('World-space crank, cylinder selection, leak-down, gear test, part handoff and reload passed');
   await click('page:build');
   await click('paint:13');
   await click('surface:finish');

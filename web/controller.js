@@ -259,6 +259,7 @@ export class Workshop {
   }
   go(page, reset = true) {
     if (this.cable) this.release(this.cable, true);
+    if (this.s.view === 14 && page !== 'rig') this.leaveRig();
     if (this.page === 'surface' && page !== 'surface') {
       this.sweep = null;
       if (this.s.view === 13) this.view(0);
@@ -345,6 +346,7 @@ export class Workshop {
     if (step === 'TEST' && view === 0) this.aim('part', 0.26);
   }
   select(id) {
+    if (this.s.view === 14) this.leaveRig();
     if (!this.run('SELECT', id)) return;
     if (guided(this.s)) this.run('ASSIST', 1);
     const goal = viewFor(this.s, this.s.manualStep);
@@ -559,6 +561,11 @@ export class Workshop {
     const { part, bolt } = hit;
     const { s } = this;
     if (this.preview) return false;
+    if (s.view === 14) {
+      if (bolt >= 200 && bolt < 212) this.act('channel:' + (bolt - 200));
+      if (bolt === 221) this.handwheel(part);
+      return bolt === 221 || (bolt >= 200 && bolt < 212);
+    }
     if (s.view === 13) {
       if (this.page !== 'surface' || this.sweep || part !== s.selected || bolt < 80 || bolt >= 88)
         return false;
@@ -684,6 +691,31 @@ export class Workshop {
   }
   feedback() {
     const m = this.sim.meter;
+    if (this.s.view === 14) {
+      if (this.sampling && !m[142]) {
+        this.sampling = false;
+        if (m[145] !== 255) {
+          this.hooks.feedback?.('ok', toolId.gauge);
+          this.message(
+            label(this.s, m[145]) + (m[147] ? ' · Fault confirmed' : ' · Within limits'),
+            m[147] ? 'warn' : 'good',
+          );
+        }
+        this.redraw();
+        this.save();
+      } else if (this.indexing && !m[141]) {
+        this.indexing = false;
+        this.hooks.pulse?.(0.27, 46);
+        this.redraw();
+      }
+      return;
+    }
+    if (this.page === 'rig') {
+      this.sampling = false;
+      this.indexing = false;
+      this.go('service');
+      this.aim('view');
+    }
     if (m[51] > this.impact) {
       this.hooks.feedback?.('PULL', 0);
     }
@@ -713,6 +745,37 @@ export class Workshop {
     if (Math.floor(this.throttle / 5) !== Math.floor(next / 5)) this.hooks.pulse?.(0.091, 14);
     this.throttle = next;
     this.fuel(next, 0, 0);
+  }
+  openRig(kind = 0, i = 0) {
+    if (!this.run('RIG', kind, i)) return;
+    if (this.page !== 'rig')
+      this.rigReturn = ['part', 'service', 'catalog', 'views', 'tools', 'report', 'build'].includes(this.page)
+        ? this.page
+        : 'service';
+    this.sim.observe();
+    this.sampling = false;
+    this.indexing = false;
+    this.detent = -1;
+    this.aim('view');
+    this.go('rig');
+    this.hooks.feedback?.('tool', toolId.gauge);
+  }
+  leaveRig() {
+    this.run('PARK');
+    this.sampling = false;
+    this.indexing = false;
+    this.aim('view');
+  }
+  handwheel(halfAngle) {
+    if (this.s.view !== 14 || this.sampling || halfAngle > 179 || halfAngle < 0) return;
+    const running = this.sim.meter[133] || this.indexing;
+    if (this.sim.run('HANDWHEEL', halfAngle * 2, 1)) return;
+    this.sim.observe();
+    const notch = Math.floor(halfAngle / 10);
+    if (notch !== this.detent) this.hooks.pulse?.(0.1, 16);
+    this.detent = notch;
+    this.indexing = false;
+    if (running) this.redraw();
   }
   enter(mode, offer) {
     const free = mode === 1;
@@ -751,6 +814,53 @@ export class Workshop {
     const prefs = saves.prefs;
     if (this.page === 'surface' && ['focus', 'center', 'view'].includes(op)) this.go(this.resume);
     switch (op) {
+      case 'rig':
+        return this.openRig(k || 0, n || 0);
+      case 'section':
+        if (run('SECTION', k)) {
+          this.sim.observe();
+          this.hooks.feedback?.('tool', 0);
+        }
+        break;
+      case 'channel':
+        if (run('CHANNEL', k)) {
+          this.indexing = false;
+          this.hooks.feedback?.(sim.meter[130] === 1 ? 'shift' : 'tool', 0);
+          sim.observe();
+        }
+        break;
+      case 'spin':
+        if (run('SPIN', k)) {
+          this.indexing = false;
+          sim.observe();
+          this.hooks.pulse?.(0.18, 28);
+        }
+        break;
+      case 'index':
+        if (run('HANDWHEEL', 0, 2)) {
+          sim.observe();
+          this.indexing = true;
+          this.hooks.feedback?.('tool', 1);
+        }
+        break;
+      case 'jog':
+        if (run('HANDWHEEL', (Math.round(sim.meter[134]) + k + 720) % 720, 0)) {
+          this.indexing = false;
+          sim.observe();
+          this.hooks.pulse?.(0.16, 15);
+        }
+        break;
+      case 'sample':
+        if (run('SAMPLE')) {
+          this.sampling = true;
+          sim.observe();
+          this.hooks.feedback?.(
+            sim.meter[130] === 1 ? 'shift' : 'TEST',
+            sim.meter[130] === 2 ? toolId.meter : toolId.gauge,
+            1080,
+          );
+        }
+        break;
       case 'surface':
         return this.openSurface(param ? partId[param] : s.selected);
       case 'pass':

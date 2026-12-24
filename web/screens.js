@@ -53,6 +53,7 @@ import {
   recovered,
   prerequisites,
 } from './jobs.js';
+import { pointFor, rigReadout } from './instruments.js';
 
 export const tabs = [
   ['service', 'work', 'Work order'],
@@ -71,6 +72,7 @@ export const getTab = (page) =>
     surface: 'build',
     stock: 'catalog',
     gear: 'tools',
+    rig: 'tools',
     paint: 'build',
     dyno: 'service',
     track: 'service',
@@ -234,6 +236,7 @@ function workRows(a, manual = false) {
     if (s.mode === 1)
       rows.push(
         btn('Explore components', 'page:catalog', 'parts', s.count + ' parts'),
+        btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
         btn('Customize vehicle', 'page:build', 'tune'),
         btn('Introduce a fault', 'page:fault', 'diag'),
         btn('Change vehicle', 'mode:1', 'car'),
@@ -362,7 +365,11 @@ function workRows(a, manual = false) {
         'subtle',
       ),
     );
-  if (test) rows.push(link('View test procedure', 'page:method', 'help'));
+  if (test) {
+    const testPoint = pointFor(s, p);
+    if (testPoint) rows.push(btn('Powertrain stand', 'rig:' + testPoint.join(':'), 'motor', 'Cutaway'));
+    rows.push(link('View test procedure', 'page:method', 'help'));
+  }
   if (['FIX', 'WASH', 'WELD', 'FILL', 'PIN', 'BALANCE'].includes(step) && p < partId.rail && part.fault)
     rows.push(btn('Replace part', 'replace', 'cube', d.stock ? d.stock + ' in stock' : tagMoney(s, s.price)));
   if (
@@ -376,6 +383,71 @@ function workRows(a, manual = false) {
   )
     rows.push(note(reading(s), 'warn'));
   return rows;
+}
+
+function rigScreen(a) {
+  const { s, sim } = a;
+  const m = sim.meter,
+    gear = m[130] === 1,
+    ev = m[130] === 2,
+    cyl = !gear && !ev;
+  const i = m[132],
+    n = m[131];
+  const { name, seen, pressure, result } = rigReadout(m);
+  const section = gear ? (s.car.electric ? 'Final drive' : 'Gearbox') : ev ? 'Drive motor' : 'Engine';
+  const read = gear
+    ? 'Check backlash'
+    : ev
+      ? ['Test winding resistance', 'Test inverter', 'Test cell voltage'][i]
+      : 'Leak-down test';
+  const current = seen ? m[145] : m[154];
+  const help = gear
+    ? 'The smaller pinion drives a larger gear for more torque. Compare tooth counts and watch the selector slide as you change gears. Check for excess play under load.'
+    : ev
+      ? 'The three phases energize the stator in sequence. Check the winding, inverter and modules on the isolated test circuit.'
+      : 'Turn the handwheel through two revolutions. At compression top dead center (TDC) both valves close. Pause within 9° of the mark, or use Align, then measure the air lost through the cylinder.';
+  return card(
+    'Powertrain stand   /   ' + s.car.name,
+    section + ' cutaway',
+    [
+      tokens(
+        [
+          { text: s.car.electric ? 'Motor' : 'Engine', cmd: 'rig:0', selected: !gear },
+          { text: s.car.electric ? 'Reduction' : 'Gearbox', cmd: 'rig:1', selected: gear },
+          !(gear && s.car.electric) && {
+            text: m[157] ? 'Show all' : ev ? 'Split rotor' : 'Isolate',
+            cmd: 'section:' + Number(!m[157]),
+            selected: !!m[157],
+          },
+        ].filter(Boolean),
+      ),
+      meter('rig'),
+      n > 1 &&
+        control(
+          cyl ? 'Cylinder' : ev ? 'Test circuit' : 'Gear',
+          ev ? name : i + 1 + ' / ' + n,
+          'channel:' + ((i + n - 1) % n),
+          'channel:' + ((i + 1) % n),
+        ),
+      tokens(
+        ['Pause', 'Slow', 'Fast'].map((text, j) => ({ text, cmd: 'spin:' + j, selected: m[133] === j })),
+      ),
+      cyl && btn('Align to TDC', 'index', 'focus', Math.round(m[136]) + '°'),
+      pressure
+        ? row('Instrument', 'Measuring')
+        : seen
+          ? primary('Inspect ' + label(s, current), 'part:' + current, 'focus')
+          : primary(read, 'sample', 'diag'),
+      seen && row(result, m[147] ? 'Fault confirmed' : 'Within limits', m[147] ? 'warn' : 'ok'),
+      seen && btn('Repeat test', 'sample', 'diag'),
+      control('Turn shaft', '5°', 'jog:-5', 'jog:5'),
+      note(help),
+      !seen && btn('Inspect ' + label(s, current), 'part:' + current, 'parts'),
+      btn('Return to work order', 'page:service', 'next'),
+    ],
+    a.rigReturn || 'service',
+    'motor',
+  );
 }
 
 export function screen(a) {
@@ -477,6 +549,7 @@ export function screen(a) {
       'car',
     );
   }
+  if (page === 'rig' && s.active && s.view === 14) return rigScreen(a);
   if (page === 'service' && s.active) {
     return card(head(s), nextTitle(s), [
       s.mode === 4 && bar('Time left', 1 - s.seconds / s.limit, duration(s.limit - s.seconds), 'time'),
@@ -487,6 +560,7 @@ export function screen(a) {
         s.mode !== 1 &&
         bar('Condition', s.condition / 100, s.condition + '%'),
       ...workRows(a),
+      s.mode === 3 && btn('Powertrain stand', 'rig:0', 'motor', 'Inspect'),
       s.mode !== 1 && link('Order details', 'page:report', 'work'),
     ]);
   }
@@ -503,6 +577,7 @@ export function screen(a) {
         ...s.parts.flatMap((d, i) => (d.health && bad(d) && d.known ? [partList(s, i)] : [])),
         !s.faults && note('No active faults.', 'ok'),
         s.mode !== 3 && btn('Rescan systems', 'scan', 'diag'),
+        btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
         btn('Dyno test', 'dyno', 'test', s.verified ? 'Passed' : 'Pending'),
         s.verified && btn('Road test', 'page:course', 'car', s.road ? 'Passed' : 'Pending'),
         btn('Return contract', 'page:return', 'close'),
@@ -541,6 +616,9 @@ export function screen(a) {
         d.known === 1 && note(reading(s), bad(d) ? 'warn' : 'ok'),
         ...workRows(a, true),
         title('Service options'),
+        pointFor(s, p.id) &&
+          s.manualStep !== 'TEST' &&
+          btn('Powertrain stand', 'rig:' + pointFor(s, p.id).join(':'), 'motor', 'Cutaway'),
         !isOpen(d) &&
           d.loose &&
           ['REMOVE', 'PULL', 'TIGHTEN'].includes(s.manualStep) &&
@@ -636,6 +714,7 @@ export function screen(a) {
           ? btn('Return to vehicle', 'focus', 'focus')
           : s.tool !== 0 && btn('Inspect tool in 3D', 'view:10', 'rotate'),
         btn('Operate lift', 'page:lift', 'lift', 'Level ' + s.lift),
+        btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
         title('Available tools', free ? 'All unlocked' : 'Bay 01'),
         ...tools.map((t) =>
           btn(
@@ -937,6 +1016,7 @@ export function screen(a) {
       [
         btn('Bring part closer', 'focus', 'focus'),
         btn('Reset position', 'center', 'rotate'),
+        btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
         ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 11].map((i) =>
           btn(
             viewList[i][1],

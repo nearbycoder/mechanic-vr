@@ -1,0 +1,167 @@
+/// The rotating crank journal is the bottom of a fixed length connecting
+/// rod. The top of the rod is constrained to the local bore axis. Individual
+/// cam lobes have fixed phases and rotate once for two crank revolutions.
+namespace mechanic
+
+fn cut_angle(id: u64) -> f32 {
+    let layout=CAR_LAYOUT[id]
+    if layout==1 { 0.0 } else if layout==5 { HALF }
+    else if layout==4 && CAR_YEAR[id]<1980 { 0.392699 }
+    else if CAR_CYL[id]==8 || layout==4 { 0.785398 } else { 0.523599 }
+}
+
+fn cut_piston(mut w: bxr.World,parent: bxr.Entity,s: Shop,channel: u64) -> CylinderRig {
+    let rig=CylinderRig { bank:parent }
+    let bank=cam_bank(s.vehicle,channel)
+    let arm=branch(mut w,parent)
+    rig.journal=arm
+    let skirt=branch(mut w,parent)
+    rig.piston=skirt
+    let link=branch(mut w,parent)
+    rig.link=link
+    let bearing=rx(HALF)
+    for sign in [-1.0f32,1.0] {
+        let z=sign*0.018
+        bar(mut w,arm,ALLOY,GRAY,v(0.0,-0.025,z),v(0.0,CRANK_THROW,z),0.035,0.008)
+        cylinder(mut w,arm,ALLOY,STEEL,v(0.0,-0.027,z),0.029,0.011,bearing)
+        cylinder(mut w,arm,ALLOY,GRAY,v(0.0,CRANK_THROW,z),0.021,0.009,bearing)
+        cylinder(mut w,arm,MIRROR,LIGHT,v(0.0,CRANK_THROW,z*1.27),0.012,0.006,bearing)
+    }
+    cylinder(mut w,arm,MIRROR,LIGHT,v(0.0,CRANK_THROW,0.0),0.013,0.044,bearing)
+    // The conrod origin is the big-end pin. A central web and shoulders
+    // turn as a single rigid body around that bearing.
+    cylinder(mut w,link,ALLOY,STEEL,zero(),0.021,0.024,bearing)
+    cylinder(mut w,link,MIRROR,BRASS,zero(),0.014,0.025,bearing)
+    box(mut w,link,ALLOY,STEEL,v(0.0,ROD_LENGTH*0.5,0.0),v(0.018,ROD_LENGTH,0.009))
+    for sign in [-1.0f32,1.0] {
+        bar(mut w,link,MIRROR,STEEL,v(sign*0.013,0.008,0.0),v(sign*0.006,ROD_LENGTH,0.0),0.005,0.019)
+        form(mut w,link,HEX,ALLOY,GRAY,v(0.019*sign,-0.003,0.0),v(0.005,0.021,0.005))
+    }
+    cylinder(mut w,link,ALLOY,STEEL,v(0.0,ROD_LENGTH,0.0),0.015,0.024,bearing)
+    cylinder(mut w,skirt,ALLOY,0xbdc5ca,zero(),0.046,0.048)
+    cylinder(mut w,skirt,MIRROR,LIGHT,v(0.0,0.026,0.0),0.046,0.005)
+    for j in 0..3u64 {
+        cylinder(mut w,skirt,ALLOY,if j==2 { BRASS } else { GRAPHITE },v(0.0,0.019-j.to_f32()*0.005,0.0),0.0464,0.0028)
+    }
+    cylinder(mut w,skirt,MIRROR,STEEL,v(0.0,-0.004,0.0),0.01,0.094,rz(HALF))
+    cylinder(mut w,skirt,SATIN,GRAPHITE,v(0.0,-0.004,0.0),0.006,0.095,rz(HALF))
+    w.set_shown(skirt,s.parts[P_PISTON1+2*channel].state!=ON_BENCH)
+    w.set_shown(link,s.parts[P_ROD1+2*channel].state!=ON_BENCH)
+    if s.parts[P_PISTON1+2*channel].health<BAD { w.set_tree_param(skirt,0.81) }
+    if s.parts[P_ROD1+2*channel].health<BAD { w.set_tree_param(link,0.78) }
+    w.set_shown(arm,s.parts[P_CRANK].state!=ON_BENCH)
+    // Sectioned liner keeps the moving piston and combustion space visible.
+    form(mut w,parent,HOLLOW,ALLOY,STEEL,v(0.0,0.117,0.0),v(0.066,0.011,0.066))
+    form(mut w,parent,HOLLOW,ALLOY,STEEL,v(0.0,0.249,0.0),v(0.067,0.009,0.067))
+    let caseColor=if CAR_YEAR[s.vehicle]<1975 { 0xa12213u64 } else { 0x284667u64 }
+    for side in [-1.0f32,1.0] {
+        box(mut w,parent,SATIN,caseColor,v(0.026,0.182,side*0.049),v(0.054,0.136,0.014))
+        cylinder(mut w,parent,MIRROR,STEEL,v(-0.023,0.212,side*0.05),0.004,0.217)
+        form(mut w,parent,HEX,ALLOY,STEEL,v(-0.023,0.278,side*0.05),v(0.008,0.011,0.008))
+    }
+    let head=branch(mut w,parent)
+    w.set_shown(head,s.parts[P_HEAD_L+6*bank].state!=ON_BENCH)
+    form(mut w,head,HOLLOW,ALLOY,0x4b5667,v(0.0,0.265,0.0),v(0.066,0.022,0.066))
+    rig.highlight=piece(mut w,head,HOLLOW,GLOW,RED,v(0.0,0.28,0.0),v(0.065,0.005,0.065))
+    cylinder(mut w,head,ENAMEL,LIGHT,v(0.0,0.293,0.0),0.008,0.045)
+    form(mut w,head,HEX,MIRROR,STEEL,v(0.0,0.291,0.0),v(0.013,0.014,0.013))
+    cylinder(mut w,head,RUBBER,BLACK,v(0.0,0.322,0.0),0.009,0.019)
+    rig.spark=piece(mut w,head,ORB,GLOW,0xffce56,v(0.0,0.263,0.0),scale(0.013))
+    rig.air=piece(mut w,head,CYL,GAS,0xb13c21,v(0.0,0.216,0.0),v(0.044,0.09,0.044))
+    let cam=branch(mut w,head)
+    rig.cam=cam
+    w.set_pos(cam,v(0.0,0.366,0.0))
+    w.set_shown(cam,s.parts[P_CAM_L+bank*6].state!=ON_BENCH)
+    cylinder(mut w,cam,ALLOY,STEEL,zero(),0.009,0.137,bearing)
+    for i in 0..2u64 {
+        let z=if i==0 { -0.023f32 } else { 0.023f32 }
+        let valve=branch(mut w,head)
+        rig.poppet[i]=valve
+        w.set_shown(valve,s.parts[P_VALVES_L+6*bank].state!=ON_BENCH)
+        let color=if i==0 { 0x4885ccu64 } else { 0xb74a2du64 }
+        cylinder(mut w,valve,ALLOY,STEEL,v(0.0,0.039,z),0.0045,0.078)
+        cylinder(mut w,valve,MIRROR,LIGHT,v(0.0,0.0,z),0.017,0.005)
+        cylinder(mut w,valve,SATIN,color,v(0.0,0.076,z),0.0135,0.007)
+        for k in 0..4u64 { band(mut w,valve,ALLOY,STEEL,v(0.0,0.042+0.009*k.to_f32(),z),0.0114) }
+        let offset=if i==0 { 225.0f32 } else { 135.0f32 }
+        let x=sn(offset*DEG)*0.009
+        let y= -cs(offset*DEG)*0.009
+        cylinder(mut w,cam,MIRROR,LIGHT,v(x,y,z),0.016,0.017,bearing)
+    }
+    rig
+}
+
+fn engine_section(mut w: bxr.World,mut model: BenchModel,s: Shop) {
+    let block=branch(mut w,model.root)
+    let solo=model.solo!=NO_PART
+    let n=if solo { 1u64 } else { CAR_CYL[s.vehicle] }
+    let banks=if solo || CAR_LAYOUT[s.vehicle]==1 { 1u64 } else { 2u64 }
+    let rows=n/banks
+    let len=rows.to_f32()*0.137
+    let flat=CAR_LAYOUT[s.vehicle]==5 && !solo
+    let angle=if solo { 0.71f32 } else if flat { 0.63f32 } else if rows==1 { 0.246f32 } else { 1.218f32 }
+    let height=if flat { 1.298f32 } else if solo { 1.185f32 } else { 1.225f32 }
+    let width=if solo { 1.287f32 } else if flat { 0.88f32 } else if rows>=6 { 0.916f32 } else { 1.016f32 }
+    w.set_pos(block,v(if solo { -0.094 } else { -0.147 },height,if solo { 0.056 } else { -0.026 }))
+    w.set_rot(block,ry(angle));w.set_scale(block,scale(width))
+    let across=rx(HALF)
+    let shaft=branch(mut w,block)
+    model.shaft=shaft
+    w.set_shown(shaft,s.parts[P_CRANK].state!=ON_BENCH)
+    cylinder(mut w,shaft,MIRROR,LIGHT,zero(),0.012,len+0.147,across)
+    cylinder(mut w,shaft,SATIN,GRAPHITE,v(0.0,0.0,-len*0.5-0.029),if solo { 0.081 } else { 0.115 },0.022,across)
+    cylinder(mut w,shaft,ALLOY,STEEL,v(0.0,0.0,-len*0.5-0.016),if solo { 0.075 } else { 0.091 },0.011,across)
+    if !solo { form(mut w,shaft,GEAR,MIRROR,STEEL,v(0.0,0.0,len*0.5+0.024),v(0.068,0.068,0.024)) }
+    form(mut w,shaft,HEX,ALLOY,BRASS,v(0.0,0.0,len*0.5+0.047),v(0.028,0.027,0.028),across)
+    for i in 0..6u64 {
+        let a=i.to_f32()*TAU/6.0
+        form(mut w,shaft,HEX,SATIN,GRAY,v(sn(a)*0.067,cs(a)*0.067,-len*0.5-0.011),v(0.009,0.017,0.009),across)
+    }
+    for i in 0..=rows {
+        if solo && i==1 { continue }
+        let z=(i.to_f32()-rows.to_f32()*0.5)*0.137
+        let h=(height-1.044)/width
+        box(mut w,block,SATIN,GRAPHITE,v(0.0,-h*0.5,z),v(0.043,h,0.024))
+        box(mut w,block,ACCENT,WHITE,v(0.0,-h*0.729,z),v(0.055,0.072,0.025))
+        cylinder(mut w,block,ALLOY,STEEL,v(0.0,0.0,z),0.032,0.021,across)
+    }
+    for i in 0..n {
+        let slot=branch(mut w,block)
+        let sign=if cam_bank(s.vehicle,i)==0 { -1.0f32 } else { 1.0f32 }
+        let stagger=if banks==1 { 0.0f32 } else { sign*0.027 }
+        let z=((i/banks).to_f32()+0.5-rows.to_f32()*0.5)*0.137+stagger
+        w.set_pos(slot,v(0.0,0.0,z))
+        if !solo { w.set_rot(slot,rz(-sign*cut_angle(s.vehicle))) }
+        let channel=if solo { model.solo } else { i }
+        model.cylinders.push(cut_piston(mut w,slot,s,channel))
+    }
+}
+
+fn move_pistons(mut w: bxr.World,model: BenchModel,s: Shop,t: RigState) {
+    w.set_rot(model.shaft,rz(-t.angle*DEG))
+    for k in 0..model.cylinders.len() {
+        let i=if t.solo { t.pick } else { k }
+        let unit=model.cylinders[k]
+        let phase=within_cycle(t.angle-ignition_point(s.vehicle,i))
+        let a=phase*DEG
+        let h=wrist_height(a)
+        let pin=v(sn(a)*CRANK_THROW,cs(a)*CRANK_THROW,0.0)
+        w.set_rot(unit.journal,rz(-a))
+        w.set_pos(unit.piston,v(0.0,h,0.0))
+        w.set_pos(unit.link,pin)
+        w.set_rot(unit.link,rz(std.f32.atan2(pin.x,h-pin.y)))
+        w.set_rot(unit.cam,rz(-a*0.5))
+        for j in 0..2u64 { w.set_pos(unit.poppet[j],v(0.0,0.265-valve_lift(phase,j==0)*0.018,0.0)) }
+        let air=0.26-(h+0.028)
+        let live=s.parts[P_PISTON1+i*2].state!=ON_BENCH && s.parts[P_ROD1+i*2].state!=ON_BENCH
+        w.set_shown(unit.air,live)
+        w.set_pos(unit.air,v(0.0,0.26-air*0.5,0.0))
+        w.set_scale(unit.air,v(0.044,air,0.044))
+        let hue=if phase<180.0 { 0xff5a16u64 } else if phase<360.0 { 0x818c9d } else if phase<540.0 { 0x2d9af9 } else { 0x64fcec }
+        w.set_color(unit.air,tint(hue))
+        w.set_shown(unit.spark,live && phase<47.0 && !option(s,2) && t.measuring==0.0 && s.parts[P_PLUG1+i].state==ON_CAR)
+        w.set_scale(unit.spark,scale(0.006+0.015*clamp(phase/42.0,0.0,1.0)))
+        w.set_shown(unit.highlight,i==t.pick)
+        w.set_color(unit.highlight,tint(if t.measuring>0.0 { 0x35eeac } else { 0x2dadff }))
+    }
+}
