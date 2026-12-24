@@ -7,8 +7,8 @@ The public build runs over HTTPS. Open [Mechanic VR](https://nearbycoder.github.
 | Target | Runtime | Verification so far |
 | --- | --- | --- |
 | Meta Quest 3 | WebXR immersive VR, Touch controllers, optional hands | Quest 3 input profile emulated in Chromium, including a paid repair |
-| Meta Quest 3S | Same browser path, runtime capability detection | Shares the Quest code path. A device session is still needed. |
-| Android XR | Chrome WebXR, tracked hands or supported gamepads | Emulated hand-only profile, pinch on the tablet, fallback stereo and return to flat mode |
+| Meta Quest 3S | Same browser path, runtime capability detection | Synthetic 3S profile based on IWER’s Quest 3 input layout. Physical wrist turns, controller loss, bench inspection, battery refit and delivery exercised. |
+| Android XR | Chrome WebXR, tracked hands or supported gamepads | Hand-only profile emulated through a full repair and invoice, with pinch input, fallback stereo and return to flat mode |
 | Desktop and mobile browsers | Wasm and WebGL 2 | Chromium keyboard, mouse, touch emulation, portrait and landscape |
 | Native ARM64 | Blood dynamic library and replay runner | NDK build and ELF inspection. Execution parity tested on the development host. |
 

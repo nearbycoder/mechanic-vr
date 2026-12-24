@@ -54,6 +54,9 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     let vr=f.mode==bxr.abi.MODE_VR
     let entered=vr!=g.stage.visor
     if vr && g.pilots.len()==0 { g.pilots.push(build_visor(mut w)) }
+    // Recompute the selected part at its mount on the very first frame
+    // after a station or presentation change, before the pose cache settles.
+    if entered || (vr && g.pilots[0].old_view!=scene.view) { g.stage.holding=false }
     g.stage.visor=vr
     let dirty=g.car.seen!=scene.serial || entered
     let b=profile(scene.vehicle)

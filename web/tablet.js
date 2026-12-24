@@ -311,7 +311,10 @@ export class Tablet {
         18,
       );
     const message = a.stroke
-      ? serviceLabel(s, a.stroke.step) + '   ' + Math.floor(a.stroke.progress * 100) + '%'
+      ? (a.stroke.instruction || serviceLabel(s, a.stroke.step)) +
+        '   ' +
+        Math.floor(a.stroke.progress * 100) +
+        '%'
       : a.note;
     this.line(
       message || s.car.year + ' ' + s.car.make + ' ' + s.car.name + '   /   ' + s.hp + ' hp',

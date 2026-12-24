@@ -13,7 +13,7 @@
 | Workshop fixtures | [tire machines](../game/machines.blood), [electrical jig](../game/harness.blood), [socket rail](../game/socket_rack.blood) | The same contact positions drive rendering and selection on flat screens and in stereo |
 | Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
 | Driving | [testing](../game/testing.blood), [course](../game/course.blood) | Power band, throttle, grip, steering, course and miniature table |
-| XR | [visor](../game/visor.blood), [headset](../web/headset.js) | Room transforms, hands, tracked poses, locomotion, grabbing, haptics and the tablet |
+| XR | [visor](../game/visor.blood), [gloves](../game/gloves.blood), [tool strokes](../game/strokes.blood), [headset](../web/headset.js) | Room transforms, finger articulation, direct and distant contact, locomotion, grip, ratchet travel and haptics |
 | Bridge | [exports](../game/exports.blood), [simulation](../web/simulation.js) | Versioned state transfer, actions, quotes, frame and mesh access |
 | User interface | [controller](../web/controller.js), [screens](../web/screens.js), [display](../web/display.js), [tablet](../web/tablet.js) | Shared work order and action records, DOM, touch and the in-world panel |
 

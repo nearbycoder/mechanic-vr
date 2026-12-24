@@ -785,6 +785,12 @@ export function screen(a) {
           ? row('Strict torque order', 'Required')
           : option('Strict torque order', 'toggle:1', strict(s)),
         option('Reduced motion', 'toggle:2', s.settings & 4),
+        option('Physical tool strokes', 'toggle:10', !!(s.settings & 1024) && !prefs.switch),
+        !!(s.settings & 1024) &&
+          !prefs.switch &&
+          note(
+            'Turn the wrist to drive fasteners and move your hand to pull or seat parts. On a flat screen, drag left to loosen and right to tighten. Tablet actions stay available.',
+          ),
         option('Single-tap strokes', 'switch', prefs.switch),
         btn('Headset & comfort', 'page:comfort', 'xr'),
         control('Sound', prefs.volume + '%', 'volume:-10', 'volume:10'),

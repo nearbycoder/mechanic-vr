@@ -171,6 +171,7 @@ pub fn shop_stroke(h: u64,amount: f32,bolt: u32,x: f32,y: f32,z: f32) {
     g.game.stage.exercise=bolt.to_u64()
     g.game.stage.left=0.0
     g.game.stage.work=clamp(amount,0.0,1.0)
+    if amount<=0.0 { g.game.stage.effort=Effort {} }
     g.game.stage.part=g.game.shop.selected
     if !g.game.stage.visor && g.game.ready {
         let car=g.game.car

@@ -2,6 +2,7 @@
 namespace mechanic
 
 struct Stage {
+    effort: Effort=Effort {}
     center: math.Vec3=math.Vec3.ZERO
     angle: f32=0.0
     ratio: f32=1.0

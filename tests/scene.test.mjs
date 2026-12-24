@@ -300,3 +300,57 @@ test('shopping and project previews leave a customer repair and its exact fasten
     assert.deepEqual(sim.save(), saved);
   }
 });
+
+test('a controller can touch a bolt or carry a part with its ray pointed away, and leaving XR clears the grip', async () => {
+  const sim = await game();
+  sim.require('ACCEPT', 1, 0);
+  sim.require('SELECT', 0);
+  sim.require('PULL');
+  sim.require('SELECT', id.battery);
+  sim.require('ASSIST', 1);
+  sim.require('VIEW', 1, 1);
+  eye(sim, true, 35);
+  const x = sim.x,
+    m = sim.meter;
+  const off = abi.IN_HANDS + abi.HAND_STRIDE;
+  const b = x.input;
+  const camera = b.slice(0, abi.IN_HANDS);
+  const pose = (pt, grab = 0, n = 7) => {
+    for (let i = 0; i < n; i++) {
+      b.set(camera);
+      b.set([0, 1.25, 0, 0, 0, 0, 1], abi.IN_HEAD);
+      const room = pt.map((v, i) => v - m[114 + i] + (i === 1 ? 1.25 : 0));
+      b[off + abi.HAND_KIND] = abi.HAND_CONTROLLER;
+      b[off + abi.HAND_TRACKED] = abi.TRACKED_GRIP | abi.TRACKED_AIM;
+      b.set([...room, 0, 0, 0, 1], off + abi.HAND_GRIP);
+      // Deliberately face away from the part.
+      b.set([...room, 0, 1, 0, 0], off + abi.HAND_AIM);
+      b[off + abi.HAND_SQUEEZE] = grab;
+      advance(sim, 1 / 90);
+    }
+  };
+  for (const bolt of [0, 1]) {
+    pose([...m.slice(24 + bolt * 3, 27 + bolt * 3)]);
+    assert.equal(m[126], 1);
+    assert.equal(m[90], id.battery);
+    assert.equal(m[91], bolt);
+    sim.require('REMOVE', bolt);
+    b.set([0, 1.25, 0, 0, 0, 0, 1], abi.IN_HEAD);
+    advance(sim, 1 / 90);
+  }
+  sim.require('ASSIST', 1);
+  const start = [...m.slice(16, 19)];
+  pose(start);
+  pose(start, 1);
+  assert.equal(m[110], 1);
+  const at = [...start];
+  at[1] += 0.12;
+  pose(at, 1, 12);
+  near(m[17], at[1], 0.013);
+  eye(sim, false, 3);
+  near(m[17], start[1], 0.002);
+  assert.equal(sim.s.current.state, 0);
+  eye(sim, true, 6);
+  assert.equal(m[110], 0);
+  assert.equal(m[126], 0);
+});

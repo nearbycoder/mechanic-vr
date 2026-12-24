@@ -16,7 +16,7 @@ const start = (device) =>
     internalNominalFrameRate:72,supportedFrameRates:[],isSystemKeyboardSupported:true,
     interactionMode:'world-space',environmentBlendModes:{'immersive-vr':'opaque','immersive-ar':'alpha-blend'},
     userAgent:'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36'
-  }:IWER.metaQuest3;
+  }: ${device === 'quest3s'} ? {...IWER.metaQuest3, name:'Meta Quest 3S', userAgent:IWER.metaQuest3.userAgent.replace('Quest 3','Quest 3S'),internalNominalFrameRate:72}:IWER.metaQuest3;
   window.headset=new IWER.XRDevice(profile);
   headset.installRuntime({forceInstall:true});
   headset.position.set(0,1.25,0);
@@ -81,6 +81,146 @@ async function interact(page, cmd) {
   return data;
 }
 
+// Drive the Quest-style controllers from their public poses alone. Project
+// the target from a measured world position into the current reference space.
+async function directRepair(page) {
+  await interact(page, 'page:options');
+  await interact(page, 'toggle:10');
+  await interact(page, 'page:service');
+  await page.evaluate(() => leftHand.updateButtonValue('x-button', 1));
+  await page.waitForTimeout(220);
+  await page.evaluate(() => leftHand.updateButtonValue('x-button', 0));
+  await page.waitForTimeout(260);
+  await page.evaluate(() => rightHand.updateButtonValue('a-button', 1));
+  await page.waitForFunction(() => pad.a.sim.meter[112] === 0);
+  await page.evaluate(() => rightHand.updateButtonValue('a-button', 0));
+  const aim = async (bolt, angle = 0, travel = 0, button = null, wait = 7) => {
+    const result = await page.evaluate(
+      async ({ bolt, angle, travel, button, wait }) => {
+        const { s, sim } = pad.a,
+          m = sim.meter;
+        const index = bolt === null ? 16 : 24 + bolt * 3;
+        const target = [...m.slice(index, index + 3)];
+        const origin = [0.129, 1.109, -0.209];
+        const diff = target.map((value, i) => value - m[i + 114] - origin[i] + (i === 1 ? 1.25 : 0));
+        const len = Math.hypot(...diff);
+        const [dx, dy, dz] = diff.map((n) => n / len);
+        const mag = Math.hypot(dy, dx, 1 - dz);
+        const x = dy / mag,
+          y = -dx / mag,
+          w = (1 - dz) / mag;
+        const sn = Math.sin(angle * 0.5),
+          cs = Math.cos(angle * 0.5);
+        rightHand.position.set(origin[0], origin[1] + travel, origin[2]);
+        rightHand.quaternion.set(x * cs + y * sn, y * cs - x * sn, w * sn, w * cs);
+        if (button) rightHand.updateButtonValue(...button);
+        for (let i = 0; i < wait; i++)
+          await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+        return {
+          part: m[90],
+          bolt: m[91],
+          angle: m[99],
+          distance: m[98],
+          holding: m[110],
+          loose: s.parts[2].loose,
+          state: s.parts[2].state,
+          progress: pad.a.stroke?.progress,
+          physical: pad.a.stroke?.physical,
+          next: s.nextStep,
+          head: [...m.slice(114, 120)],
+          target,
+          ray: [...m.slice(106, 109)],
+        };
+      },
+      { bolt, angle, travel, button, wait },
+    );
+    return result;
+  };
+  for (const bolt of [0, 1]) {
+    let r = await aim(bolt, 0, 0, null, 15);
+    assert.deepEqual([r.part, r.bolt], [2, bolt], JSON.stringify(r));
+    r = await aim(bolt, 0, 0, ['trigger', 1]);
+    assert.equal(r.physical, true, JSON.stringify(r));
+    if (!bolt) {
+      r = await aim(bolt, -0.43, 0, null, 10);
+      assert.equal(r.loose, 0, JSON.stringify(r));
+      assert(r.progress < 0.1, JSON.stringify(r));
+      // Losing tracking aborts this hold. A fresh grip starts from zero.
+      await page.evaluate(() => {
+        rightHand.connected = false;
+      });
+      await page.waitForFunction(() => !pad.a.stroke);
+      assert.equal(await page.evaluate(() => pad.a.s.parts[2].loose), 0);
+      await page.evaluate(() => {
+        rightHand.updateButtonValue('trigger', 0);
+        rightHand.connected = true;
+      });
+      await aim(bolt, 0, 0, null, 14);
+      await aim(bolt, 0, 0, ['trigger', 1]);
+    }
+    r = await aim(bolt, 0.6);
+    assert(r.progress > 0.22 && r.progress < 0.78, JSON.stringify(r));
+    if (!bolt) {
+      await page.screenshot({ path: '.work/shots/quest3s-ratchet.png' });
+      await page.waitForTimeout(820);
+      assert.equal(await page.evaluate(() => pad.a.s.current.loose), 0);
+    }
+    r = await aim(bolt, 0.09);
+    assert(r.progress >= 0.39 && r.progress < 0.8, JSON.stringify(r));
+    r = await aim(bolt, 0.945, 0, null, 13);
+    assert.equal(r.loose, bolt === 0 ? 1 : 3, JSON.stringify(r));
+    await aim(bolt, 0.945, 0, ['trigger', 0]);
+  }
+  let r = await aim(null, 0, 0, null, 12);
+  assert.equal(r.part, 2, JSON.stringify(r));
+  r = await aim(null, 0, 0, ['squeeze', 1]);
+  assert.equal(r.holding, 1, JSON.stringify(r));
+  r = await aim(null, 0, 0.052);
+  assert(r.progress > 0.2 && r.progress < 0.9, JSON.stringify(r));
+  await page.screenshot({ path: '.work/shots/quest3s-pull.png' });
+  r = await aim(null, 0, 0.138, null, 12);
+  assert.equal(r.state, 1, JSON.stringify(r));
+  await page.evaluate(() => rightHand.updateButtonValue('squeeze', 0));
+  await page.waitForFunction(() => pad.a.sim.meter[110] === 0);
+  // The workbench lets us examine an old component with no implicit order.
+  await page.waitForFunction(() => pad.a.sim.meter[56] > 0.99);
+  const cash = await page.evaluate(() => pad.a.s.cash);
+  await aim(null, 0, 0, null, 12);
+  r = await aim(null, 0, 0, ['squeeze', 1]);
+  assert.equal(r.holding, 1, JSON.stringify(r));
+  r = await aim(null, 0.48, 0.088, null, 12);
+  assert.equal(r.progress, undefined, JSON.stringify(r));
+  await aim(null, 0.48, 0.088, ['squeeze', 0]);
+  assert.equal(await page.evaluate(() => pad.a.s.cash), cash);
+  await interact(page, 'service:REPLACE');
+  await page.waitForFunction(() => pad.a.s.current.health === 100);
+  await aim(null, 0, 0, null, 12);
+  r = await aim(null, 0, 0, ['squeeze', 1]);
+  assert.equal(r.holding, 1, JSON.stringify(r));
+  r = await aim(null, 0, -0.14, null, 10);
+  assert.equal(r.state, 2, JSON.stringify(r));
+  await page.evaluate(() => rightHand.updateButtonValue('squeeze', 0));
+  await page.waitForFunction(() => pad.a.sim.meter[56] < 0.001);
+  await page.evaluate(() => leftHand.updateButtonValue('x-button', 1));
+  await page.waitForTimeout(220);
+  await page.evaluate(() => leftHand.updateButtonValue('x-button', 0));
+  await page.waitForTimeout(250);
+  for (const bolt of [0, 1]) {
+    r = await aim(bolt, 0, 0, null, 15);
+    assert.deepEqual([r.part, r.bolt], [2, bolt], JSON.stringify(r));
+    await aim(bolt, 0, 0, ['trigger', 1]);
+    r = await aim(bolt, 0.31);
+    assert(r.progress < 0.09, JSON.stringify(r));
+    r = await aim(bolt, -1.03, 0, null, 12);
+    assert.equal(r.loose, bolt ? 0 : 2, JSON.stringify(r));
+    await aim(bolt, -1.03, 0, ['trigger', 0]);
+  }
+  assert.equal(await page.evaluate(() => pad.a.s.cash), cash - 95);
+  console.log(
+    'Physical ratchet, tracking loss, grip inspection, replacement, refitting and clockwise torque passed',
+  );
+}
+
 export async function xrChecks(device) {
   await chromiumTest(
     async ({ page, url }) => {
@@ -116,24 +256,33 @@ export async function xrChecks(device) {
       const press = (cmd) => interact(page, cmd);
       await press('service:SCAN');
       await page.waitForFunction(() => pad.a.s.scanned === 1);
-      if (device === 'quest') {
-        await press('service:PULL');
-        await page.waitForFunction(() => pad.a.s.parts[0].state === 1);
-        await press('service:TEST');
-        await page.waitForFunction(() => pad.a.s.parts[2].known === 1);
-        await page.evaluate(() => leftHand.updateButtonValue('x-button', 1));
-        await page.waitForTimeout(220);
-        await page.evaluate(() => leftHand.updateButtonValue('x-button', 0));
-        await page.waitForTimeout(280);
-        await page.screenshot({ path: '.work/shots/quest-service.png' });
-        await page.evaluate(() => rightHand.updateButtonValue('a-button', 1));
-        await page.waitForFunction(() => pad.a.sim.meter[112] === 0);
-        await page.evaluate(() => {
-          rightHand.updateButtonValue('a-button', 0);
-          rightHand.updateButtonValue('b-button', 1);
-        });
-        await page.waitForFunction(() => pad.a.sim.meter[112] === 1);
-        await page.evaluate(() => rightHand.updateButtonValue('b-button', 0));
+      await press('service:PULL');
+      await page.waitForFunction(() => pad.a.s.parts[0].state === 1);
+      await press('service:TEST');
+      await page.waitForFunction(() => pad.a.s.parts[2].known === 1);
+      if (device === 'quest3s') await directRepair(page);
+      else {
+        if (device === 'android') {
+          await press('page:views');
+          await press('focus');
+          await page.waitForTimeout(220);
+          await press('page:service');
+          await page.screenshot({ path: '.work/shots/android-service.png' });
+        } else {
+          await page.evaluate(() => leftHand.updateButtonValue('x-button', 1));
+          await page.waitForTimeout(220);
+          await page.evaluate(() => leftHand.updateButtonValue('x-button', 0));
+          await page.waitForTimeout(280);
+          await page.screenshot({ path: '.work/shots/quest-service.png' });
+          await page.evaluate(() => rightHand.updateButtonValue('a-button', 1));
+          await page.waitForFunction(() => pad.a.sim.meter[112] === 0);
+          await page.evaluate(() => {
+            rightHand.updateButtonValue('a-button', 0);
+            rightHand.updateButtonValue('b-button', 1);
+          });
+          await page.waitForFunction(() => pad.a.sim.meter[112] === 1);
+          await page.evaluate(() => rightHand.updateButtonValue('b-button', 0));
+        }
         await press('service:REMOVE');
         await page.waitForFunction(() => pad.a.s.parts[2].loose === 1);
         await press('service:REMOVE');
@@ -148,18 +297,18 @@ export async function xrChecks(device) {
         await page.waitForFunction(() => pad.a.s.parts[2].loose === 2);
         await press('service:TIGHTEN');
         await page.waitForFunction(() => pad.a.s.parts[2].loose === 0);
-        await press('service:SEAT');
-        await page.waitForFunction(() => pad.a.s.parts[0].state === 0);
-        await press('dyno');
-        await page.waitForFunction(() => pad.a.s.view === 6);
-        await press('throttle:75');
-        await page.waitForFunction(() => pad.a.s.verified === 1);
-        await press('park');
-        await page.waitForFunction(() => pad.a.s.view === 0);
-        await press('finish:1');
-        await page.waitForFunction(() => pad.a.s.active === 0);
-        assert.equal(await page.evaluate(() => pad.a.s.jobs), 1);
       }
+      await press('service:SEAT');
+      await page.waitForFunction(() => pad.a.s.parts[0].state === 0);
+      await press('dyno');
+      await page.waitForFunction(() => pad.a.s.view === 6);
+      await press('throttle:75');
+      await page.waitForFunction(() => pad.a.s.verified === 1);
+      await press('park');
+      await page.waitForFunction(() => pad.a.s.view === 0);
+      await press('finish:1');
+      await page.waitForFunction(() => pad.a.s.active === 0);
+      assert.equal(await page.evaluate(() => pad.a.s.jobs), 1);
       await page.evaluate(() => headset.activeSession.end());
       await page.waitForFunction(() => !pad.a.xr && !document.querySelector('#hud').hidden);
       const ending = await page.evaluate(() => ({
@@ -174,5 +323,5 @@ export async function xrChecks(device) {
     { viewport: { width: 1280, height: 800 } },
   );
 }
-for (const device of process.argv.length > 2 ? process.argv.slice(2) : ['quest', 'android'])
+for (const device of process.argv.length > 2 ? process.argv.slice(2) : ['quest', 'quest3s', 'android'])
   await xrChecks(device);

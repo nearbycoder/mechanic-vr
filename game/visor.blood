@@ -13,8 +13,7 @@ struct Pilot {
     screen: bxr.Entity=VOID
     beams: [bxr.Entity;2]=[VOID;2]
     tips: [bxr.Entity;2]=[VOID;2]
-    palms: [bxr.Entity;2]=[VOID;2]
-    joints: Vec<bxr.Entity>=[]
+    gloves: [Glove;2]=[Glove {};2]
     cursor: [f32;64]=[0.0f32;64]
     anchor: bxr.input.Pose=bxr.input.Pose.IDENTITY
     bezel: bxr.input.Pose=bxr.input.Pose.IDENTITY
@@ -23,6 +22,7 @@ struct Pilot {
     seen: bool=true
     hand: u64=NO_PART
     start: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    axis: math.Vec3=math.Vec3.Z
     object: math.Quat=math.Quat.IDENTITY
     pass: u64=0
     focus: u64=NO_PART
@@ -38,6 +38,7 @@ struct Pilot {
 }
 
 fn build_visor(mut w: bxr.World) -> Pilot {
+    glove_meshes(mut w)
     let look=bxr.interact.Look.new(mut w)
     let moves=bxr.interact.Locomotion.new(mut w,look)
     moves.teleport.ground.push(bxr.interact.Ground { center:zero(),half:xy(5.39,5.476) })
@@ -51,23 +52,10 @@ fn build_visor(mut w: bxr.World) -> Pilot {
     cylinder(mut w,tablet,ACTIVE,WHITE,v(0.0,PAD_H*0.5+0.016,-0.001),0.004,0.009,rx(HALF))
     let pilot=Pilot { tracker:bxr.input.Tracker.new(),moves:move moves,root:group,tablet,screen }
     for i in 0..2u64 {
-        let arm=branch(mut w,group)
-        pilot.palms[i]=arm
         pilot.beams[i]=piece(mut w,group,LINE,MARK,0xc9e3ee,zero(),scale(0.001))
         pilot.tips[i]=piece(mut w,group,ORB,ACTIVE,WHITE,zero(),scale(0.006))
         let side=if i==0 { -1.0f32 } else { 1.0f32 }
-        soft(mut w,arm,RUBBER,0x191d24,v(0.0,-0.008,0.0),v(0.066,0.081,0.091))
-        soft(mut w,arm,ACCENT,WHITE,v(side*0.033,-0.008,0.009),v(0.012,0.059,0.066))
-        cylinder(mut w,arm,ROUGH,0x212631,v(0.0,-0.043,0.045),0.047,0.057,rx(0.862))
-        for j in 0..4u64 {
-            let x=0.012*cs(j.to_f32()*0.48)
-            soft(mut w,arm,RUBBER,0x282d36,v(-side*x,0.023-0.019*j.to_f32(),-0.043),v(0.049,0.016,0.032))
-        }
-        soft(mut w,arm,RUBBER,0x30343d,v(-side*0.03,0.029,-0.018),v(0.024,0.034,0.061),ry(side*0.583))
-        for j in 0..25u64 {
-            let joint=piece(mut w,group,LINE,if j==4 || j==9 { ACCENT } else { RUBBER },if j==4 || j==9 { WHITE } else { 0x59616e },zero(),scale(0.01))
-            pilot.joints.push(joint)
-        }
+        pilot.gloves[i]=make_glove(mut w,group,side)
     }
     w.set_shown(group,false)
     pilot
@@ -101,25 +89,32 @@ fn finger_hit(at: bxr.input.Pose,finger: math.Vec3) -> math.Vec3 {
 
 fn inside_pad(at: math.Vec3) -> bool { at.x>=-0.052 && at.x<=1.052 && at.y>=-0.058 && at.y<=1.058 }
 
-fn draw_hand(mut w: bxr.World,p: Pilot,f: bxr.input.Frame,a: bxr.interact.Actor,h: u64) {
-    let joints=a.active && f.has_joints(h)
-    w.set_shown(p.palms[h],a.active && !joints)
-    if a.active && !joints {
-        w.set_pos(p.palms[h],a.grip.pos)
-        w.set_rot(p.palms[h],a.grip.rot)
+/// A fingertip or the center of a controller can land on a service face
+/// independently of the wrist ray. The nearest eligible fastener wins.
+fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
+    let h=Hit {}
+    let p=s.selected
+    if s.focus==0 || s.active==0 || s.view==10 || s.view==YARD || s.view==TRACK || s.view==DYNO ||
+        harness_station(s) || wheel_station(s) || !c.parts[p].visible { return h }
+    let hand=a.kind==bxr.abi.HAND_TRACKED_HAND
+    let center=if hand { a.pinch } else { a.grip.pos }
+    if c.fastener<6 {
+        let part=s.parts[p]
+        let contact=if hand { a.tip } else { center }
+        let radius=if hand { 0.031f32 } else { 0.046f32 }
+        for i in 0..bolts(s.vehicle,p) {
+            if flag(part.loose,i)!=(part.state==REFIT) { continue }
+            let d=contact.sub(c.marks[i]).length_sq()
+            if d<radius*radius && d<h.score { h=Hit { part:p,bolt:i,distance:0.0,score:d } }
+        }
+        return h
     }
-    for i in 0..25u64 {
-        let bone=p.joints[h*25+i]
-        w.set_shown(bone,joints)
-        if !joints { continue }
-        let parent=if i==0 || i==1 || i==5 || i==10 || i==15 || i==20 { 0u64 } else { i-1 }
-        let a1=f.joint_pos(h,parent)
-        let b=f.joint_pos(h,i)
-        let r=clamp(f.joint_radius(h,i),0.006,0.024)
-        w.set_pos(bone,a1.lerp(b,0.5))
-        w.set_rot(bone,rot_axis(b.sub(a1)))
-        w.set_scale(bone,v(r,b.sub(a1).length()+r,r))
+    let radius=clamp(c.fsize*0.82,0.028,0.23)+0.028
+    let face=c.focus.add(c.aim.scale(c.parts[p].depth*c.small*c.parts[p].magnify))
+    if center.sub(c.focus).length_sq()<radius*radius || center.sub(face).length()<radius*0.7 {
+        return Hit { part:p,distance:0.0 }
     }
+    h
 }
 
 fn point_beam(mut w: bxr.World,p: Pilot,a: bxr.interact.Actor,h: u64,length: f32,hot: bool) {
@@ -127,7 +122,7 @@ fn point_beam(mut w: bxr.World,p: Pilot,a: bxr.interact.Actor,h: u64,length: f32
     let tip=p.tips[h]
     let end=a.aim.pos.add(a.aim.forward().scale(length))
     w.set_shown(beam,a.active && length>0.05)
-    w.set_shown(tip,a.active && hot)
+    w.set_shown(tip,a.active && hot && length>0.0)
     if !a.active { return }
     w.set_pos(beam,a.aim.pos.lerp(end,0.5))
     w.set_rot(beam,rot_axis(a.aim.forward()))
@@ -187,6 +182,7 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
     if j.visor && !on_pad && a.active && (a.grab.down || a.select.down) && p.hand==NO_PART {
         p.hand=h
         p.start=a.grip
+        p.axis=if hit.distance==0.0 { c.aim.neg() } else { a.aim.forward() }
         p.offset=c.focus
         p.object=c.facing.mul(c.parts[s.selected].rotation)
         if hit.part==s.selected && s.tool==T_HANDS && hit.part!=P_HOOD && hit.part<P_RAIL &&
@@ -204,6 +200,10 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
         }
     }
     if p.hand!=h { return }
+    if a.select.down && k.pick==h {
+        p.start=a.grip
+        p.axis=if hit.distance==0.0 { c.aim.neg() } else { a.aim.forward() }
+    }
     let delta=a.grip.pos.sub(p.start.pos)
     let turn=a.grip.rot.mul(p.start.rot.conjugate())
     let reach=s.reach.to_f32()*0.01
@@ -234,10 +234,21 @@ fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.int
 fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile,s: Shop,f: bxr.input.Frame,entered: bool) {
     let vr=f.mode==bxr.abi.MODE_VR
     w.set_shown(p.root,vr)
-    if !vr { return }
+    let test_bay=s.view==TRACK || s.view==DYNO
+    // A grip belongs to one session and one station. Never leave a hidden
+    // hand carrying a part when the browser returns to a flat display.
+    if entered || !vr || p.old_view!=s.view || (s.active==0 && p.hand!=NO_PART) {
+        p.hand=NO_PART;p.moving=NO_PART;p.hold=NO_PART
+        j.holding=false;j.part=NO_PART;j.leadHeld=false
+        k.pick=NO_PART;k.dropped=0.0
+    }
+    if !vr {
+        p.cursor=[0.0f32;64]
+        p.tracker=bxr.input.Tracker.new()
+        return
+    }
     p.tracker.update(f)
     let actors=bxr.interact.actors(p.tracker,f)
-    let test_bay=s.view==TRACK || s.view==DYNO
     if entered {
         p.pass=1
         p.next=s.view
@@ -273,14 +284,17 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let a=actors[h]
         let offset=h*24
         let active=a.active && (test_bay || !p.moves.busy[h])
-        draw_hand(mut w,p,f,a,h)
+        draw_hand(mut w,p.gloves[h],f,a,h)
         if p.tracker.hands[h].menu.down { dock(mut p,f,s) }
-        let hit=if active && !test_bay { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        let near=if active && !test_bay { glove_contact(c,s,a) } else { Hit {} }
+        let direct=near.part!=NO_PART
+        let hit=if direct { near } else if active && !test_bay { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
         let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
         let touch=if p.seen && active && a.kind==bxr.abi.HAND_TRACKED_HAND { finger_hit(pad,a.tip) } else { v(-1.0,-1.0,0.0) }
         let poke=inside_pad(touch)
         if poke { uv=touch }
-        let over=inside_pad(uv) && p.seen && active
+        let over=inside_pad(uv) && p.seen && active && (poke || !direct)
+        p.cursor[61+h]=if direct && !over { 1.0 } else { 0.0 }
         if over && (a.grab.down || (a.select.down && (uv.x>1.0 || uv.x<0.0 || uv.y>1.0 || uv.y<0.0))) && p.hold==NO_PART && !poke && (a.kind!=bxr.abi.HAND_TRACKED_HAND || uv.y>1.0) {
             p.hold=h
             p.bezel=a.grip.relative(pad)
@@ -291,7 +305,9 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)
         let delta=a.grip.pos.sub(p.start.pos)
         let spin=a.grip.rot.mul(p.start.rot.conjugate())
-        let angle=2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(a.aim.forward()),spin.w)
+        // Viewed from the wrist, positive is counterclockwise. Project
+        // around the tool's original axis so a drifting aim does not turn it.
+        let angle=-2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(p.axis),spin.w)
         let d=offset
         p.cursor[d]=if over { uv.x } else { -1.0 }
         p.cursor[d+1]=if over { uv.y } else { -1.0 }
@@ -324,6 +340,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     p.cursor[56]=p.moves.vignette
     p.cursor[57]=f.rig.to_room(f.head).pos.y
     laid(mut p.cursor,58,pad.pos)
+    p.cursor[63]=if p.moving<2 { 1.0 } else { 0.0 }
 }
 
 @export("shop_xr")

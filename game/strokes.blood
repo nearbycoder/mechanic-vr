@@ -1,0 +1,39 @@
+/// Signed tool travel. Controller roll and a drag around the fastener both use
+/// positive radians to loosen. The return stroke of the pawl does no work.
+namespace mechanic
+
+@derive(Copy)
+struct Effort {
+    angle: f32=0.0
+    travel: f32=0.0
+}
+
+fn follow_stroke(mut e: Effort,s: Shop,step: u64,distance: f32,roll: f32) -> f32 {
+    let reach=s.reach.to_f32()*0.01
+    if step==STEP_TIGHTEN || step==STEP_REMOVE {
+        let change=bxr.input.wrap_angle(roll-e.angle)
+        if change.abs()>=0.025 {
+            let turn=if step==STEP_TIGHTEN { -change } else { change }
+            e.angle=roll
+            e.travel+=maxf(0.0,turn)
+        }
+        let p=s.selected
+        let resistance=if s.tool==T_DRIVER { 1.37f32 }
+            else if step==STEP_TIGHTEN { 0.83+0.0031*PART_NM[p].to_f32() } else { 1.104f32 }
+        return clamp(e.travel*std.f32.sqrt(reach)/resistance,0.0,1.0)
+    }
+    e.travel=maxf(e.travel,distance)
+    let span=if step==STEP_SEAT || step==STEP_PULL {
+        if s.selected==P_HOOD { 0.124f32 } else { 0.097f32 }
+    } else { 0.255f32 }
+    clamp(e.travel*reach/span,0.0,1.0)
+}
+
+@export("shop_effort")
+pub fn shop_effort(h: u64,step: u32,distance: f32,angle: f32) -> f32 {
+    if !(distance>=0.0 && distance<=20.0 && angle>=-100.0 && angle<=100.0) { return 0.0 }
+    let (lease,state)=open(h)
+    let amount=follow_stroke(mut state.game.stage.effort,state.game.shop,step.to_u64(),distance,angle)
+    close(move lease,move state)
+    amount
+}

@@ -103,7 +103,11 @@ export class FlatInput {
     const x = e.clientX,
       y = e.clientY;
     const hit = b ? { part: this.a.s.selected, bolt: Number(b.dataset.hit) } : this.hit(x, y);
-    const target = hit.part === this.a.s.selected && this.a.s.focus && e.button === 0 && !e.shiftKey;
+    const target =
+      hit.part === this.a.s.selected &&
+      (this.a.s.focus || (this.a.s.settings & 1024 && ['PULL', 'SEAT'].includes(this.a.step()))) &&
+      e.button === 0 &&
+      !e.shiftKey;
     this.drag = {
       id: e.pointerId,
       x,
@@ -152,7 +156,9 @@ export class FlatInput {
         }
         const a = this.cam.axes;
         const delta = [0, 1, 2].map((i) => clamp((a[i] * totalX - a[i + 3] * totalY) * 0.002, -0.204, 0.204));
-        const angular = ((this.a.step() === 'TIGHTEN' ? -1 : 1) * Math.hypot(totalX, totalY)) / 54;
+        const angular = this.a.stroke?.physical
+          ? -totalX / 54
+          : ((this.a.step() === 'TIGHTEN' ? -1 : 1) * Math.hypot(totalX, totalY)) / 54;
         this.a.motion(Math.hypot(totalX, totalY) * 0.002, angular, delta);
       } else if (g.pan) this.dir.pan(dx, dy);
       else if (g.moved) this.dir.orbit(dx, dy);

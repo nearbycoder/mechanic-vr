@@ -146,6 +146,9 @@ export class Simulation {
     const { x } = this;
     x.e.shop_stroke(x.h, amount, bolt, ...delta);
   }
+  effort(step, distance, roll) {
+    return this.x.e.shop_effort(this.x.h, steps.indexOf(step), distance, roll);
+  }
   fixture(sector, weight, lead) {
     const { x } = this;
     x.e.shop_fixture(x.h, sector, weight, lead);

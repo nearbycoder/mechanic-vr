@@ -390,7 +390,8 @@ export class Display {
   progress(w) {
     this.hold.hidden = !w;
     if (!w) return;
-    if (w.progress === 0) byId('hold-label').textContent = serviceLabel(this.a.s, w.step, w.part, w.bolt);
+    if (w.progress === 0)
+      byId('hold-label').textContent = w.instruction || serviceLabel(this.a.s, w.step, w.part, w.bolt);
     this.hold.querySelector('i').style.width = w.progress * 100 + '%';
   }
   testUI(dyno) {

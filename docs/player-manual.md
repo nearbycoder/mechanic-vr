@@ -24,7 +24,7 @@ Use **Continue build** on a sandbox receipt or **Resume sandbox** from Jobs to r
 | --- | --- | --- |
 | Select | Click or tap the part, a marker or a tablet row | Aim and use the trigger or pinch. Point at a row on the tablet or touch it with a tracked fingertip. |
 | Orbit and inspect | Drag empty space. Scroll or pinch to zoom. Press F to focus. | Turn or move the vehicle from the view controls. Grip away from a part with empty hands to move the chassis. |
-| Operate | Turn a highlighted bolt in an arc. Hold Space or use the named tablet action. | Hold a trigger on the target and turn your wrist. Grip a released part and pull. The work button offers a seated alternative. |
+| Operate | Drag from a highlighted bolt. Hold Space or use the named tablet action. | Hold a trigger on the target and turn your wrist. Grip a released part and pull. The work button offers a seated alternative. |
 | Change station | Choose Bay, Engine, Wheels, Underside, Exploded or Bench. Press V to change the view. | Use the tablet's Views controls to move directly to a station or bring the current part close. |
 | Move around | Use the walk view and movement keys or position the vehicle from Views. | Push the right stick forward to aim a teleport. Tilt sideways to turn. Smooth movement and turning can be enabled separately. |
 | Recover the tablet | Use the minimize and recall buttons. Expand it on a small phone. | Grip the rim to pin it. Use A to toggle, B or Y to recall, or the recall action on the tablet. |
@@ -32,6 +32,12 @@ Use **Continue build** on a sandbox receipt or **Resume sandbox** from Jobs to r
 | Stop driving | End drive or Esc | End drive on the road panel |
 
 Headset controls depend on the input profiles the browser exposes. With tracked hands, use a pinch to select. Make an L and close your hand to teleport. Use **Settings → Headset & comfort** to set the tablet side, reach, height, snap or smooth turn, and movement vignette. For driving, enable **Tabletop road test** before starting. The car then moves across a miniature track on a stationary bench.
+
+### Physical tool strokes
+
+Enable **Settings → Physical tool strokes** for direct work. Aim at a highlighted bolt or touch it with a controller or tracked fingertip. Hold the trigger or pinch. Turn counterclockwise to loosen or clockwise to tighten. The ratchet keeps the progress from each working stroke as you bring your wrist back. A stationary hand does no work. Release early to cancel. For bolts on a screen, drag left to undo or right to tighten. The impact wrench runs under power.
+
+With bare hands, squeeze and move a released component about 10 cm to pull it off or seat it. Increase **Reach** for shorter movements. Hold a damaged component on the bench by the grip alone to inspect it. Use the tablet to order the replacement. The named tablet buttons work even when you use physical strokes. **Single-tap strokes** turns off the motion requirement.
 
 ## How an assembly works
 

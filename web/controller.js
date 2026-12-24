@@ -394,6 +394,26 @@ export class Workshop {
       timing * (s.tool === toolId.impact ? 0.48 : 1) * (has(s, 8) ? 0.74 : 1) * (animated ? 1.7 : 1);
     const turning = step === 'REMOVE' || step === 'TIGHTEN';
     const index = turning ? bolt : 255;
+    const physical =
+      animated &&
+      !!(s.settings & 1024) &&
+      (source === 'pointer' || source.startsWith('xr')) &&
+      (turning
+        ? [toolId.ratchet, toolId.torque, toolId.driver].includes(s.tool)
+        : (step === 'PULL' || step === 'SEAT') && s.tool === toolId.hands);
+    const instruction = physical
+      ? turning
+        ? source === 'pointer'
+          ? step === 'REMOVE'
+            ? 'Drag left to loosen'
+            : 'Drag right to tighten'
+          : step === 'REMOVE'
+            ? 'Turn counterclockwise'
+            : 'Turn clockwise'
+        : step === 'PULL'
+          ? 'Pull clear of the mount'
+          : 'Move the part to seat it'
+      : '';
     this.stroke = {
       step,
       part: s.selected,
@@ -403,6 +423,9 @@ export class Workshop {
       source,
       start: performance.now(),
       animated,
+      physical,
+      instruction,
+      click: 0,
       progress: 0,
       manual: 0,
       delta: [0, 0, 0],
@@ -416,12 +439,13 @@ export class Workshop {
   motion(distance, angle, delta) {
     const w = this.stroke;
     if (!w) return;
-    const turn = ['REMOVE', 'TIGHTEN'].includes(w.step);
-    const refit = w.step === 'TIGHTEN';
-    const amount = turn
-      ? (refit ? -angle : angle) / 1.18
-      : distance / (w.step === 'PULL' || w.step === 'SEAT' ? 0.107 : 0.255);
+    const amount = this.sim.effort(w.step, distance, angle);
     w.manual = Math.max(w.manual, amount);
+    if (w.bolt !== 255 && w.tool !== toolId.impact && Math.floor(amount * 6) > w.click) {
+      w.click = Math.floor(amount * 6);
+      const torque = w.step === 'TIGHTEN';
+      this.hooks.pulse?.(torque ? 0.14 + amount * 0.43 : 0.23, torque && amount >= 1 ? 46 : 16);
+    }
     if (delta) w.delta = delta;
   }
   release(source, abort = false, hit = null) {
@@ -443,15 +467,16 @@ export class Workshop {
       this.cancelStroke();
       return;
     }
-    if (this.stroke.progress >= 0.92 || this.stroke.manual >= 1) {
+    if ((!this.stroke.physical && this.stroke.progress >= 0.92) || this.stroke.manual >= 1) {
       this.complete();
       return;
     }
     // Releasing a short press starts a latched accessible stroke. In manual
     // mode hold a little longer or finish the motion to engage the tool.
-    if (this.stroke.animated && !guided(this.s)) {
+    if (this.stroke.physical || (this.stroke.animated && !guided(this.s))) {
+      const tip = this.stroke.instruction;
       this.cancelStroke();
-      this.message('Hold longer or finish the tool motion.');
+      this.message(tip || 'Hold longer or finish the tool motion.');
       return;
     }
     this.stroke.animated = false;
@@ -529,8 +554,8 @@ export class Workshop {
       this.cancelStroke();
       return;
     }
-    w.progress = clamp(Math.max(w.manual, (now - w.start) / w.length), 0, 1);
-    this.sim.stroke(w.progress, w.bolt, w.delta);
+    w.progress = clamp(Math.max(w.manual, w.physical ? 0 : (now - w.start) / w.length), 0, 1);
+    this.sim.stroke(Math.max(0.001, w.progress), w.bolt, w.delta);
     this.hooks.stroke?.(w);
     if (w.progress >= 1) this.complete();
   }
@@ -932,10 +957,12 @@ export class Workshop {
         if (run('OPTIONS', s.settings ^ (1 << k))) {
           if (k === 0) this.message(guided(s) ? 'Guided repairs enabled.' : 'Manual repairs enabled.');
           if (k === 5) this.station(0);
+          if (k === 10 && s.settings & 1024) prefs.switch = false;
         }
         break;
       case 'switch':
         prefs.switch = !prefs.switch;
+        if (prefs.switch && s.settings & 1024) run('OPTIONS', s.settings & ~1024);
         break;
       case 'height':
         run('HEIGHT', clamp((s.height || 50) + k, 1, 100));

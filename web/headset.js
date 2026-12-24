@@ -7,7 +7,7 @@ import { parts } from './jobs.js';
 
 const side = (h) => 64 + h * 24;
 const pedals = new Set(['@gas', '@brake', '@left', '@right']);
-const blank = () => ({ held: false, grab: false, bits: 0, cmd: '', armed: true });
+const blank = () => ({ held: false, grab: false, bits: 0, cmd: '', contact: false });
 
 export async function startHeadset({ app, r, onEnd, step, fail }) {
   const { x } = app.sim;
@@ -33,8 +33,18 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
   const hands = [blank(), blank()];
   let active = 1;
   let usingThrottle = false;
+  let moving = false;
   function controls() {
     const m = app.sim.meter;
+    if (moving && !app.preview) {
+      // World-space grip motion and tablet controls share one transform.
+      app.pose[0] = m[59];
+      app.pose[1] = m[60] - m[45] * m[55];
+      app.pose[2] = m[61];
+      app.pose[3] = m[54];
+      if (!m[127] && app.page === 'views') app.redraw();
+    }
+    moving = !!m[127];
     const pressed = new Set();
     const drive = app.s.view === 7,
       dyno = app.s.view === 6;
@@ -46,6 +56,9 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         hand = hands[h],
         name = 'xr' + h;
       const live = m[offset + 4] > 0;
+      const contact = live && !!m[125 + h];
+      if (contact && !hand.contact) input.pulse(h, 0.14, 19);
+      hand.contact = contact;
       const pad = m[offset] >= 0 && m[offset + 1] >= 0;
       const value = live ? m[offset + 5] : 0;
       const held = value > (hand.held ? 0.36 : 0.56),
@@ -74,7 +87,10 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         } else if (!pad && !drive && !dyno && !m[offset + 12]) {
           const part = m[offset + 2] | 0,
             bolt = m[offset + 3] | 0;
-          if (part < parts.length && (down || m[offset + 22])) app.stageInput({ part, bolt }, name);
+          // A squeeze alone can turn a part over for inspection. Never spend
+          // money or launch a bench operation just by holding the part.
+          const grabPart = m[offset + 22] && ['PULL', 'SEAT'].includes(app.step());
+          if (part < parts.length && (down || grabPart)) app.stageInput({ part, bolt }, name);
         }
       }
       if ((!held && !grab) || !live) {
