@@ -179,6 +179,7 @@ fn material_stock(mut w: bxr.World) {
     let _=w.material(decal(14,1.0,0))
     let _=w.material(decal(15,1.0,0))
     let _=w.material(decal(16,1.0,0))
+    for i in 17..27u32 { let _=w.material(decal(i,1.0,0)) }
 }
 
 fn root(mut w: bxr.World) -> bxr.Entity { w.spawn(mesh(EMPTY),mat(ROUGH),zero()) }

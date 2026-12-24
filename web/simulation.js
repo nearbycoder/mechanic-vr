@@ -6,11 +6,38 @@ import { vehicles } from '../content/vehicles.mjs';
 import { parts } from '../content/parts.mjs';
 
 const keys = Object.keys(durable);
-export const saveWords =
-  keys.length + partFields.length * parts.length + fleetFields.length * vehicles.length;
+const fleetAt = keys.length + partFields.length * parts.length;
+const wearAt = fleetAt + fleetFields.length * vehicles.length;
+export const saveWords = wearAt + parts.length * vehicles.length;
 const total = saveWords + telemetry.length;
 export const currentDay = () => Math.floor(Date.now() / 86400000);
 export const key = 'mechanic-vr.shop.v1';
+
+// The storage key stays fixed. The embedded schema version identifies the
+// layout. V1 vehicles recorded a single condition for the whole assembly.
+function upgradeV1(words) {
+  const fields = 63,
+    components = 141,
+    width = 8,
+    models = 18,
+    spec = 10;
+  const oldCars = fields + components * width;
+  if (words.length !== oldCars + models * spec) return null;
+  const next = new Uint32Array(saveWords);
+  next.set(Object.values(durable));
+  next.set(words.slice(0, fields));
+  for (let i = 0; i < components; i++) {
+    const base = fields + i * width;
+    next.set(words.slice(base, base + width), keys.length + i * partFields.length);
+  }
+  for (let i = 0; i < models; i++) {
+    const base = oldCars + i * spec;
+    next.set(words.slice(base, base + spec), fleetAt + i * fleetFields.length);
+    if (!words[base]) continue;
+    for (const p of parts) if (p.on(vehicles[i])) next[wearAt + i * parts.length + p.id] = words[base + 7];
+  }
+  return next;
+}
 
 export class Simulation {
   static async load(source = fetch(new URL('../mechanic.wasm', import.meta.url)), day = currentDay()) {
@@ -31,6 +58,10 @@ export class Simulation {
     if (this.buffer === buffer) return;
     this.buffer = buffer;
     this.words = new Uint32Array(buffer, this.readAt, total);
+    for (const [i, car] of this.s.fleet.entries()) {
+      const start = wearAt + i * parts.length;
+      car.wear = this.words.subarray(start, start + parts.length);
+    }
     this.quoteWords = new Uint32Array(buffer, this.quoteAt, 16);
     this.meter = new Float32Array(buffer, this.meterAt, 128);
   }
@@ -44,6 +75,7 @@ export class Simulation {
     for (const k of keys) s[k] = this.words[i++];
     for (const part of s.parts) for (const k of partFields) part[k] = this.words[i++];
     for (const car of s.fleet) for (const k of fleetFields) car[k] = this.words[i++];
+    i = saveWords;
     for (const k of telemetry) s[k] = this.words[i++];
     s.nextStep = steps[s.next];
     s.manualStep = steps[s.selectedStep];
@@ -57,9 +89,42 @@ export class Simulation {
     const { x } = this;
     x.e.shop_quote(x.h, mode, index, this.quoteAt, 16);
     this.views();
-    const [vehicle, seed, reward, primary, faults, time, fee, lock, level, reserve, license, sale] =
-      this.quoteWords;
-    return { vehicle, seed, reward, primary, faults, time, fee, lock, level, reserve, license, sale };
+    const [
+      vehicle,
+      seed,
+      reward,
+      primary,
+      faults,
+      time,
+      fee,
+      lock,
+      level,
+      reserve,
+      license,
+      sale,
+      grade,
+      defects,
+      unresolved,
+      commission,
+    ] = this.quoteWords;
+    return {
+      vehicle,
+      seed,
+      reward,
+      primary,
+      faults,
+      time,
+      fee,
+      lock,
+      level,
+      reserve,
+      license,
+      sale,
+      grade,
+      defects,
+      unresolved,
+      commission,
+    };
   }
   run(name, a = 0, b = 0, c = 0) {
     if (!(name in command)) throw Error('Unknown action ' + name);
@@ -85,6 +150,10 @@ export class Simulation {
     const { x } = this;
     x.e.shop_fixture(x.h, sector, weight, lead);
   }
+  preview(kind = 0, vehicle = 0, paint = 255) {
+    const { x } = this;
+    x.e.shop_preview(x.h, kind, vehicle, paint);
+  }
   patch(held, origin = [0, 0, 0], direction = [0, 0, 0]) {
     const { x } = this;
     x.e.shop_patch(x.h, Number(held), ...origin, ...direction);
@@ -99,18 +168,20 @@ export class Simulation {
   }
   save() {
     this.read();
-    return { version: 1, words: Array.from(this.snap) };
+    return { version: 2, words: Array.from(this.snap) };
   }
   restore(save) {
     if (
-      save?.version !== 1 ||
+      ![1, 2].includes(save?.version) ||
       !Array.isArray(save.words) ||
-      save.words.length !== saveWords ||
+      save.words.length > saveWords ||
       !save.words.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff)
     )
       return false;
+    const words = save.version === 1 ? upgradeV1(save.words) : save.words;
+    if (!words || words.length !== saveWords) return false;
     this.views();
-    this.words.set(save.words);
+    this.words.set(words);
     const { x } = this;
     const ok = x.e.shop_restore(x.h, this.readAt, saveWords);
     this.read();

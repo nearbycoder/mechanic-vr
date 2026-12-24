@@ -298,7 +298,7 @@ export class Tablet {
       );
     }
     if (action && !displayed) this.button(323, 615, 373, 48, action.text, '@action', red, text, 19);
-    else if (s.active && ![6, 7].includes(s.view))
+    else if (s.active && ![6, 7, 12].includes(s.view))
       this.button(
         323,
         615,

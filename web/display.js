@@ -234,7 +234,7 @@ export class Display {
     const { s, model } = a;
     const drive = s.view === 7,
       dyno = s.view === 6;
-    const active = s.active === 1 && !drive && !dyno;
+    const active = s.active === 1 && !drive && !dyno && s.view !== 12 && !a.preview;
     const open = a.tabOpen;
     this.hud.classList.toggle('immersed', !open);
     this.hud.classList.toggle('testing', dyno || drive);
@@ -242,23 +242,25 @@ export class Display {
     this.hud.classList.toggle('finished', !!a.sim.meter[13]);
     if (reset && !['part', 'service', 'tools', 'views', 'balance', 'wiring'].includes(a.page))
       this.hud.classList.toggle('large', narrow());
-    if (reset && ['service', 'part'].includes(a.page)) this.hud.classList.remove('large');
+    if (reset && (a.preview || ['service', 'part', 'lot'].includes(a.page)))
+      this.hud.classList.remove('large');
     byId('tablet').hidden = !open;
     byId('reveal').hidden = open;
     byId('volume').innerHTML = icon(a.saves.prefs.volume ? 'volume' : 'mute');
+    const shown = a.preview?.car || s.car;
     byId('vehicle-title').innerHTML =
       '<div class="kicker">' +
-      s.car.year +
+      shown.year +
       ' ' +
-      esc(s.car.make) +
+      esc(shown.make) +
       '</div><h1>' +
-      esc(s.car.name) +
+      esc(shown.name) +
       '</h1><div class="micro">' +
-      s.car.engineName +
+      shown.engineName +
       ' &nbsp; / &nbsp; ' +
-      s.car.hp +
+      shown.hp +
       ' HP &nbsp; / &nbsp; ' +
-      s.car.drive +
+      shown.drive +
       '</div>';
     byId('career').innerHTML =
       '<span class="shop-rank">' +
@@ -267,6 +269,9 @@ export class Display {
       '</span><span>' +
       (a.saves.free ? 'SANDBOX' : icon('cash', 18) + money(s.cash)) +
       '</span>';
+    if (s.view === 12)
+      byId('vehicle-title').innerHTML =
+        '<div class="kicker">Salvage yard</div><h1>West Row</h1><div class="micro">Select a bin to search</div>';
     byId('tab-symbol').innerHTML = icon(model.icon, 16);
     byId('tab-time').textContent =
       s.active && s.limit ? duration(s.limit - s.seconds) : 'DAY ' + String(s.day).padStart(2, '0');
@@ -337,6 +342,7 @@ export class Display {
     const { s } = a;
     if (
       !s.active ||
+      a.preview ||
       !s.focus ||
       s.view === 6 ||
       s.view === 7 ||

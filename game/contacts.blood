@@ -25,6 +25,7 @@ fn test_sphere(mut h: Hit,from: math.Vec3,dir: math.Vec3,at: math.Vec3,r: f32,id
 
 fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     let h=Hit {}
+    if s.view==YARD { return bin_pick(s,from,dir) }
     if c.model==NO_PART || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
     let p=s.selected
     if s.view==10 {
@@ -136,7 +137,7 @@ fn scene(g: Game,mut d: [f32]) {
 @export("shop_probe")
 pub fn shop_probe(h: u64,x: f32,y: f32,z: f32,dx: f32,dy: f32,dz: f32) -> u32 {
     let (lease,g)=open(h)
-    let hit=cast(g.game.car,g.game.shop,v(x,y,z),v(dx,dy,dz).normalize_or_zero())
+    let hit=if g.game.inspecting { Hit {} } else { cast(g.game.car,g.game.shop,v(x,y,z),v(dx,dy,dz).normalize_or_zero()) }
     close(move lease,move g)
     (hit.part+256*hit.bolt).to_u32()
 }
@@ -183,4 +184,43 @@ pub fn shop_stroke(h: u64,amount: f32,bolt: u32,x: f32,y: f32,z: f32) {
         }
     }
     close(move lease,move g)
+}
+
+/// A non-interactive listing uses the ordinary body press and materials. It
+/// never replaces the installed parts, work order, inventory or stored pose.
+@export("shop_preview")
+pub fn shop_preview(h: u64,kind: u32,model: u32,paint: u32) {
+    if model.to_u64()>=MODELS || kind>4 { return }
+    let (lease,state)=open(h)
+    let s=state.game.shop
+    let v=model.to_u64()
+    let used=kind==2
+    let own=kind==3 && s.fleet[v].owned==1
+    state.game.inspecting=kind!=0
+    if kind!=0 {
+        let color=if paint.to_u64()<PAINTS { paint.to_u64() } else { CAR_PAINT[v] }
+        let car=s.fleet[v]
+        let scene=Shop { vehicle:v,paint:if own { car.paint } else { color },
+            view:if used { 11 } else { 8 },
+            settings:s.settings,height:s.height,reach:s.reach,decor:s.decor,upgrades:s.upgrades,
+            selected:if CAR_SHAPE[v]==SH_BIKE { P_SEAT } else { P_HOOD } }
+        if own {
+            scene.stripe=car.stripe
+            scene.wheels=car.wheels
+            scene.spoiler=car.spoiler
+        }
+        let wear=if kind==4 { auction_grade(s,v) } else { 100u64 }
+        for i in 0..PARTS {
+            if fitted(v,i) {
+                scene.parts[i].health=if own { car.wear[i].to_u64() } else if used { 24+(5*i)%28 } else { wear }
+            }
+        }
+        state.game.listing=move scene
+    }
+    state.game.car.seen=0
+    state.game.stage.left=0.0
+    state.game.stage.holding=false
+    state.game.kit.pick=NO_PART
+    state.game.kit.dropped=0.0
+    close(move lease,move state)
 }

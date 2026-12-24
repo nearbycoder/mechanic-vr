@@ -25,6 +25,10 @@ Mechanic VR is a single-player, open-source automotive workshop. The simulation,
 
 There are 18 fictional vehicles in nine body classes, from a vintage pickup and a street twin to an electric grand tourer. The parts catalog has 141 entries shared across these vehicles. Each vehicle uses the subset that fits its mechanical layout. There are 20 tools and pieces of equipment plus bare hands. The workbench supports physical interaction and a guided alternative for every operation.
 
+In **Jobs → Manufacturer jobs**, 72 individually written orders tell the stories of the vehicles. Take a courier’s bike through a top-end rebuild, trace a sagging electric pack or rebuild a farm truck for the county fair. Four deliveries earn a model medal. Each series ends with a specified paint color, power target and road test.
+
+You can also buy an imperfect vehicle at auction or uncover a project key in the salvage yard. The collection remembers wear on every fitted component, the money you put into each project and the distance it has covered.
+
 The [player manual](docs/player-manual.md) covers the controls, your first invoice, diagnosis, the workbench and saving. All names, measurements, electrical procedures and service specifications are fictional and simplified for play. Use a vehicle’s official service information for real repairs.
 
 ## Browser and headset support

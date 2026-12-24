@@ -3,6 +3,8 @@ namespace mechanic
 
 pub struct Game {
     shop: Shop=Shop {}
+    listing: Shop=Shop {}
+    inspecting: bool=false
     stand: Stand=Stand {}
     age: f32=0.0
     car: Automobile=Automobile {}
@@ -10,6 +12,7 @@ pub struct Game {
     stage: Stage=Stage {}
     kit: Kit=Kit {}
     road: Circuit=Circuit {}
+    yard: SalvageRack=SalvageRack {}
     pilots: Vec<Pilot>=[]
     ready: bool=false
 }
@@ -44,26 +47,29 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         g.road=course(mut w,g.bay.outside)
         g.ready=true
     }
-    if g.car.model!=g.shop.vehicle || g.car.style!=g.shop.wheels {
-        build_car(mut w,mut g.car,g.shop.vehicle,g.shop.wheels)
+    let scene=if g.inspecting { g.listing } else { g.shop }
+    if g.car.model!=scene.vehicle || g.car.style!=scene.wheels {
+        build_car(mut w,mut g.car,scene.vehicle,scene.wheels)
     }
     let vr=f.mode==bxr.abi.MODE_VR
     let entered=vr!=g.stage.visor
     if vr && g.pilots.len()==0 { g.pilots.push(build_visor(mut w)) }
     g.stage.visor=vr
-    let dirty=g.car.seen!=g.shop.serial || entered
-    let b=profile(g.shop.vehicle)
+    let dirty=g.car.seen!=scene.serial || entered
+    let b=profile(scene.vehicle)
     let elev=g.car.elevation
-    position_car(mut w,mut g.car,g.shop,g.stage,g.stand,b,f.dt,dirty)
+    let pose=if g.inspecting { Stage { visor:vr } } else { g.stage }
+    position_car(mut w,mut g.car,scene,pose,g.stand,b,f.dt,dirty)
     if dirty || elev!=g.car.elevation {
-        if dirty { finishes(mut w,g.shop) }
-        arrange_bay(mut w,g)
+        if dirty { finishes(mut w,scene) }
+        arrange_bay(mut w,g,scene)
     }
     if vr || (entered && g.pilots.len()>0) {
-        run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,g.shop,f,entered)
+        run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
     }
-    run_course(mut w,g.road,g.shop,g.stand,dirty,vr)
-    cycle_machines(mut w,g)
+    run_course(mut w,g.road,scene,g.stand,dirty,vr)
+    run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)
+    cycle_machines(mut w,g,scene)
     g.stage.left=maxf(0.0,g.stage.left-f.dt)
-    deploy_tool(mut w,mut g.kit,g.stage,g.car,g.shop,g.age,f.dt)
+    deploy_tool(mut w,mut g.kit,g.stage,g.car,scene,g.age,f.dt)
 }

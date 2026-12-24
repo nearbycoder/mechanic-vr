@@ -1,15 +1,37 @@
 /// Cash, staff, auctions, storage and job settlement share the same ledger.
 namespace mechanic
 
-fn auction_price(s: Shop,v: u64) -> u64 {
+fn auction_grade(s: Shop,v: u64) -> u64 {
     let rng=bxr.anim.Rng.new(s.day*107+v*27)
-    CAR_VALUE[v]*(25+rng.below(24).to_u64())/100
+    60+rng.below(17).to_u64()
+}
+
+fn auction_faults(s: Shop,v: u64) -> u64 { 1+(s.day+v*7)%3 }
+
+fn auction_price(s: Shop,v: u64) -> u64 {
+    let grade=auction_grade(s,v)
+    CAR_VALUE[v]*grade*grade*(82-3*auction_faults(s,v))/1000000
+}
+
+fn owned_faults(s: Shop,v: u64) -> u64 {
+    let n=0u64
+    for h in s.fleet[v].wear { if h>0 && h<55 { n+=1 } }
+    n
+}
+
+fn record_sale(mut s: Shop,v: u64,amount: u64) {
+    s.lastSale=amount
+    s.sales+=1
+    let car=s.fleet[v]
+    if amount>car.price { s.recordMargin=high(s.recordMargin,amount-car.price) }
+    s.fleet[v]=Owned { book:car.book }
 }
 
 fn sale(s: Shop,v: u64) -> u64 {
     let car=s.fleet[v]
     if car.owned==0 { return 0 }
     let value=CAR_VALUE[v]*(car.quality*car.quality)/10000 + 200*car.stage + 55*car.stripe + 50*car.spoiler
+    if owned_faults(s,v)>0 { value=value*53/100 }
     value*(if upgrade(s,5) { 112u64 } else { 93u64 })/100
 }
 
@@ -21,44 +43,109 @@ fn buy_car(mut s: Shop, v: u64, bid: u64) -> u64 {
     let reserve=auction_price(s,v)
     if bid<reserve { s.bids+=1; return ERR_AUCTION }
     if !cost(mut s,bid) { return ERR_CASH }
-    s.fleet[v]=Owned { owned:1, paint:CAR_PAINT[v], quality:56+(s.day+v*3)%10, tune:50, price:bid }
+    let car=Owned { owned:1,paint:CAR_PAINT[v],tune:50,price:bid,acquired:1,book:s.fleet[v].book }
+    let grade=auction_grade(s,v)
+    let rng=bxr.anim.Rng.new(s.day*197+v*439)
+    let count=0u64
+    let sum=0u64
+    for i in 0..PARTS {
+        if !fitted(v,i) { continue }
+        count+=1
+        let h=grade-5+rng.below(12).to_u64()
+        car.wear[i]=h.to_u8()
+        sum+=h
+    }
+    for i in 0..auction_faults(s,v) {
+        let p=WEAK[v*3+(i+s.day)%3]
+        sum-=car.wear[p].to_u64()
+        car.wear[p]=(16+rng.below(33)).to_u8()
+        sum+=car.wear[p].to_u64()
+    }
+    car.quality=sum/count
+    s.fleet[v]=car
+    s.purchases+=1
     s.bids=0
     s.day+=1
     ERR_OK
 }
 
+const YARD: u64=12
+const BONUS_CASH: u64=256
+const PROJECT_KEY: u64=257
+
+fn discovery(s: Shop) -> u64 {
+    let rng=bxr.anim.Rng.new(s.day*151+573)
+    let first=rng.below(MODELS.to_u32()).to_u64()
+    let fallback=NO_PART
+    for i in 0..MODELS {
+        let v=(first+i)%MODELS
+        if s.fleet[v].owned!=0 || (license(s,v)!=0 && v!=8) { continue }
+        if !flag(s.yardFound,v) { return v }
+        fallback=v
+    }
+    fallback
+}
+
+fn find_at(s: Shop, spot: u64) -> u64 {
+    let location=bxr.anim.Rng.new(3+s.day*161)
+    let key=location.below(9).to_u64()
+    if spot==key { return PROJECT_KEY }
+    if spot==(key+4)%9 {
+        let rare=[P_HEAD_L,P_TURBO,P_GEARBOX,P_CRANK,P_CELLS]
+        return rare[(s.day+spot)%5]
+    }
+    let rng=bxr.anim.Rng.new(3+s.day*183+spot*67)
+    let k=rng.below(10)
+    if k>=9 { return BONUS_CASH }
+    if k>6 { return NO_PART }
+    let p=rng.below(PARTS.to_u32()).to_u64()
+    if k<3 { p=WEAK[ticket(s,SALVAGE,spot%3).v*3+rng.below(3).to_u64()] }
+    if PART_FAULT[p]==0 || p>=P_RAIL { p=P_BATTERY }
+    p
+}
+
 fn search_lot(mut s: Shop, spot: u64) -> u64 {
-    if spot>=9 || s.active!=0 { return ERR_INVALID }
+    if spot>=9 || free_play(s) { return ERR_INVALID }
+    if s.view==DYNO || s.view==TRACK { return ERR_UNDER }
     if s.searchDay!=s.day { s.findMask=0; s.searchDay=s.day }
     if flag(s.findMask,spot) { return ERR_VISIT }
-    let rng=bxr.anim.Rng.new(3+s.day*183+spot*67)
+    let p=find_at(s,spot)
+    if p<PARTS && s.parts[p].stock>=99 { return ERR_FULL }
     if s.findMask.popcount()>=3 && !cost(mut s,18) { return ERR_CASH }
     s.findMask |= bit(spot)
-    let k=rng.below(10)
-    s.loot=NO_PART
-    if k<6 {
-        let p=rng.below(PARTS.to_u32()).to_u64()
-        if k<3 { p=WEAK[ticket(s,SALVAGE,spot%3).v*3+rng.below(3).to_u64()] }
-        if PART_FAULT[p]==0 || p>=P_RAIL { p=P_BATTERY }
-        s.loot=p
-        s.parts[p].stock=lowest(99,s.parts[p].stock+1)
+    s.loot=p
+    s.yardSpot=spot
+    if p<PARTS {
+        s.parts[p].stock+=1
         s.salvaged+=1
-    } else if k==9 {
-        s.loot=256
-        earn(mut s,95)
+    } else if p==PROJECT_KEY {
+        let v=discovery(s)
+        if s.yardProject==NO_PART && v!=NO_PART {
+            s.yardProject=v
+            s.yardKeys+=1
+            s.yardFound|=bit(v)
+            s.yardPrice=CAR_VALUE[v]*(4+s.day%4)/100
+        } else { s.loot=BONUS_CASH }
     }
+    if s.loot==BONUS_CASH { earn(mut s,95) }
     ERR_OK
 }
 
 fn business(mut s: Shop, op: u64, a: u64,b: u64) -> u64 {
     if op==DO_BUY_CAR { return buy_car(mut s,a,b) }
     if op==DO_SEARCH { return search_lot(mut s,a) }
+    if op==DO_DECLINE_FIND {
+        if s.yardProject==NO_PART { return ERR_INVALID }
+        s.yardProject=NO_PART; s.yardPrice=0
+        if s.loot==PROJECT_KEY { s.loot=NO_PART }
+        return ERR_OK
+    }
     if op==DO_SELL {
         if s.active==1 { return ERR_BUSY }
         if a>=MODELS || s.fleet[a].owned==0 { return ERR_NOT_OWNED }
-        s.lastSale=sale(s,a)
-        earn(mut s,s.lastSale)
-        s.fleet[a]=Owned {}
+        let amount=sale(s,a)
+        earn(mut s,amount)
+        record_sale(mut s,a,amount)
         return ERR_OK
     }
     if op==DO_UPGRADE {
@@ -86,7 +173,7 @@ fn finish_job(mut s: Shop, keep: u64) -> u64 {
     if state.faults>0 || state.missing>0 { return ERR_NOT_READY }
     if s.verified==0 { return ERR_VERIFY }
     if state.roadNeed!=0 && s.road==0 { return ERR_DRIVE }
-    if s.mode==CUSTOM && (state.hp<state.powerGoal || s.sprayed==0) { return ERR_POWER }
+    if tuning_job(s) && (state.hp<state.powerGoal || !proper_finish(s)) { return ERR_POWER }
     let v=s.vehicle
     let pay=s.reward
     if upgrade(s,2) { pay+=s.reward/10 }
@@ -106,17 +193,31 @@ fn finish_job(mut s: Shop, keep: u64) -> u64 {
     }
     if s.mode==SALVAGE || s.mode==PERSONAL {
         let old=s.fleet[v]
-        let quality=if s.mode==PERSONAL { high(old.quality,state.condition) } else { high(state.condition,85) }
-        s.fleet[v]=Owned { owned:1,paint:s.paint,wheels:s.wheels,stripe:s.stripe,spoiler:s.spoiler,tune:s.tune,stage:s.stage,quality,
-            price:old.price+s.costs,odometer:old.odometer+s.road }
+        let car=Owned { owned:1,paint:s.paint,wheels:s.wheels,stripe:s.stripe,spoiler:s.spoiler,tune:s.tune,stage:s.stage,quality:state.condition,
+            price:old.price+s.costs,odometer:old.odometer+s.road,book:old.book,sessions:old.sessions+1,
+            acquired:if s.mode==PERSONAL { old.acquired } else if s.offer==3 { 3 } else { 2 } }
+        for i in 0..PARTS { car.wear[i]=s.parts[i].health.to_u8() }
+        s.fleet[v]=car
         if keep==0 {
             pay=sale(s,v)
-            s.fleet[v]=Owned {}
+            record_sale(mut s,v,pay)
+        }
+    }
+    let chapter=commission(s)
+    if chapter>s.fleet[v].book {
+        s.commissions+=1
+        s.fleet[v].book=chapter
+        if chapter==CHAPTERS {
+            s.medals|=bit(v)
+            s.award=medal_bonus(v)
+            pay+=s.award
         }
     }
     let xp=if s.mode==PERSONAL { 0u64 } else { 90u64+lowest(160,s.service*12)+s.reward/18 }
     earn(mut s,pay)
     s.xp=lowest(s.xp+xp,100000000)
+    s.shopRepairs+=s.service
+    if s.road>0 { s.roadWins+=1 }
     if s.mode!=PERSONAL { s.jobs+=1; s.day+=1; s.fresh=0; s.findMask=0 }
     s.nextPay=pay; s.nextXp=xp; s.active=0; s.parked=1
     ERR_OK

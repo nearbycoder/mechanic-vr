@@ -140,10 +140,11 @@ pub fn shop_restore(h: u64, data: [u32]) -> u32 {
 
 @export("shop_quote")
 pub fn shop_quote(h: u64,mode: u32,offer: u32,mut out: [u32]) {
-    if out.len()<12 || mode.to_u64()>PERSONAL || offer.to_u64()>=MODELS { return }
+    // Quotes for the fleet/auction also accept a model index outside the
+    // three ordinary offers. Only career chapter tickets extend past MODELS.
+    if out.len()<12 || mode.to_u64()>PERSONAL || (offer.to_u64()>=MODELS && !valid_offer(mode.to_u64(),offer.to_u64())) { return }
     let (lease,s)=open(h)
     quotation(s.game.shop,mode.to_u64(),offer.to_u64(),mut out)
-    out[11]=sale(s.game.shop,offer.to_u64()).to_u32()
     close(move lease,move s)
 }
 

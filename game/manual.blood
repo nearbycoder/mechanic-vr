@@ -141,9 +141,9 @@ fn recommendation(s: Shop, mut x: Status) {
     } else if loose!=NO_PART || waiting!=NO_PART {
         target=if loose!=NO_PART { loose } else { waiting }
         x.next=procedure(s,target,false)
-    } else if s.mode==CUSTOM && x.hp<x.powerGoal {
+    } else if tuning_job(s) && x.hp<x.powerGoal {
         x.next=STEP_TUNE
-    } else if s.mode==CUSTOM && s.sprayed==0 {
+    } else if tuning_job(s) && !proper_finish(s) {
         target=P_FINISH; x.next=if s.finish==0 { STEP_SAND } else { STEP_SPRAY }
     } else if s.verified==0 {
         x.next=STEP_DYNO
@@ -172,7 +172,8 @@ fn status(s: Shop) -> Status {
     let x=Status { rank:rank(s),today:s.today,price:price(s,s.selected),value:sale(s,s.vehicle),
         blocked:obstruction(s,s.selected),under:underneath(s,s.selected),lastFault:NO_PART,
         potential:total_power(s),powerGoal:CAR_HP[s.vehicle]*116/100,
-        roadNeed:if s.mode==CUSTOM || s.mode==RESTORE || s.mode==SALVAGE { 1 } else { 0 } }
+        commission:commission(s),paintGoal:if concours(s) { LIVERY[s.vehicle] } else { NO_PART },
+        roadNeed:if s.mode==CUSTOM || s.mode==RESTORE || s.mode==SALVAGE || commission(s)>0 { 1 } else { 0 } }
     let loss: u64=0
     for i in 0..PARTS {
         let p=s.parts[i]

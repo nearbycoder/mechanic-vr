@@ -162,8 +162,7 @@ fn weight_mark(i: u64) -> math.Vec3 {
     v(0.226*sn(t),0.226*cs(t),0.104)
 }
 
-fn cycle_machines(mut w: bxr.World,g: Game) {
-    let s=g.shop
+fn cycle_machines(mut w: bxr.World,g: Game,s: Shop) {
     let j=g.stage
     let k=g.bay.tires
     let idle=option(s,2)

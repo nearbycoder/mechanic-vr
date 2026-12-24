@@ -39,6 +39,8 @@ These rules are intentionally a playable abstraction. Fasteners represent servic
 
 [web/storage.js](../web/storage.js) stores a versioned array of integer fields per slot. The schema in [content/schema.mjs](../content/schema.mjs) defines the order. Derived telemetry, device poses and current day are reconstructed. Imports validate the outer JSON, field bounds and the fitted model before replacing the active data. Treat field order, catalog indices and action IDs as stable. Add a migration and a fixture when changing save dimensions.
 
+Version 2 appends a wear table in vehicle-major order after the fleet records. The storage key remains stable. The [version 1 fixture](../tests/fixtures/v1-career.json) is a first-release save with an open ticket and a purchased vehicle. The importer copies its shop, inventory and vehicle settings, then applies the former vehicle-wide condition to every fitted part. Subsequent service visits preserve each individual part's condition.
+
 The static host needs to serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and video with range support. All runtime assets are local to the deployment. [tools/offline.mjs](../tools/offline.mjs) hashes game files at build time. The worker installs a complete versioned cache before activation. A waiting update takes over after old tabs close. Art galleries and the movie stay out of the game cache.
 
 The showroom creates a separate Wasm instance only when the viewer approaches the viewport. It uses no save adapter. It draws on demand and stops when out of view. The film uses the same simulation with a deterministic camera path in [tools/sequence.mjs](../tools/sequence.mjs).

@@ -1,5 +1,5 @@
 import { byId, narrow } from './display.js';
-import { label, parts, keys, leads, signal, sockets } from './jobs.js';
+import { label, parts, keys, leads, signal, sockets, binName } from './jobs.js';
 import { clamp } from './graphics.js';
 
 export class FlatInput {
@@ -166,15 +166,17 @@ export class FlatInput {
       hover.hidden = hit.part >= parts.length;
       if (!hover.hidden) {
         hover.textContent =
-          hit.bolt >= 32 && hit.bolt < 32 + sockets.length
-            ? sockets[hit.bolt - 32] + ' mm socket'
-            : hit.bolt >= 16 && hit.bolt < 19
-              ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
-              : hit.bolt >= 19 && hit.bolt < 22
-                ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
-                : hit.bolt >= 8 && hit.bolt < 16
-                  ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
-                  : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
+          hit.bolt >= 64 && hit.bolt < 73
+            ? 'Search ' + binName(hit.bolt - 64)
+            : hit.bolt >= 32 && hit.bolt < 32 + sockets.length
+              ? sockets[hit.bolt - 32] + ' mm socket'
+              : hit.bolt >= 16 && hit.bolt < 19
+                ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
+                : hit.bolt >= 19 && hit.bolt < 22
+                  ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
+                  : hit.bolt >= 8 && hit.bolt < 16
+                    ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
+                    : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
         hover.style.left = clamp(x + 13, 4, innerWidth - hover.offsetWidth - 12) + 'px';
         hover.style.top = Math.max(6, y - 35) + 'px';
       }
@@ -211,12 +213,13 @@ export class FlatInput {
       else if (this.a.model.back) this.a.act('back');
       else this.a.act('hide');
     }
-    if (e.code === 'KeyF') this.a.act('focus');
-    if (e.code === 'KeyV') this.a.act('view:' + ((this.a.s.view + 1) % 6));
+    if (e.code === 'KeyF' && !this.a.preview && this.a.s.view !== 12) this.a.act('focus');
+    if (e.code === 'KeyV' && !this.a.preview && this.a.s.view !== 12)
+      this.a.act('view:' + ((this.a.s.view + 1) % 6));
     if (e.code === 'KeyH') this.a.act('page:help');
     if (e.code === 'Space' && !e.target.closest('button,a')) {
       e.preventDefault();
-      if (!this.a.s.active || [6, 7].includes(this.a.s.view)) return;
+      if (this.a.preview || !this.a.s.active || [6, 7, 12].includes(this.a.s.view)) return;
       const primary = this.a.model.items.find((i) => i.mood === 'primary')?.cmd;
       if (primary?.startsWith('service:')) this.a.charge(primary.slice(8), this.a.bolt(), 'key');
       else if (primary) this.a.act(primary);

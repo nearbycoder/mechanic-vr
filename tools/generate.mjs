@@ -1,5 +1,6 @@
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { vehicles, paints, shapes } from '../content/vehicles.mjs';
+import { commissions, chapters } from '../content/commissions.mjs';
 import { parts, prerequisites, partId } from '../content/parts.mjs';
 import { tools, sockets, upgradeList, systems } from '../content/tools.mjs';
 import { actions, steps, problems, durable, partFields, fleetFields, telemetry } from '../content/schema.mjs';
@@ -100,6 +101,33 @@ ints(
     });
   }),
 );
+// Chapter-major keeps each block of model offers contiguous in the command ABI.
+scalar('CHAPTERS', chapters.length);
+const jobs = [],
+  jobStart = [0];
+ints(
+  'LIVERY',
+  commissions.map(({ paint }) => {
+    assert(paints[paint]);
+    return paint;
+  }),
+);
+for (let i = 0; i < chapters.length; i++)
+  for (const v of vehicles) {
+    const { orders } = commissions[v.id];
+    assert.equal(orders.length, chapters.length);
+    const order = orders[i];
+    assert(order.name && order.note && order.parts.length && order.parts.length <= 12);
+    assert.equal(new Set(order.parts).size, order.parts.length);
+    for (const key of order.parts) {
+      const p = parts[partId[key]];
+      assert(p?.fault && p.on(v), v.name + ' / ' + order.name + ' cannot service ' + key);
+      jobs.push(p.id);
+    }
+    jobStart.push(jobs.length);
+  }
+ints('COMMISSION_START', jobStart);
+ints('COMMISSION_PART', jobs);
 for (const key of ['price', 'bolts', 'socket', 'nm', 'tool', 'repair', 'system', 'fault', 'lift', 'test'])
   ints(
     'PART_' + upper(key),
@@ -151,6 +179,7 @@ const fields = (name, base) => {
 const zero = (keys) => Object.fromEntries(keys.map((k) => [k, 0]));
 fields('Part', zero(partFields));
 fields('Owned', zero(fleetFields));
+out.splice(-1, 0, '    wear: [u8; ' + n + '] = [0u8; ' + n + ']');
 fields('Status', zero(telemetry));
 out.push('', 'struct Shop {');
 for (const [key, val] of Object.entries(durable)) out.push('    ' + key + ': u64 = ' + val);
@@ -162,7 +191,7 @@ out.push(
   '    serial: u64 = 1',
   '}',
 );
-const size = Object.keys(durable).length + partFields.length * n + fleetFields.length * m;
+const size = Object.keys(durable).length + partFields.length * n + (fleetFields.length + n) * m;
 scalar('SAVE_WORDS', size);
 scalar('READ_WORDS', size + telemetry.length);
 for (const get of [false, true]) {
@@ -188,6 +217,16 @@ for (const get of [false, true]) {
     out.push('    }');
     at += list.length * (prop === 'parts' ? n : m);
   }
+  const atWear = 'data[' + at + ' + i * PARTS + j]';
+  out.push(
+    '    for i in 0..MODELS {',
+    '        for j in 0..PARTS {',
+    get
+      ? '            s.fleet[i].wear[j] = if ' + atWear + ' <= 100 { ' + atWear + '.to_u8() } else { 255u8 }'
+      : '            ' + atWear + ' = s.fleet[i].wear[j].to_u32()',
+    '        }',
+    '    }',
+  );
   out.push('}');
 }
 out.push('', 'fn write_status(x: Status, mut data: [u32]) {');

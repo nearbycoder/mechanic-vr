@@ -1,6 +1,6 @@
 import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
-import { rendererFor, meterFace } from './graphics.js';
+import { rendererFor, meterFace, yardDecals } from './graphics.js';
 import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
@@ -33,6 +33,7 @@ async function boot() {
     last = 0;
   const app = new Workshop(sim, {
     update: (a, reset) => {
+      if (a.s.view === 12) yardDecals(r);
       display.update(a, reset);
       if (a.s.tool === toolId.meter) {
         const value =

@@ -30,7 +30,8 @@ export class Director {
     this.automatic = false;
   }
   layout() {
-    const { s, tabOpen } = this.a;
+    const { tabOpen } = this.a,
+      s = this.a.preview || this.a.s;
     const w = innerWidth,
       h = innerHeight;
     const tablet = byId('tablet');
@@ -74,7 +75,7 @@ export class Director {
     return clamp(Math.max(width / this.dx, height / this.dy) * this.zoom, min, max);
   }
   set(kind) {
-    const { s } = this.a;
+    const s = this.a.preview || this.a.s;
     this.tracking = kind === 'part' && s.focus === 1;
     this.lock = false;
     this.zoom = 1;
@@ -84,7 +85,8 @@ export class Director {
   }
   preset(kind) {
     const { a } = this,
-      { s, sim } = a;
+      { sim } = a,
+      s = a.preview || a.s;
     const m = sim.meter,
       v = s.car;
     const long = v.length / 2000,
@@ -92,7 +94,7 @@ export class Director {
       tire = v.radius / 1000;
     const lift = m[45],
       desk = m[42] > 0 ? Array.from(m.subarray(42, 45)) : [3.42, 1.294, 1.285];
-    const scale = a.pose[4];
+    const scale = a.preview ? 1 : a.pose[4];
     let yaw = 0.794,
       pitch = 0.214,
       range,
@@ -100,7 +102,12 @@ export class Director {
     const auto = this.tracking && s.focus;
     const wheel = s.selected >= 100 && s.selected < 136;
     const side = wheel && Math.floor((s.selected - 100) / 9) % 2 === 0 ? -1 : 1;
-    if (s.view === 7) {
+    if (s.view === 12) {
+      yaw = 0;
+      pitch = 0.096;
+      at = [0, 1.293, 0];
+      range = this.fit(5.26, 3.32, 3.81, 8.26);
+    } else if (s.view === 7) {
       at = [0, v.bike ? 0.963 : 1.146, 0];
       yaw = 0;
       pitch = 0.193;
@@ -179,7 +186,7 @@ export class Director {
         yaw = 1.013;
         pitch = 0.211;
       }
-      if (s.selected === 0 && s.parts[0].state === 1 && s.view === 0 && kind !== 'default') {
+      if (s.view === 0 && s.selected === 0 && s.parts[0].state === 1 && kind !== 'default') {
         pitch = 0.3;
         at[1] += 0.19;
       }
@@ -189,8 +196,8 @@ export class Director {
       }
       range = this.fit(long * 2.23 + v.width * 0.000278, high * 1.514 + (s.lift ? 0.74 : 0.39), 2.79, 7.245);
     }
-    if (!auto && ![5, 6, 7, 9, 10].includes(s.view)) {
-      const [x, y, z, rot] = a.pose;
+    if (!auto && ![5, 6, 7, 9, 10, 12].includes(s.view)) {
+      const [x, y, z, rot] = a.preview ? [0, 0, 0, 0] : a.pose;
       at = [
         x + (Math.cos(rot) * at[0] + Math.sin(rot) * at[2]) * scale,
         y + at[1] * scale,
@@ -207,8 +214,9 @@ export class Director {
   }
   update(dt) {
     const { a, cam } = this,
-      { s, sim } = a;
-    cam.indoor = s.view !== 7 && s.view !== 11;
+      { sim } = a,
+      s = a.preview || a.s;
+    cam.indoor = s.view !== 7 && s.view !== 11 && s.view !== 12;
     this.layout();
     if (a.cameraTask) {
       a.aimDelay -= dt;

@@ -52,6 +52,10 @@ add('regulator', 'Voltage regulator', 'Electrical', 68, ['battery'], {
 
 ## Change faults and contract types
 
+For a written manufacturer series, add an entry keyed by the model name in [commissions.mjs](../content/commissions.mjs). Use a paint index and four records in order for intake, running gear, powertrain and concours. Each record contains a short title, the customer’s description and a space-separated list of up to twelve distinct repairable keys. A model without its own record gets a default series. Check the customer’s description against the car’s actual layout.
+
+The generator checks every part for fit and repair eligibility. It compiles the parts into chapter offsets and leaves titles in the presentation layer. The [campaign test](../tests/commissions.test.mjs) advances a fresh shop through the entire catalog, checks each set of defects, services every order and verifies that medal bonuses cannot be collected twice.
+
 `ticket` in [contracts.blood](../game/contracts.blood) uses a deterministic Blood XR random stream. `eligible_fault` filters by complexity and fitting. `include_fault` deduplicates the ticket and updates its estimate. Start with existing service steps. For example, a brake contract can include a caliper and its pads on one corner with a required road check. Validate that the model has that corner, and that every necessary tool is available at the offered rank.
 
 Keep the dispatcher quote and the accepted job on the same seed. Use a separate day seed for daily challenges. A distinct mode may require updates to the mode list, web entry links, work-order instructions, completion checks, payment and test coverage. Preserve the reserved collection mode.

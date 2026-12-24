@@ -212,3 +212,91 @@ test('each labelled socket on the 3D rail equips the same size as the tablet', a
     }
   }
 });
+
+test('nine exact yard rays work in stereo and desktop, shutter masks and reservations survive reload', async () => {
+  const { Workshop } = await import('../web/controller.js');
+  const sim = await game();
+  const a = new Workshop(sim);
+  a.init(new URLSearchParams('mode=7'));
+  assert.equal(a.page, 'lot');
+  const { s } = sim;
+  assert.equal(s.view, 12);
+  assert.equal(s.active, 0);
+  assert.equal(sim.quote(7, 3).lock, 97);
+  let net = 0,
+    inventory = 0;
+  for (let i = 0; i < 9; i++) {
+    eye(sim, i % 2 === 1);
+    const from = [-0.012, 1.294, 3.377];
+    const dir = [((i % 3) - 1) * 1.117, 1.827 - Math.floor(i / 3) * 0.671, 0.022].map((n, k) => n - from[k]);
+    const hit = sim.probe(from, dir);
+    assert.equal(hit.bolt, i + 64);
+    assert(a.stageInput(hit, 'tap'));
+    if (i >= 3) net -= 18;
+    if (s.loot === 256) net += 95;
+    if (s.loot < 141) inventory++;
+    assert.equal(s.cash, 850 + net);
+    assert.equal(s.findMask, (1 << (i + 1)) - 1);
+    const after = sim.save();
+    assert.notEqual(sim.run('SEARCH', i), 0);
+    assert.deepEqual(sim.save(), after);
+  }
+  assert.equal(s.salvaged, inventory);
+  assert.equal(s.yardKeys, 1);
+  const project = sim.quote(7, 3);
+  assert.equal(project.vehicle, s.yardProject);
+  assert.equal(project.fee, s.yardPrice);
+  assert.equal(project.lock, 0);
+  assert(sim.restore(sim.save()));
+  a.act('day');
+  assert.equal(s.findMask, 0);
+  assert.equal(s.yardProject, project.vehicle);
+  assert.equal(s.yardPrice, project.fee);
+  a.act('offer:3');
+  eye(sim);
+  assert.equal(s.view, 0);
+  assert.equal(a.preview.car.id, project.vehicle);
+  assert.equal(a.preview.view, 11);
+  assert.equal(sim.probe([0, 1.12, 4.13], [0, 0, -1]).part, 255);
+  a.act('accept');
+  assert.equal(a.s.mode, 7);
+  assert.equal(a.s.yardProject, 255);
+  assert.equal(a.s.costs, project.fee);
+  assert.equal(a.preview, null);
+  eye(sim, true);
+  const { work } = await import('./driver.mjs');
+  work(sim, true);
+  verify(sim);
+  sim.require('FINISH', 1);
+  assert.equal(s.fleet[project.vehicle].acquired, 3);
+  assert(sim.restore(sim.save()));
+});
+test('shopping and project previews leave a customer repair and its exact fasteners in place', async () => {
+  const { Workshop } = await import('../web/controller.js');
+  const sim = await game();
+  const a = new Workshop(sim);
+  a.init();
+  for (const command of ['SCAN', 'PULL', 'TEST', 'REMOVE']) {
+    a.act('service:' + command);
+    a.progress(a.stroke.start + 2000);
+  }
+  assert.equal(a.s.current.loose, 1);
+  a.go('lot');
+  eye(sim);
+  a.act('search:1');
+  a.go('service');
+  assert.equal(a.s.current.loose, 1);
+  assert.equal(a.s.nextBolt, 1);
+  const saved = sim.save();
+  for (const i of [6, 7, 5, 4, 2, 8, 17]) {
+    a.act('mode:1');
+    a.act('offer:' + i);
+    eye(sim);
+    assert.equal(a.preview.car.id, i);
+    assert.equal(a.s.vehicle, 0);
+    a.go('service');
+    eye(sim);
+    assert.equal(a.preview, null);
+    assert.deepEqual(sim.save(), saved);
+  }
+});

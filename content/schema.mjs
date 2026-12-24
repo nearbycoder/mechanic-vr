@@ -55,6 +55,7 @@ export const actions = [
   'LABOR',
   'REVERSE',
   'RESUME',
+  'DECLINE_FIND',
 ];
 export const steps = [
   'NONE',
@@ -189,6 +190,19 @@ export const durable = {
   focus: 0,
   bench: 0,
   bids: 0,
+  yardProject: 255,
+  yardPrice: 0,
+  yardFound: 0,
+  yardKeys: 0,
+  yardSpot: 255,
+  shopRepairs: 0,
+  purchases: 0,
+  sales: 0,
+  commissions: 0,
+  roadWins: 0,
+  recordMargin: 0,
+  medals: 0,
+  award: 0,
 };
 export const partFields = ['health', 'known', 'state', 'loose', 'stock', 'work', 'pins', 'balanced'];
 export const fleetFields = [
@@ -202,6 +216,9 @@ export const fleetFields = [
   'quality',
   'price',
   'odometer',
+  'book',
+  'acquired',
+  'sessions',
 ];
 export const telemetry = [
   'rank',
@@ -236,6 +253,8 @@ export const telemetry = [
   'station',
   'rngDay',
   'lastFault',
+  'commission',
+  'paintGoal',
 ];
 export const command = Object.fromEntries(actions.map((name, id) => [name, id]));
 export const step = Object.fromEntries(steps.map((name, id) => [name, id]));

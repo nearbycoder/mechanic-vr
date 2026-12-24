@@ -179,12 +179,72 @@ export async function rendererFor(canvas) {
   return r;
 }
 export function filmFrame(sim, r, cam, time = 0, dt = 0) {
+  if (sim.s.view === 12) yardDecals(r);
   const { width, height } = r.gl.canvas;
   cam.write(sim.x.input, width / height, time, dt);
   sim.x.frame();
   sim.x.sync(r);
   r.begin(sim.x);
   r.drawFlat(sim.x);
+}
+export function yardDecals(r) {
+  if (r.yardReady) return;
+  for (let i = 0; i < 9; i++) {
+    r.setTexture(
+      17 + i,
+      texture(
+        210,
+        (ctx, w, h) => {
+          ctx.fillStyle = '#e3dbbd';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#24221d';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(6, 6, w - 12, h - 12);
+          ctx.fillStyle = '#211f1b';
+          ctx.textAlign = 'center';
+          ctx.font = '900 17px monospace';
+          ctx.fillText('W E S T   /   0' + (i + 1), w / 2, 31);
+          ctx.font = '900 104px monospace';
+          ctx.fillText('ABC'[Math.floor(i / 3)] + ((i % 3) + 1), w / 2, 119);
+          ctx.fillStyle = '#84603e78';
+          for (let j = 0; j < 48; j++)
+            ctx.fillRect((i * 17 + j * 82.8) % w, (i * 70 + 26.7 * j) % h, 1 + (j % 8), 1.2);
+        },
+        140,
+      ),
+    );
+  }
+  r.setTexture(
+    26,
+    texture(
+      1200,
+      (ctx, w, h) => {
+        ctx.fillStyle = '#1e2328';
+        ctx.fillRect(0, 0, w, h);
+        for (const offset of [25, w - 198]) {
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = '#efa327';
+            ctx.beginPath();
+            const x = offset + i * 41;
+            ctx.moveTo(x, 101);
+            ctx.lineTo(x + 22, 101);
+            ctx.lineTo(x + 54, 24);
+            ctx.lineTo(x + 32, 24);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#f2ead4';
+        ctx.textAlign = 'center';
+        ctx.font = '900 79px monospace';
+        ctx.fillText('WEST ROW SALVAGE', w / 2, 91, w - 439);
+        ctx.fillStyle = '#10121691';
+        for (let j = 0; j < 390; j++) ctx.fillRect((j * 79.63) % w, (j * 37.7) % h, 1 + (j % 15), 1.5);
+      },
+      128,
+    ),
+  );
+  r.yardReady = true;
 }
 export function meterFace(r, value = '12.64 V') {
   if (r.lastReading === value) return;

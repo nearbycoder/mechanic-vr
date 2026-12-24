@@ -10,6 +10,9 @@ import {
   ranks,
   upgradeList,
   modes,
+  chapters,
+  commissions,
+  tuned,
   vehicles,
   paints,
   money,
@@ -46,6 +49,8 @@ import {
   reading,
   viewFor,
   describeLock,
+  binName,
+  recovered,
   prerequisites,
 } from './jobs.js';
 
@@ -77,6 +82,8 @@ export const getTab = (page) =>
     garage: 'business',
     lot: 'board',
     contracts: 'board',
+    commissions: 'board',
+    book: 'board',
     offer: 'board',
     confirm: 'board',
     bids: 'business',
@@ -119,21 +126,23 @@ function head(s) {
 }
 const tagMoney = (s, amount) => (s.mode === 1 ? 'Free' : money(amount));
 const nextTitle = (s) =>
-  s.mode === 1
-    ? 'Open workshop'
-    : s.mode === 8
-      ? 'Personal build'
-      : s.mode === 5
-        ? 'Power commission'
-        : s.mode === 7
-          ? 'Salvage project'
-          : s.mode === 2
-            ? 'Full restoration'
-            : s.nextStep === 'FINISH'
-              ? 'Ready to deliver'
-              : s.fresh && s.mode === 0 && s.offer === 0
-                ? 'No-start diagnosis'
-                : 'Repair order';
+  s.commission
+    ? commissions[s.vehicle].orders[s.commission - 1].name
+    : s.mode === 1
+      ? 'Open workshop'
+      : s.mode === 8
+        ? 'Personal build'
+        : s.mode === 5
+          ? 'Power commission'
+          : s.mode === 7
+            ? 'Salvage project'
+            : s.mode === 2
+              ? 'Full restoration'
+              : s.nextStep === 'FINISH'
+                ? 'Ready to deliver'
+                : s.fresh && s.mode === 0 && s.offer === 0
+                  ? 'No-start diagnosis'
+                  : 'Repair order';
 function partList(s, i) {
   const d = s.parts[i];
   return btn(
@@ -167,7 +176,8 @@ function workRows(a, manual = false) {
         title('Fault memory', s.found + ' confirmed'),
         ...s.parts.flatMap((d, i) => (d.health && bad(d) && d.known ? [partList(s, i)] : [])),
       );
-    if (s.mode === 5) rows.push(btn('Performance target', 'page:tune', 'test', s.powerGoal + ' hp'));
+    if (tuned(s)) rows.push(btn('Performance target', 'page:tune', 'test', s.powerGoal + ' hp'));
+    if (s.commission === 4) rows.push(btn('Specified paint', 'page:build', 'tune', paints[s.paintGoal][0]));
     rows.push(
       btn('Choose a component', 'page:catalog', 'parts'),
       btn('Work on ' + label(s), 'page:part', 'wrench'),
@@ -269,7 +279,13 @@ function workRows(a, manual = false) {
       ),
     );
   }
-  if (step === 'SPRAY') rows.push(title('Paint', paints[s.colorPick][0]), paintRows(s));
+  if (step === 'SPRAY')
+    rows.push(
+      s.commission === 4 &&
+        row('Specified paint', paints[s.paintGoal][0], s.colorPick === s.paintGoal ? 'ok' : 'warn'),
+      title('Paint', paints[s.colorPick][0]),
+      paintRows(s),
+    );
   if (step === 'SCAN')
     rows.push(title('Diagnosis', '01'), note('Read the vehicle’s fault memory to find where to start.'));
   else rows.push(note(hint(s, step)));
@@ -338,6 +354,11 @@ export function screen(a) {
   const free = s.active && s.mode === 1;
   const back = s.active ? 'service' : 'board';
   const cases = [
+    s.commission && row('Commission', chapters[s.commission - 1] + '   ' + s.commission + ' / 4'),
+    s.commission >= 2 && row('Torque sequence', 'Required'),
+    s.commission === 4 && row('Specified paint', paints[s.paintGoal][0]),
+    tuned(s) && row('Minimum power', s.powerGoal + ' hp'),
+    s.roadNeed && row('Road test', s.road ? 'Passed' : 'Required'),
     s.reward && row('Contract value', money(s.reward), 'ok'),
     row('Parts & fees', money(s.costs)),
     row('Confirmed faults', s.found + (s.mode === 3 ? '' : ' / ' + s.faults)),
@@ -697,7 +718,8 @@ export function screen(a) {
       v.engineName,
       [
         bar('Output', s.potential / (v.hp * 1.49), s.potential + ' hp'),
-        s.mode === 5 && row('Commission', s.powerGoal + ' hp'),
+        tuned(s) && row('Commission', s.powerGoal + ' hp'),
+        s.commission === 4 && note('The manufacturer supplies the Sport kit at no charge.'),
         title('Performance kits'),
         ...['Stock', 'Sport', 'Circuit', 'Competition'].map((name, i) =>
           btn(
@@ -709,7 +731,9 @@ export function screen(a) {
               : i > 1 && !has(s, 3) && !free
                 ? 'Lab required'
                 : i > s.stage
-                  ? tagMoney(s, (i - s.stage) * 180)
+                  ? s.commission === 4 && i === 1
+                    ? 'Supplied'
+                    : tagMoney(s, (i - Math.max(s.stage, Number(s.commission === 4))) * 180)
                   : 'Fit',
             i === s.stage ? 'enabled' : '',
           ),
@@ -757,7 +781,9 @@ export function screen(a) {
       [
         title('Workshop'),
         option('Guided repairs', 'toggle:0', guided(s)),
-        option('Strict torque order', 'toggle:1', strict(s)),
+        s.commission >= 2 && s.active
+          ? row('Strict torque order', 'Required')
+          : option('Strict torque order', 'toggle:1', strict(s)),
         option('Reduced motion', 'toggle:2', s.settings & 4),
         option('Single-tap strokes', 'switch', prefs.switch),
         btn('Headset & comfort', 'page:comfort', 'xr'),
@@ -894,6 +920,12 @@ export function screen(a) {
         row('Jobs finished', s.jobs),
         row('Lifetime margin', money(s.earned - s.spent)),
         btn('Upgrades & staff', 'page:upgrade', 'wrench'),
+        btn(
+          'Manufacturer jobs',
+          'page:commissions',
+          'star',
+          a.saves.free ? 'Career' : s.commissions + ' / ' + vehicles.length * 4,
+        ),
         btn('Customize garage', 'page:garage', 'tune'),
         btn(
           'My collection',
@@ -907,6 +939,10 @@ export function screen(a) {
         title('Personal records'),
         row('Peak dyno', s.maxHp + ' hp'),
         row('Fastest repair', s.best ? duration(s.best) : '–'),
+        row('Components serviced', s.shopRepairs),
+        row('Verified road tests', s.roadWins),
+        row('Vehicles sold', s.sales),
+        row('Best resale margin', money(s.recordMargin)),
         row('Daily streak', s.streak + ' days'),
         row('Parts recovered', s.salvaged),
       ],
@@ -968,6 +1004,14 @@ export function screen(a) {
         s.active && btn('Resume ' + carName(s.car), 'page:service', 'work', jobName(s), 'enabled'),
         a.saves.hasBuild && (!a.saves.free || !s.active) && btn('Resume sandbox', 'resumeSandbox', 'rotate'),
         a.saves.free && btn('Return to career', 'career', 'prev'),
+        btn(
+          'Manufacturer jobs',
+          'page:commissions',
+          'star',
+          a.saves.free ? 'Career' : s.commissions + ' / ' + vehicles.length * 4,
+          '',
+          'Four commissions per model',
+        ),
         ...modes.map(([name], id) =>
           btn(
             name,
@@ -982,12 +1026,96 @@ export function screen(a) {
       s.active ? 'service' : '',
       'car',
     );
+  if (page === 'commissions') {
+    const completed = s.fleet.filter((f) => f.book === 4).length;
+    const total = vehicles.length * 4;
+    return card(
+      'Career   /   ' + completed + ' medals',
+      'Manufacturer jobs',
+      [
+        bar('Deliveries', s.commissions / total, s.commissions + ' / ' + total),
+        note(
+          'Follow each model from its first service to the concours. Finish all four jobs to earn its medal and a one-time bonus.',
+        ),
+        ...[...vehicles]
+          .sort((v, w) => v.rank - w.rank)
+          .map((v) => {
+            const done = s.fleet[v.id].book;
+            const next = Math.min(3, done);
+            const q = sim.quote(0, 3 + v.id + next * vehicles.length);
+            const lock = describeLock(q);
+            return btn(
+              carName(v),
+              'book:' + v.id,
+              done === 4 ? 'star' : 'car',
+              done + ' / 4',
+              done === 4 ? 'enabled' : lock ? 'dim' : '',
+              done === 4 ? 'Medal earned' : (lock ? lock + ' · ' : '') + commissions[v.id].orders[next].name,
+            );
+          }),
+      ],
+      'board',
+      'star',
+    );
+  }
+  if (page === 'book') {
+    const car = vehicles[a.book],
+      done = s.fleet[a.book].book;
+    const book = commissions[a.book];
+    return card(
+      'Manufacturer   /   ' + car.make,
+      car.name,
+      [
+        bar('Service record', done / 4, done + ' / 4'),
+        row(
+          done === 4 ? 'Medal earned' : 'First medal bonus',
+          money(1000 + car.rank * 250),
+          done === 4 ? 'ok' : '',
+        ),
+        ...book.orders.map(({ name }, i) => {
+          const offer = 3 + car.id + i * vehicles.length;
+          const q = sim.quote(0, offer),
+            lock = describeLock(q);
+          return btn(
+            name,
+            'offer:' + offer,
+            i < done ? 'check' : lock ? 'settings' : 'work',
+            i < done ? 'Replay' : lock || money(q.reward),
+            i === done && !lock ? 'enabled' : lock ? 'dim' : '',
+            pad(i + 1) + '  /  ' + chapters[i],
+          );
+        }),
+        note(
+          'Delivered orders can be replayed for the contract pay. Only the first delivery counts toward your medal.',
+        ),
+      ],
+      'commissions',
+      'star',
+    );
+  }
   if (page === 'contracts') {
     const mode = a.mode,
       choose = [1, 5].includes(mode);
     const rows = [note(modes[mode][1])];
+    if (mode === 0)
+      rows.push(
+        btn('Manufacturer jobs', 'page:commissions', 'star', s.commissions + ' / ' + vehicles.length * 4),
+      );
     if (mode === 1 && a.saves.hasBuild) rows.push(btn('Resume sandbox', 'resumeSandbox', 'rotate'));
-    if (mode === 7) rows.push(btn('Search salvage lot', 'page:lot', 'pin'));
+    if (mode === 7) {
+      rows.push(btn('Search salvage lot', 'page:lot', 'pin'));
+      if (s.yardProject < vehicles.length)
+        rows.push(
+          btn(
+            carName(vehicles[s.yardProject]),
+            'offer:3',
+            'star',
+            money(s.yardPrice),
+            'enabled',
+            'Hidden project · Key recovered',
+          ),
+        );
+    }
     if (mode === 6)
       rows.push(row('Shared seed', 'UTC ' + new Date(s.today * 86400000).toISOString().slice(0, 10)));
     for (let i = 0; i < (choose ? vehicles.length : mode === 6 ? 1 : 3); i++) {
@@ -1015,21 +1143,35 @@ export function screen(a) {
       career = s.active && s.mode !== 1;
     const swapping = choice ? a.saves.hasBuild : career;
     const lock = describeLock(q);
+    const chapter = q.commission;
+    const book = commissions[car.id],
+      order = book.orders[chapter - 1];
     return card(
-      modes[a.mode][0],
+      order ? chapters[chapter - 1] + '   /   ' + order.name : modes[a.mode][0],
       carName(car),
       [
         title(car.year + '  ·  ' + car.category, car.engineName + '  /  ' + car.hp + ' hp'),
-        note(car.story),
+        order ? cue(order.note) : note(car.story),
+        order && row('Road test', 'Required'),
+        chapter >= 2 && row('Torque sequence', 'Required'),
+        chapter === 4 && row('Specified paint', paints[book.paint][0]),
+        chapter === 4 && row('Output target', Math.floor(car.hp * 1.16 + 0.0001) + ' hp'),
+        chapter === 4 && note('A Sport kit is included with this order.'),
         choice && a.showroom?.vehicle === car.id && row('Showroom finish', paints[a.showroom.paint][0]),
-        q.primary < parts.length && cue(parts[q.primary].clue),
+        !order && q.primary < parts.length && cue(parts[q.primary].clue),
         choice
           ? row('Resources', 'Unlimited', 'ok')
           : q.fee
             ? row('Acquisition', money(q.fee))
             : row('Contract value', money(q.reward), 'ok'),
         q.time > 0 && row('Time limit', duration(q.time)),
-        lock && note('Requires ' + lock.toLowerCase() + '.', 'warn'),
+        lock &&
+          note(
+            q.lock === 96
+              ? 'Complete the preceding commission on this model first.'
+              : 'Requires ' + lock.toLowerCase() + '.',
+            'warn',
+          ),
         swapping &&
           note(
             choice
@@ -1039,21 +1181,23 @@ export function screen(a) {
           ),
         choice && career && note('Your career will be saved in its own slot.'),
         choice && a.saves.hasBuild && btn('Resume sandbox', 'resumeSandbox', 'rotate'),
-        lock
-          ? btn('View upgrades', 'page:upgrade', 'garage')
-          : primary(
-              page === 'confirm'
-                ? 'Confirm change'
-                : choice
-                  ? 'Start build'
-                  : q.fee
-                    ? 'Purchase project'
-                    : 'Accept job',
-              swapping && page !== 'confirm' ? 'page:confirm' : 'accept',
-              'check',
-            ),
+        q.lock === 96
+          ? btn('Service record', 'book:' + car.id, 'prev')
+          : lock
+            ? btn('View upgrades', 'page:upgrade', 'garage')
+            : primary(
+                page === 'confirm'
+                  ? 'Confirm change'
+                  : choice
+                    ? 'Start build'
+                    : q.fee
+                      ? 'Purchase project'
+                      : 'Accept job',
+                swapping && page !== 'confirm' ? 'page:confirm' : 'accept',
+                'check',
+              ),
       ],
-      'contracts',
+      order ? 'book' : 'contracts',
       'car',
     );
   }
@@ -1130,8 +1274,13 @@ export function screen(a) {
           ? [
               row('Appraised value', money(q.sale)),
               row('Condition', item.quality + '%'),
+              row('Outstanding faults', q.unresolved, q.unresolved ? 'warn' : 'ok'),
+              row('Acquired from', ['Earlier save', 'Auction', 'Junkyard', 'Hidden project'][item.acquired]),
+              row('Service visits', item.sessions),
+              row('Road distance', (item.odometer / 1000).toFixed(2) + ' km'),
               row('Finish', paints[item.paint][0]),
               row('Investment', money(item.price)),
+              row('Resale margin', money(q.sale - item.price), q.sale > item.price ? 'ok' : 'warn'),
               primary('Service vehicle', 'own', 'wrench'),
               btn(
                 'Sell for ' + money(q.sale),
@@ -1142,6 +1291,9 @@ export function screen(a) {
             ]
           : [
               issue && note('Requires ' + issue + '.', 'warn'),
+              row('Estimated condition', '≈ ' + q.grade + '%'),
+              row('Reported issues', q.defects, 'warn'),
+              note('Inspect the car after purchase. Unresolved faults reduce the appraisal.'),
               control('Bid', money(a.bid), 'bid:-100', 'bid:100'),
               tokens([-500, -50, 50, 500].map((n) => ({ text: (n > 0 ? '+' : '') + n, cmd: 'bid:' + n }))),
               s.bids > 0 && row('Bids placed', s.bids),
@@ -1161,30 +1313,40 @@ export function screen(a) {
       'Junkyard explorer',
       [
         note(
-          'Search three spots free each day. Extra searches cost $18. Keep recovered parts or collect hidden cash.',
+          'Search the numbered shutters for parts, cash and a hidden project key. The first three searches each shop day are free.',
         ),
-        s.active
-          ? note('Finish your current job or return it before searching.', 'warn')
-          : title('Select a spot', taken < 3 ? 'Free' : '$18'),
+        title(
+          taken === 9 ? 'All bins searched' : 'Search a bin',
+          taken === 9 ? '9 / 9' : taken < 3 ? 3 - taken + ' free' : '$18 each',
+        ),
         {
           kind: 'lot',
           items: Array.from({ length: 9 }, (_, i) => ({
-            text: keys[Math.floor(i / 3)] + ((i % 3) + 1),
+            text: binName(i),
             cmd: 'search:' + i,
             done: !!(found & (1 << i)),
           })),
         },
-        taken > 0 &&
-          note(
-            s.loot === 256
-              ? 'Found $95.'
-              : s.loot === 255
-                ? 'Nothing usable at this spot.'
-                : 'Recovered ' + parts[s.loot]?.name + '.',
-            'ok',
+        taken > 0 && note(recovered(s), s.loot === 255 ? '' : 'ok'),
+        s.yardProject < vehicles.length && title('Reserved project', 'Key recovered'),
+        s.yardProject < vehicles.length &&
+          btn(
+            carName(vehicles[s.yardProject]),
+            'offer:3',
+            'star',
+            money(s.yardPrice),
+            'enabled',
+            'Held until you buy or release it',
           ),
+        s.yardProject < vehicles.length &&
+          btn(
+            a.passKey ? 'Confirm release' : 'Release reservation',
+            a.passKey ? 'decline' : 'discardKey',
+            'close',
+          ),
+        s.active && btn('Return to repair', 'page:service', 'wrench'),
         primary('Browse project cars', 'mode:7', 'car'),
-        s.active ? btn('Current job', 'page:report', 'work') : btn('Next shop day', 'day', 'rotate', '$25'),
+        !s.active && btn('Next shop day', 'day', 'rotate', '$25'),
       ],
       'board',
       'pin',
@@ -1205,6 +1367,8 @@ export function screen(a) {
               : 'Vehicle delivered. The shop ledger is up to date.',
           'ok',
         ),
+        s.award &&
+          note('Manufacturer medal earned. Your payment includes a ' + money(s.award) + ' award.', 'ok'),
         row('Payment', money(s.nextPay), 'ok'),
         row('Costs', money(s.costs)),
         row('Net change', money(s.nextPay - s.costs)),
@@ -1212,6 +1376,7 @@ export function screen(a) {
         row('Current rank', ranks[s.rank - 1]),
         row('Time in bay', duration(s.seconds)),
         s.mode === 1 && btn('Continue build', 'resumeSandbox', 'rotate'),
+        s.commission && btn('Service record', 'book:' + v.id, 'star', s.fleet[v.id].book + ' / 4'),
         primary('Find another job', 'page:board', 'next'),
         btn('My workshop', 'page:business', 'garage'),
       ],

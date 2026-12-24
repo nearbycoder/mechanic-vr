@@ -59,7 +59,21 @@ Recheck the dyno after changing anything that affects performance. On a road con
 
 Start small. A wash or refurbishment takes more steps but saves parts money. Upgrade the air supply for an impact wrench, improve the cleaning bath, open a second bay and add an engine lab. The buyer reduces parts costs. Hired mechanics help with labor and throughput. Electrical, competition and coachbuilding qualifications open more contracts.
 
-Visit the auction between jobs. A bid below the reserve fails without charging your balance. Search each salvage spot once per shop day. The first three searches are free, subsequent ones cost $18 each. A project can be kept or sold after verification. Use your collection to revisit owned vehicles. Shop days advance as you complete work. The daily ticket follows the UTC calendar independently.
+### Manufacturer jobs
+
+Choose **Jobs → Manufacturer jobs** and open a model’s service record. You can start without owning the model. Finish the four chapters in order, meeting the listed shop rank and certification requirements. Each delivery needs a passing dyno run and a road test. From the second chapter, the manufacturer requires the tightening pattern even when strict torque order is off in Settings.
+
+The concours order also requires the specified paint and at least 116% of the nominal horsepower, rounded down. The spray gun starts with the right color selected. If you change it, check **Order details** for the required finish. Fit the sponsor’s free Sport kit, then adjust the map in **Build → Power & tuning**. Watch the output change as you fine tune.
+
+Your first concours delivery earns a medal and a bonus. You can replay any completed commission for regular pay. Your service record stays with your business even if you sell the car.
+
+### Auctions and the salvage yard
+
+Visit the auction between jobs. A bid below the reserve fails without charging your balance. Read the condition estimate and defect count before bidding. Use **Shop → My collection** to take a vehicle into the bay. The game stores each component’s condition when you finish a session. Fixing defects removes the resale penalty. Restoring other worn parts can raise the appraisal further.
+
+At **West Row Salvage**, aim at a shutter and open it, or use the matching square on the tablet. You can search while a customer’s car is in the shop. The first three searches each shop day are free. Later searches cost $18 each. The nine bins include a valuable spare and a project key. A key reserves one discounted project until you acquire it or release it. If you already have a reservation or own every eligible vehicle, the key bin pays cash instead. Finish the current work order before purchasing a project to avoid forfeiting the order.
+
+After verification, keep your restored vehicle or sell it. Buying a vehicle at auction or finishing customer work advances the shop day. The daily ticket follows the UTC calendar independently.
 
 ## Backups and recovery
 

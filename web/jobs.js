@@ -2,7 +2,10 @@ import { tools, systems, ranks, toolId, upgradeList, modes } from '../content/to
 import { parts, partId, partName, prerequisites } from '../content/parts.mjs';
 import { vehicles, paints } from '../content/vehicles.mjs';
 import { problems } from '../content/schema.mjs';
+import { commissions, chapters } from '../content/commissions.mjs';
 export {
+  commissions,
+  chapters,
   tools,
   systems,
   ranks,
@@ -21,10 +24,16 @@ export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 export const duration = (n) =>
   Math.floor(n / 60) + ':' + String(Math.max(0, Math.floor(n % 60))).padStart(2, '0');
 export const carName = (car) => car.make + ' ' + car.name;
-export const jobName = (s) => (s.mode === 8 ? 'Collection' : modes[s.mode][0]);
+export const jobName = (s) =>
+  s.mode === 8
+    ? 'Collection'
+    : s.commission
+      ? chapters[s.commission - 1] + ' · ' + s.commission + '/4'
+      : modes[s.mode][0];
+export const tuned = (s) => s.mode === 5 || s.commission === 4;
 export const label = (s, i = s.selected) => partName(i, s.car);
 export const guided = (s) => !!(s.settings & 1);
-export const strict = (s) => !!(s.settings & 2);
+export const strict = (s) => !!(s.settings & 2) || (s.active && s.commission >= 2);
 export const has = (s, i) => !!(s.upgrades & (1 << i));
 export const caseId = (s) => 'WO–' + String(s.seed % 99999 || 1).padStart(5, '0');
 export const bad = (part) => part.health < 55 || !part.balanced;
@@ -56,6 +65,7 @@ export const viewList = [
   ['xr', 'Walk around'],
   ['wrench', 'Tool rack'],
   ['pin', 'Yard'],
+  ['pin', 'Salvage'],
 ];
 export const classIcon = (i) =>
   [
@@ -221,9 +231,10 @@ export function stateOf(s, i) {
   return p.health + '%';
 }
 export function complaint(s) {
+  if (s.commission) return commissions[s.vehicle].orders[s.commission - 1].note;
   const id = s.mode === 3 && s.parts[s.target]?.known === 1 ? s.lastFault : s.target;
   if (s.mode === 5) return 'Give it a new finish and bring it up to ' + s.powerGoal + ' hp.';
-  if (s.mode === 8) return 'This vehicle belongs to your collection.';
+  if (s.mode === 8 && id >= parts.length) return 'This vehicle belongs to your collection.';
   if (id >= parts.length)
     return s.mode === 1
       ? 'Choose a component, try a full rebuild or introduce a fault.'
@@ -266,6 +277,16 @@ export function viewFor(s, step) {
 }
 export function describeLock(q) {
   if (!q.lock) return '';
-  if (q.lock === 99) return 'Rank ' + vehicles[q.vehicle].rank;
+  if (q.lock === 96) return 'Prior delivery';
+  if (q.lock === 97) return 'Find a project key first';
+  if (q.lock === 99) return 'Rank ' + Math.max(vehicles[q.vehicle].rank, q.commission || 1);
   return q.lock === 98 ? 'Already owned' : upgradeList[q.lock - 1]?.[0] || 'Locked';
+}
+export const binName = (i) => keys[Math.floor(i / 3)] + ((i % 3) + 1);
+export function recovered(s) {
+  if (s.loot === 257 && vehicles[s.yardProject])
+    return 'Found keys to a ' + carName(vehicles[s.yardProject]) + '.';
+  if (s.loot === 256) return 'Found $95.';
+  if (s.loot >= parts.length) return 'Nothing usable in this bin.';
+  return 'Recovered ' + parts[s.loot].name + '.';
 }

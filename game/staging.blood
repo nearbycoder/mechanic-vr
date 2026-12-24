@@ -100,12 +100,11 @@ fn part_visible(s: Shop,p: u64,open: bool,bench: bool,preview: bool) -> bool {
     true
 }
 
-fn arrange_bay(mut w: bxr.World,g: Game) {
-    let s=g.shop
+fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     let bay=g.bay
     let layout=if free_play(s) { (s.settings>>8)&3 } else { 0u64 }
     let expanded=upgrade(s,2) || layout>0
-    let outdoors=(s.view==TRACK && !on_table(s,g.stage.visor)) || s.view==11
+    let outdoors=(s.view==TRACK && !on_table(s,g.stage.visor)) || s.view==11 || s.view==YARD
     w.set_shown(bay.room,!outdoors)
     w.set_shown(bay.outside,outdoors)
     w.set_shown(bay.cramped,!expanded)
@@ -311,14 +310,14 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
         w.set_scale(c.shadows,scale(size))
     }
     if dirty || prev!=c.elevation {
-        let show=s.view!=5 && s.view!=10 && !showcase
+        let show=s.view!=5 && s.view!=10 && s.view!=YARD && !showcase
         w.set_shown(c.shell,show)
         w.set_shown(c.cabin,show)
         w.set_shown(c.graphics,show && s.stripe>0)
         w.set_shown(c.spoiler,show && (s.spoiler>0 || b.id==11 || b.id==16))
         w.set_scale(c.spoiler,v(if s.spoiler==2 { 1.15 } else { 1.0 },if s.spoiler==2 { 1.122 } else { 1.0 },1.0))
         w.set_shown(c.shadows,show && c.elevation<0.28)
-        w.set_shown(c.base,s.view!=10)
+        w.set_shown(c.base,s.view!=10 && s.view!=YARD)
     }
     step_parts(mut w,mut c,s,j,r,b,dt,dirty || moved,reset)
     c.seen=s.serial

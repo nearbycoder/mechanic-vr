@@ -13,6 +13,8 @@ import {
   partId,
   tools,
   sockets,
+  binName,
+  recovered,
   toolId,
   vehicles,
   paints,
@@ -42,6 +44,8 @@ const inTest = (s) => s.view === 6 || s.view === 7;
 const gates = [
   'board',
   'contracts',
+  'commissions',
+  'book',
   'offer',
   'confirm',
   'business',
@@ -76,6 +80,7 @@ export class Workshop {
     this.mode = 0;
     this.offer = 0;
     this.trade = 0;
+    this.book = 0;
     this.pose = startingPose();
     this.layout = 0;
     this.xr = false;
@@ -101,6 +106,8 @@ export class Workshop {
     this.ready = false;
     this.drive = { throttle: 0, steer: 0, brake: 0 };
     this.model = null;
+    this.preview = null;
+    this.previewId = '';
   }
   init(params = new URLSearchParams()) {
     const requested = params.has('mode') ? Number(params.get('mode')) : null;
@@ -129,7 +136,9 @@ export class Workshop {
       } else if (requested === 1 && selected && this.s.parked) this.run('RESUME');
       else if (requested === 7) this.page = 'lot';
       else if (!(this.s.active && this.s.mode === requested)) this.page = 'contracts';
-    } else if (!this.s.active) this.page = this.s.parked ? 'invoice' : 'board';
+    } else if (this.s.view === 12) this.page = 'lot';
+    else if (!this.s.active) this.page = this.s.parked ? 'invoice' : 'board';
+    this.visitYard(this.page);
     if (this.s.active && this.page === 'service') this.guide(true);
     this.aim('default');
     this.redraw(true);
@@ -165,7 +174,36 @@ export class Workshop {
     }
     return true;
   }
+  previewOffer() {
+    let kind = 0,
+      model = 0,
+      paint = 255;
+    if (this.page === 'offer' || this.page === 'confirm') {
+      model = this.sim.quote(this.mode, this.offer).vehicle;
+      kind = [2, 7].includes(this.mode) ? 2 : 1;
+      if (this.mode === 1 && this.showroom?.vehicle === model) paint = this.showroom.paint;
+    } else if (this.page === 'bids' || this.page === 'sale') {
+      model = this.trade;
+      kind = this.s.fleet[model].owned ? 3 : 4;
+    }
+    const id = kind ? [kind, model, paint].join('/') : '';
+    if (id === this.previewId) return;
+    this.previewId = id;
+    this.sim.preview(kind, model, paint);
+    this.preview = kind
+      ? {
+          car: vehicles[model],
+          view: kind === 2 ? 11 : 8,
+          settings: this.s.settings,
+          selected: 0,
+          focus: 0,
+          lift: 0,
+        }
+      : null;
+    this.aim(!kind && this.s.focus ? 'part' : 'default');
+  }
   redraw(reset = false) {
+    this.previewOffer();
     if (this.page === 'balance' || this.page === 'wiring')
       this.sim.fixture(this.sector, this.weight, this.lead);
     this.model = screen(this);
@@ -195,8 +233,25 @@ export class Workshop {
     this.hooks.quality?.(this.saves.prefs.quality);
     this.resetPose();
     this.aim('default');
-    this.go(this.s.active ? 'service' : this.s.parked ? 'invoice' : 'board');
+    this.go(this.s.view === 12 ? 'lot' : this.s.active ? 'service' : this.s.parked ? 'invoice' : 'board');
     this.message('Shop restored.', 'good');
+  }
+  visitYard(page) {
+    const { s } = this;
+    if (page === 'lot') {
+      if (this.saves.free) this.saves.select(false);
+      this.mode = 7;
+      if (s.view !== 12) {
+        this.fromYard = [s.view, s.focus, s.bench];
+        this.run('VIEW', 12);
+      }
+      this.aim('view');
+    } else if (s.view === 12) {
+      this.run('VIEW', 0);
+      if (s.active && this.fromYard) this.run('VIEW', ...this.fromYard);
+      this.fromYard = null;
+      this.aim(s.focus ? 'part' : 'view');
+    }
   }
   go(page, reset = true) {
     if (this.cable) this.release(this.cable, true);
@@ -205,6 +260,14 @@ export class Workshop {
       this.message('End the test before changing stations.', 'error');
       return;
     }
+    if (page === 'commissions' || page === 'book') {
+      if (this.saves.free) {
+        this.saves.select(false);
+        this.aim('default');
+      }
+      this.mode = 0;
+    }
+    this.visitYard(page);
     if (page === 'balance' || page === 'wiring') {
       if (!['balance', 'wiring'].includes(this.page)) this.resume = this.page === 'part' ? 'part' : 'service';
       if (page === 'wiring') this.lead = [0, 1, 2].find((i) => !(this.s.current.pins & (1 << i))) ?? 0;
@@ -409,6 +472,11 @@ export class Workshop {
   stageInput(hit, source) {
     const { part, bolt } = hit;
     const { s } = this;
+    if (this.preview) return false;
+    if (s.view === 12 && this.page === 'lot' && bolt >= 64 && bolt < 73) {
+      this.act('search:' + (bolt - 64));
+      return true;
+    }
     if (this.stroke || this.cable || !s.active || inTest(s) || part >= parts.length) return false;
     if (bolt >= 32 && bolt < 32 + sockets.length && s.view === 10) {
       this.act('socket:' + sockets[bolt - 32]);
@@ -762,7 +830,11 @@ export class Workshop {
         return this.go('contracts');
       case 'offer':
         this.offer = k;
+        this.passKey = false;
         return this.go('offer');
+      case 'book':
+        this.book = k;
+        return this.go('book');
       case 'accept':
         this.enter(this.mode, this.offer);
         return;
@@ -770,7 +842,19 @@ export class Workshop {
         if (run('NEXT_DAY')) this.message('Dispatch updated for day ' + s.day + '.');
         break;
       case 'search':
-        if (run('SEARCH', k)) this.hooks.feedback?.('PULL', 0);
+        if (run('SEARCH', k)) {
+          this.message(binName(k) + ' · ' + recovered(s), s.loot === 255 ? 'info' : 'good');
+          this.hooks.feedback?.('PULL', 0);
+        }
+        break;
+      case 'discardKey':
+        this.passKey = true;
+        break;
+      case 'decline':
+        if (run('DECLINE_FIND')) {
+          this.passKey = false;
+          this.message('The seller has released the project.');
+        }
         break;
       case 'upgrade':
         if (run('UPGRADE', k)) {

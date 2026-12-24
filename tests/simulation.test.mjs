@@ -170,6 +170,7 @@ test('budget, inventory, salvage search, upgrades and ownership persist', async 
   sim.require('OWN_JOB', 2);
   sim.require('STRIPE', 2);
   assert(sim.restore(sim.save()));
+  work(sim);
   verify(sim);
   sim.require('FINISH', 1);
   assert.equal(s.fleet[2].stripe, 2);
@@ -190,4 +191,88 @@ test('speed deadline, unsupported parts and malformed saves', async () => {
   for (let i = 0; i < 1300; i++) advance(sim, 0.1);
   assert.equal(reason(sim.run('SCAN')), 'LATE');
   sim.require('ABANDON');
+});
+
+test('version 1 shop with an active ticket and purchased car upgrades without losing fitted condition', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sim = await game();
+  const old = JSON.parse(readFileSync(new URL('./fixtures/v1-career.json', import.meta.url)));
+  assert(sim.restore(old));
+  const { s } = sim;
+  assert.equal(s.cash, 1209);
+  assert.equal(s.jobs, 5);
+  assert.equal(s.active, 1);
+  assert.equal(s.fleet[2].owned, 1);
+  assert.equal(s.fleet[2].price, 1702);
+  assert.equal(s.yardProject, 255);
+  assert.deepEqual(
+    Array.from(s.fleet[2].wear),
+    parts.map((p) => (p.on(vehicles[2]) ? 58 : 0)),
+  );
+  assert.equal(sim.save().version, 2);
+  const upgraded = sim.save();
+  const corrupt = structuredClone(upgraded);
+  corrupt.words[corrupt.words.length - 1] = 256;
+  assert(!sim.restore(corrupt));
+  assert.deepEqual(sim.save(), upgraded);
+  assert(!sim.restore({ ...old, words: old.words.slice(1) }));
+  work(sim);
+  verify(sim);
+  sim.require('FINISH');
+  sim.require('OWN_JOB', 2);
+  assert.equal(s.condition, 58);
+  assert.equal(s.faults, 0);
+});
+
+test('a purchased vehicle keeps each repaired component, finishes, costs and sale margin across visits', async () => {
+  const sim = await game();
+  const { s } = sim;
+  for (let i = 0; i < 7; i++) {
+    sim.require('ACCEPT', 0, i % 3);
+    work(sim);
+    verify(sim);
+    sim.require('FINISH');
+  }
+  const q = sim.quote(1, 2);
+  sim.require('BUY_CAR', 2, q.reserve);
+  const before = sim.quote(1, 2);
+  const original = Array.from(s.fleet[2].wear);
+  assert.equal(before.unresolved, q.defects);
+  assert(before.sale < q.reserve);
+  sim.require('OWN_JOB', 2);
+  assert.equal(s.nextStep, 'SCAN');
+  assert.equal(s.faults, q.defects);
+  const faults = original.flatMap((h, i) => (h > 0 && h < 55 ? [i] : []));
+  work(sim, true);
+  sim.require('STRIPE', 1);
+  sim.require('WHEEL_STYLE', 3);
+  const expected = s.parts.map((p) => p.health);
+  const costs = s.costs;
+  const condition = s.condition;
+  for (const [i, h] of original.entries()) {
+    if (faults.includes(i)) assert(expected[i] >= 55);
+    else if (h && expected[i] !== h) assert(expected[i] > h);
+  }
+  verify(sim);
+  sim.require('FINISH', 1);
+  const sold = sim.quote(1, 2);
+  assert.equal(sold.unresolved, 0);
+  assert(sold.sale > before.sale);
+  assert(sim.restore(sim.save()));
+  assert.equal(s.fleet[2].price, q.reserve + costs);
+  assert.equal(s.fleet[2].sessions, 1);
+  assert.deepEqual(Array.from(s.fleet[2].wear), expected);
+  sim.require('OWN_JOB', 2);
+  assert.equal(s.condition, condition);
+  assert.equal(s.stripe, 1);
+  assert.equal(s.wheels, 3);
+  assert.deepEqual(
+    s.parts.map((p) => p.health),
+    expected,
+  );
+  verify(sim);
+  sim.require('FINISH', 0);
+  assert.equal(s.sales, 1);
+  assert.equal(s.lastSale, sold.sale);
+  assert.equal(s.recordMargin, Math.max(0, sold.sale - q.reserve - costs));
 });

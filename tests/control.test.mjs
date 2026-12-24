@@ -244,3 +244,42 @@ test('diagnostic prompts advance to untested faults even when the known part is 
     assert.equal(a.s.lastFault, 255);
   }
 });
+
+test('manufacturer book offers an accessible path through every stage and repeat orders', async () => {
+  const a = await app();
+  doWork(a);
+  testCar(a);
+  const command = (cmd) => {
+    assert(
+      a.model.items.some((item) => item.cmd === cmd),
+      cmd + ' missing in ' + a.page,
+    );
+    a.act(cmd);
+  };
+  command('page:board');
+  command('page:commissions');
+  command('book:0');
+  command('offer:21');
+  assert(!a.model.items.some((item) => item.cmd === 'accept'));
+  command('book:0');
+  // Gain rank by completing other makes and orders through the regular menus.
+  for (const v of [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 0]) {
+    if (a.page !== 'book' || a.book !== v) {
+      a.act('page:board');
+      command('page:commissions');
+      command('book:' + v);
+    }
+    const stage = Math.min(a.s.fleet[v].book, 3);
+    command('offer:' + (3 + v + 18 * stage));
+    assert(a.preview?.car.id === v);
+    command('accept');
+    assert.equal(a.s.commission, stage + 1);
+    assert(!a.preview);
+    doWork(a);
+    testCar(a);
+    command('book:' + v);
+  }
+  assert.equal(a.s.commissions, 10);
+  assert.equal(a.s.medals, 1);
+  assert.equal(a.s.award, 0);
+});

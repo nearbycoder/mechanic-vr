@@ -1,0 +1,256 @@
+/// A salvage yard with nine numbered roller bins. The yard is loaded only
+/// on the first visit. A closed shutter hides the reward until a search
+/// succeeds. Opening a bin and accepting a recovered car are separate actions.
+namespace mechanic
+
+const BIN_FACE: u64=34
+const SALVAGE_SIGN: u64=43
+
+struct SalvageRack {
+    site: bxr.Entity=VOID
+    doors: Vec<bxr.Entity>=[]
+    indicators: Vec<bxr.Entity>=[]
+    prizes: Vec<bxr.Entity>=[]
+    rise: [f32; 9]=[0.0f32;9]
+    day: u64=0
+    opened: u64=0
+    active: bool=false
+}
+
+fn bin_at(i: u64) -> math.Vec3 {
+    v((i%3).to_f32()*1.117-1.117,1.827-(i/3).to_f32()*0.671,0.022)
+}
+
+fn bin_pick(s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    let hit=Hit {}
+    if dir.z.abs()<0.001 { return hit }
+    let depth=(0.023-from.z)/dir.z
+    if depth<0.01 || depth>16.0 { return hit }
+    let at=from.add(dir.scale(depth))
+    for i in 0..9u64 {
+        let d=at.sub(bin_at(i))
+        if d.x.abs()<0.526 && d.y.abs()<0.309 {
+            return Hit { part:s.selected,bolt:64+i,distance:depth,score:0.0 }
+        }
+    }
+    hit
+}
+
+fn drum(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,color: u64) {
+    cylinder(mut w,p,SATIN,color,at,0.304,0.908)
+    for y in [-0.451f32,-0.143,0.143,0.451] {
+        cylinder(mut w,p,ALLOY,GRAY,at.add(v(0.0,y,0.0)),0.311,0.026)
+    }
+    cylinder(mut w,p,ROUGH,BLACK,at.add(v(0.172,0.449,-0.05)),0.053,0.022)
+    label(mut w,p,LABEL,at.add(v(0.0,0.0,0.306)),0.163,0.214)
+    shadow(mut w,p,at.sub(v(0.0,0.458,0.0)),1.123,1.282)
+}
+
+/// Stripped donor shell. Its missing front corner, glass and hub distinguish
+/// salvage scenery from the customer's vehicle still parked in the workshop.
+fn donor(mut w: bxr.World,parent: bxr.Entity,at: math.Vec3,angle: f32,paint: u64) {
+    let car=branch(mut w,parent)
+    place_machine(mut w,car,at,angle,1.0)
+    box(mut w,car,SATIN,0x412a21,v(0.0,0.493,-0.22),v(1.738,0.303,3.577))
+    for s in [-1.0f32,1.0] {
+        soft(mut w,car,ENAMEL,paint,v(s*0.831,0.748,-0.262),v(0.162,0.342,3.477))
+        box(mut w,car,ALLOY,0x573329,v(s*0.797,0.367,0.0),v(0.163,0.129,3.794))
+        box(mut w,car,RUBBER,BLACK,v(0.819*s,0.674,-0.704),v(0.191,0.025,1.52))
+        let top=v(0.712*s,1.449,-0.939)
+        let aft=v(s*0.76,0.896,-1.437)
+        bar(mut w,car,ENAMEL,paint,top,aft,0.135,0.166)
+        bar(mut w,car,ENAMEL,paint,top.add(v(0.0,0.0,0.966)),v(0.822*s,0.902,0.602),0.065,0.059)
+        bar(mut w,car,ENAMEL,paint,v(0.831*s,0.911,-0.576),v(0.704*s,1.43,-0.576),0.059,0.061)
+        for z in [-1.366f32,1.312] {
+            let axle=v(s*0.801,0.377,z)
+            if s>0.0 || z<0.0 {
+                form(mut w,car,TIRE,RUBBER,0x1c2021,axle,scale(0.372),rz(HALF))
+                form(mut w,car,RIM,ALLOY,0x744e3e,axle,v(0.244,0.233,0.244),rz(HALF))
+                cylinder(mut w,car,SATIN,0x583b31,axle,0.194,0.189,rz(HALF))
+            } else {
+                cylinder(mut w,car,ALLOY,0x715146,axle,0.17,0.086,rz(HALF))
+                box(mut w,car,ROUGH,0x8c7964,axle.sub(v(0.171*s,0.24,0.0)),v(0.284,0.314,0.414))
+            }
+        }
+        let chair=v(s*0.413,1.031,-0.434)
+        soft(mut w,car,ROUGH,0x4d4033,chair,v(0.482,0.55,0.163),rx(-0.13))
+    }
+    soft(mut w,car,ENAMEL,paint,v(0.0,1.474,-0.437),v(1.47,0.106,1.126))
+    soft(mut w,car,ENAMEL,paint,v(0.0,0.817,-1.695),v(1.678,0.197,0.615))
+    box(mut w,car,ALLOY,0x865441,v(0.0,0.437,1.769),v(1.727,0.187,0.168),rz(0.069))
+    soft(mut w,car,ENAMEL,paint,v(0.088,1.471,0.939),v(1.38,0.105,1.279),rx(-1.127).mul(ry(-0.094)))
+    for i in 0..6u64 {
+        let p=v(0.252*(i.to_f32()-2.5),0.593,1.463)
+        box(mut w,car,ALLOY,0x65412e,p,v(0.13,0.404,0.124),rz(i.to_f32()*0.238-0.504))
+    }
+    w.set_tree_param(car,0.739)
+    shadow(mut w,car,v(0.0,-0.017,0.0),3.157,5.391)
+}
+
+fn yard_scenery(mut w: bxr.World,e: bxr.Entity) {
+    donor(mut w,e,v(-3.376,0.0,-1.815),0.669,0x43716c)
+    donor(mut w,e,v(3.715,0.0,-2.453),-0.534,0x944323)
+    donor(mut w,e,v(3.952,1.501,-2.716),-0.526,0x65616a)
+    for k in [-1.0f32,1.0] {
+        drum(mut w,e,v(k*2.117,0.44,0.084),if k<0.0 { 0xa35821 } else { 0x294e69 })
+        drum(mut w,e,v(k*2.769,0.44,0.162),0x742d29)
+        for j in 0..3u64 {
+            let pos=v(k*2.691,0.098+0.166*j.to_f32(),0.837)
+            for lane in [-0.357f32,0.0,0.357] {
+                box(mut w,e,ROUGH,0x846448,pos.add(v(lane,0.0,0.0)),v(0.096,0.102,0.849))
+                box(mut w,e,ROUGH,0x91785f,pos.add(v(0.0,0.068,lane)),v(0.971,0.042,0.163))
+            }
+        }
+        let pole=v(k*4.651,2.092,-3.221)
+        cylinder(mut w,e,ALLOY,0x634435,pole,0.081,4.307)
+        box(mut w,e,SATIN,BLACK,pole.add(v(0.0,2.081,0.0)),v(0.686,0.319,0.236),rx(0.412))
+        box(mut w,e,GLOW,0xffc17d,pole.add(v(0.0,2.031,0.108)),v(0.552,0.222,0.016),rx(0.412))
+        wire(mut w,e,RUBBER,BLACK,pole.add(v(0.0,1.91,0.0)),v(k*2.781,2.212,-3.821),v(0.0,3.687,-7.111),0.014)
+    }
+    for j in 0..26u64 {
+        let pos=v(0.548*j.to_f32()-6.843,1.422,-7.895)
+        box(mut w,e,SATIN,if j%7<3 { 0x715244 } else { 0x635c59 },pos,v(0.55,2.823,0.076))
+        for x in [-0.179f32,0.0,0.179] {
+            box(mut w,e,ALLOY,0x664b40,pos.add(v(x,0.0,0.056)),v(0.038,2.82,0.057))
+        }
+    }
+    shadow(mut w,e,v(0.0,-0.024,-0.25),5.951,2.066)
+}
+
+fn build_rack(mut w: bxr.World,root0: bxr.Entity) -> SalvageRack {
+    let site=branch(mut w,root0)
+    let yard=SalvageRack { site }
+    yard_scenery(mut w,site)
+    box(mut w,site,ROUGH,0x171a1e,v(0.0,1.119,-0.557),v(3.293,2.114,0.069))
+    for i in 0..4u64 {
+        let x=(i.to_f32()-1.5)*1.117
+        let y=i.to_f32()*0.671+0.095
+        box(mut w,site,SATIN,0x474646,v(x,1.197,-0.253),v(0.078,2.381,0.647))
+        box(mut w,site,ALLOY,0x555155,v(0.0,y,-0.233),v(3.48,0.064,0.606))
+        for j in 0..4u64 {
+            form(mut w,site,HEX,ALLOY,STEEL,v(x,j.to_f32()*0.671+0.095,0.071),v(0.019,0.029,0.019),rx(HALF))
+        }
+    }
+    for i in 0..9u64 {
+        let p=bin_at(i)
+        let door=branch(mut w,site)
+        yard.doors.push(door)
+        w.set_pos(door,p.add(v(0.0,0.303,0.0)))
+        let base=v(0.0,-0.303,0.0)
+        let color=if i%3==0 { 0x2d5156u64 } else if i%3==1 { 0xa34625u64 } else { 0x5a6460u64 }
+        box(mut w,door,SATIN,color,base,v(1.043,0.607,0.044))
+        for j in 0..7u64 {
+            let y=0.083*j.to_f32()-0.245
+            box(mut w,door,ENAMEL,color,base.add(v(0.0,y,0.017)),v(1.036,0.074,0.029))
+            box(mut w,door,SATIN,0x2b2b2c,base.add(v(0.0,y-0.038,0.025)),v(1.036,0.008,0.019))
+        }
+        w.set_tree_param(door,0.435)
+        let tag=base.add(v(-0.237,0.015,0.049))
+        box(mut w,door,ROUGH,BLACK,tag,v(0.411,0.283,0.032))
+        label(mut w,door,BIN_FACE+i,tag.add(v(0.0,0.0,0.018)),0.391,0.261)
+        for x in [0.133f32,0.387] {
+            rod(mut w,door,TRIM,LIGHT,base.add(v(x,0.0,0.015)),base.add(v(x,0.0,0.122)),0.017)
+        }
+        rod(mut w,door,ENAMEL,AMBER,base.add(v(0.133,0.0,0.122)),base.add(v(0.387,0.0,0.122)),0.023)
+        yard.indicators.push(piece(mut w,site,CYL,GLOW,0xff6227,p.add(v(0.558,0.0,0.061)),v(0.022,0.014,0.022),rx(HALF)))
+        box(mut w,site,SATIN,BLACK,p.add(v(0.0,0.218,-0.211)),v(0.833,0.023,0.091))
+        box(mut w,site,GLOW,0xf3d09c,p.add(v(0.0,0.202,-0.211)),v(0.793,0.012,0.047))
+        let prize=branch(mut w,site)
+        w.set_pos(prize,p.add(v(0.0,-0.059,-0.227)))
+        w.set_shown(prize,false)
+        yard.prizes.push(prize)
+    }
+    let sign=v(0.0,2.375,0.046)
+    soft(mut w,site,SATIN,BLACK,sign,v(3.589,0.443,0.267))
+    label(mut w,site,SALVAGE_SIGN,sign.add(v(0.0,0.0,0.135)),3.389,0.361)
+    for s in [-1.0f32,1.0] {
+        bar(mut w,site,ALLOY,0x6a6158,v(s*1.59,2.37,-0.297),v(s*1.59,2.679,0.217),0.061,0.043)
+        soft(mut w,site,SATIN,GRAPHITE,v(s*1.581,2.619,0.221),v(0.377,0.113,0.195))
+        box(mut w,site,GLOW,0xffdd92,v(s*1.581,2.567,0.221),v(0.331,0.014,0.149))
+    }
+    yard
+}
+
+fn pack_bin(mut w: bxr.World,g: bxr.Entity,p: u64) {
+    if p==PROJECT_KEY {
+        let ring=v(-0.119,0.004,0.093)
+        form(mut w,g,LOOP,MIRROR,BRASS,ring,scale(0.088),rx(HALF))
+        bar(mut w,g,TRIM,BRASS,ring.add(v(0.053,0.031,0.0)),ring.add(v(0.319,0.031,0.0)),0.047,0.019)
+        for i in 0..3u64 {
+            box(mut w,g,TRIM,BRASS,ring.add(v(0.311-i.to_f32()*0.045,0.003,0.0)),v(0.028,0.051,0.017))
+        }
+        soft(mut w,g,ACCENT,WHITE,v(-0.193,-0.081,0.055),v(0.128,0.149,0.031),rz(-0.476))
+        label(mut w,g,LABEL,v(-0.193,-0.081,0.072),0.089,0.108,rz(-0.476))
+    } else if p==BONUS_CASH {
+        for i in 0..4u64 {
+            let pos=v((i%2).to_f32()*0.243-0.121,(i/2).to_f32()*0.061-0.192,0.0)
+            box(mut w,g,ROUGH,0x739475,pos,v(0.225,0.058,0.11))
+            box(mut w,g,ENAMEL,0xecd89d,pos,v(0.054,0.061,0.116))
+        }
+    } else if p==NO_PART {
+        box(mut w,g,ROUGH,0x635547,v(-0.119,-0.183,0.0),v(0.277,0.031,0.139),rz(0.133))
+        rod(mut w,g,SATIN,0x554128,v(-0.196,-0.199,-0.076),v(0.164,-0.163,0.049),0.024)
+    } else if is_tire(p) {
+        form(mut w,g,TIRE,RUBBER,0x171819,zero(),scale(0.217),rx(HALF))
+    } else if PART_SYSTEM[p]==SYS_ELECTRICAL || PART_SYSTEM[p]==SYS_HIGH_VOLTAGE {
+        soft(mut w,g,RUBBER,BLACK,v(0.0,-0.061,0.0),v(0.394,0.316,0.291))
+        soft(mut w,g,ENAMEL,0x933129,v(0.0,0.096,0.0),v(0.421,0.041,0.316))
+        label(mut w,g,STICKER,v(0.0,-0.06,0.147),0.359,0.139)
+        for x in [-0.151f32,0.151] { cylinder(mut w,g,MIRROR,LIGHT,v(x,0.136,0.0),0.029,0.058) }
+    } else if PART_SYSTEM[p]==SYS_ENGINE || PART_SYSTEM[p]==SYS_TRANSMISSION || PART_SYSTEM[p]==SYS_DRIVE {
+        soft(mut w,g,ALLOY,0x65686a,v(0.0,-0.079,-0.038),v(0.469,0.268,0.23))
+        for j in 0..5u64 {
+            let x=(j.to_f32()-2.0)*0.087
+            form(mut w,g,GEAR,if j%2==0 { TRIM } else { SATIN },STEEL,v(x,0.015,0.017),
+                v(0.129,0.044,0.129),rz(HALF))
+        }
+        cylinder(mut w,g,MIRROR,LIGHT,v(0.0,0.016,0.021),0.046,0.668,rz(HALF))
+        cylinder(mut w,g,SATIN,BLACK,v(0.158,-0.05,0.119),0.113,0.106,rx(HALF))
+        form(mut w,g,HEX,ALLOY,STEEL,v(0.158,-0.05,0.176),v(0.043,0.031,0.043),rx(HALF))
+    } else {
+        for x in [-0.129f32,0.129] {
+            cylinder(mut w,g,ALLOY,STEEL,v(x,-0.024,0.0),0.046,0.387)
+            cylinder(mut w,g,SATIN,GRAY,v(x,-0.176,0.0),0.09,0.094)
+            form(mut w,g,HELIX,ENAMEL,AMBER,v(x,0.002,0.0),v(0.097,0.048,0.097))
+        }
+    }
+}
+
+fn run_yard(mut w: bxr.World,mut yard: SalvageRack,parent: bxr.Entity,s: Shop,age: f32,dt: f32) {
+    if s.view!=YARD {
+        if yard.active { w.set_shown(yard.site,false);yard.active=false }
+        return
+    }
+    if !w.alive(yard.site) { yard=build_rack(mut w,parent) }
+    if !yard.active { w.set_shown(yard.site,true) }
+    let fresh=yard.day!=s.day
+    let entered= !yard.active || fresh
+    let mask=if s.searchDay==s.day { s.findMask } else { 0u64 }
+    let still=option(s,2)
+    for i in 0..9u64 {
+        let open=flag(mask,i)
+        let target=if open { 1.0f32 } else { 0.0f32 }
+        if fresh || open!=flag(yard.opened,i) {
+            if w.alive(yard.prizes[i]) { w.despawn(yard.prizes[i]) }
+            let item=branch(mut w,yard.site)
+            w.set_pos(item,bin_at(i).add(v(0.0,-0.063,-0.219)))
+            if open {
+                let p=if s.yardSpot==i { s.loot } else { find_at(s,i) }
+                pack_bin(mut w,item,p)
+            }
+            w.set_color(yard.indicators[i],tint(if open { 0x35e492 } else { 0xff6227 }))
+            yard.prizes[i]=item
+        }
+        if entered || yard.rise[i]!=target {
+            let t=if entered || still { target } else { towards(yard.rise[i],target,dt*2.489) }
+            yard.rise[i]=t
+            w.set_scale(yard.doors[i],v(1.0,1.0-smooth(t)*0.968,1.0))
+        }
+        if open && s.yardSpot==i && s.loot==PROJECT_KEY && !still {
+            w.set_rot(yard.prizes[i],ry(0.528*sn(age*2.929)))
+        }
+    }
+    yard.day=s.day
+    yard.opened=mask
+    yard.active=true
+}

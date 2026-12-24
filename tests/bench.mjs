@@ -141,5 +141,32 @@ async function bench({ page: p, url }) {
   await click('tool:9');
   await snap('meter');
   console.log('Dragged all three conductors, balanced a wheel and changed sockets using world-space hits');
+  await p.goto(url + 'play.html?mode=7');
+  await p.locator('#hud').waitFor({ timeout: 45000 });
+  const bins = await project(
+    Array.from({ length: 9 }, (_, i) => [((i % 3) - 1) * 1.117, 1.827 - Math.floor(i / 3) * 0.671, 0.022]),
+    12,
+  );
+  await snap('yard');
+  for (const [i, point] of bins.entries()) {
+    await p.mouse.move(...point);
+    assert.equal(await p.locator('#hover').innerText(), 'Search ' + 'ABC'[Math.floor(i / 3)] + ((i % 3) + 1));
+    await p.mouse.click(...point);
+  }
+  await p.locator('#content').getByText('All bins searched').waitFor();
+  await p.reload();
+  await p.locator('#hud').waitFor();
+  await p.locator('#content').getByText('All bins searched').waitFor();
+  await snap('yard-open');
+  await click('offer:3');
+  await p.locator('[data-do="accept"]').waitFor();
+  await p.waitForTimeout(600);
+  await snap('project');
+  assert.equal(await p.locator('#loading').isVisible(), false);
+  await click('accept');
+  await p.locator('[data-do="service:SCAN"]').waitFor();
+  console.log(
+    'Opened all nine physical salvage bins, reloaded the reservation and bought the recovered project',
+  );
 }
 await chromiumTest(bench, { viewport: { width: 1400, height: 860 } });

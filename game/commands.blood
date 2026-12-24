@@ -22,7 +22,9 @@ fn modify(mut s: Shop,op: u64,a: u64) -> u64 {
     if op==DO_TUNE && a<=100 { s.tune=a; invalidate(mut s); return ERR_OK }
     if op==DO_STAGE && a<=3 {
         if a>1 && !upgrade(s,3) && !free_play(s) { return ERR_LOCKED }
-        if a>s.stage && !cost(mut s,180*(a-s.stage)) { return ERR_CASH }
+        // The manufacturer supplies the first kit for the final commission.
+        let paid=if concours(s) { high(s.stage,1) } else { s.stage }
+        if a>paid && !cost(mut s,180*(a-paid)) { return ERR_CASH }
         s.stage=a; invalidate(mut s)
         return ERR_OK
     }
@@ -47,6 +49,13 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
         return ERR_OK
     }
     if op==DO_OWN_JOB { return accept(mut s,PERSONAL,a) }
+    if op==DO_DECLINE_FIND { return business(mut s,op,a,b) }
+    if op==DO_VIEW && (a==YARD || (s.view==YARD && a==0)) {
+        if s.view==DYNO || s.view==TRACK { return ERR_UNDER }
+        if a==YARD && free_play(s) { return ERR_INVALID }
+        s.view=a;s.focus=0;s.bench=0
+        return ERR_OK
+    }
     if op==DO_DECOR || op==DO_UPGRADE || op==DO_SEARCH || op==DO_BUY_CAR || op==DO_SELL ||
         op==DO_NEXT_DAY || op==DO_SHUFFLE { return business(mut s,op,a,b) }
     if s.active==0 { return ERR_NO_JOB }
@@ -103,13 +112,13 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
 
 fn valid(s: Shop) -> bool {
     if s.vehicle>=MODELS || s.selected>=PARTS || s.mode>PERSONAL || s.active>1 || s.lift>3 || s.tool>=TOOLS ||
-       s.view>11 || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
+       s.view>YARD || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
        s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
        s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
-       (s.target!=NO_PART && s.target>=PARTS) || s.offer>=MODELS { return false }
+       (s.target!=NO_PART && s.target>=PARTS) || !valid_offer(s.mode,s.offer) { return false }
     if s.parked>1 || s.fresh>1 || s.scanned>1 || s.verified>1 || s.focus>1 || s.bench>1 ||
         s.finish>1 || s.sprayed>1 || s.detail>1 || s.weld>1 || s.socket>32 || s.torque>200 ||
-        s.findMask>=512 || (s.loot>=PARTS && s.loot!=255 && s.loot!=256) ||
+        s.findMask>=512 || (s.loot>=PARTS && s.loot!=NO_PART && s.loot!=BONUS_CASH && s.loot!=PROJECT_KEY) ||
         (s.active==1 && s.parked==1) || (s.road!=0 && s.road!=360) { return false }
     let vehiclePresent=s.active!=0 || s.parked!=0
     if vehiclePresent && (!fitted(s.vehicle,s.selected) || (s.target!=NO_PART && !fitted(s.vehicle,s.target))) { return false }
@@ -121,9 +130,21 @@ fn valid(s: Shop) -> bool {
         if vehiclePresent && (p.health>0)!=fitted(s.vehicle,i) { return false }
         if p.state==REFIT && p.loose==0 { return false }
     }
-    for item in s.fleet {
+    if (s.yardProject>=MODELS && s.yardProject!=NO_PART) || s.yardFound>=bit(MODELS) ||
+        (s.yardSpot>=9 && s.yardSpot!=NO_PART) || s.yardPrice>1000000 { return false }
+    let stamps=0u64
+    let trophies=0u64
+    for v in 0..MODELS {
+        let item=s.fleet[v]
+        stamps+=item.book
+        if item.book==CHAPTERS { trophies|=bit(v) }
         if item.owned>1 || item.paint>=PAINTS || item.stage>3 || item.stripe>3 || item.wheels>3 ||
-            item.tune>100 || item.quality>100 || item.spoiler>2 { return false }
+            item.tune>100 || item.quality>100 || item.spoiler>2 || item.book>4 || item.acquired>3 { return false }
+        for i in 0..PARTS {
+            if item.wear[i]>100 || (item.wear[i]>0)!=(item.owned==1 && fitted(v,i)) { return false }
+        }
     }
+    if stamps!=s.commissions || trophies!=s.medals { return false }
+    if commission(s)>0 && (s.vehicle!=(s.offer-3)%MODELS || commission(s)>s.fleet[s.vehicle].book+1) { return false }
     true
 }

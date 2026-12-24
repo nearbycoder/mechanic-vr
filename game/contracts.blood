@@ -27,7 +27,26 @@ fn high(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
 fn free_play(s: Shop) -> bool { s.active != 0 && s.mode == SANDBOX }
 fn upgrade(s: Shop, i: u64) -> bool { flag(s.upgrades,i) }
 fn option(s: Shop, i: u64) -> bool { flag(s.settings,i) }
-fn strict(s: Shop) -> bool { option(s,1) }
+
+// Offers 0..2 are regular day jobs. Each subsequent range of MODELS is a
+// chapter. An archived ticket keeps its number when the book advances.
+fn valid_offer(mode: u64,offer: u64) -> bool {
+    if mode==CAREER { return offer<3+CHAPTERS*MODELS }
+    if mode==SALVAGE { return offer<4 }
+    if mode==PERSONAL || mode==CUSTOM || mode==SANDBOX { return offer<MODELS }
+    mode<=PERSONAL && offer<3
+}
+
+fn commission(s: Shop) -> u64 {
+    if s.mode==CAREER && s.offer>=3 { 1+(s.offer-3)/MODELS } else { 0 }
+}
+fn concours(s: Shop) -> bool { commission(s)==CHAPTERS }
+fn tuning_job(s: Shop) -> bool { s.mode==CUSTOM || concours(s) }
+fn proper_finish(s: Shop) -> bool {
+    s.sprayed==1 && (!concours(s) || s.paint==LIVERY[s.vehicle])
+}
+fn strict(s: Shop) -> bool { option(s,1) || commission(s)>=2 }
+fn medal_bonus(v: u64) -> u64 { 1000+CAR_RANK[v]*250 }
 
 fn rank(s: Shop) -> u64 {
     if s.xp >= 3000 { 5 } else if s.xp >= 1350 { 4 } else if s.xp >= 600 { 3 }
@@ -74,6 +93,7 @@ struct Ticket {
     fee: u64 = 0
     lock: u64 = 0
     level: u64 = 1
+    chapter: u64 = 0
     list: [u64; 12] = [NO_PART; 12]
 }
 
@@ -100,6 +120,20 @@ fn eligible_fault(p: u64, level: u64) -> bool {
 }
 
 fn ticket(s: Shop, mode: u64, offer: u64) -> Ticket {
+    if mode==CAREER && offer>=3 {
+        let job=offer-3
+        let v=job%MODELS
+        let chapter=1+job/MODELS
+        let level=high(CAR_RANK[v],chapter)
+        let lock=license(s,v)
+        if rank(s)<level { lock=99 }
+        if s.fleet[v].book+1<chapter { lock=96 }
+        let t=Ticket { v,seed:701003+job*1009,level,chapter,lock,reward:230+100*chapter+level*55 }
+        for i in COMMISSION_START[job]..COMMISSION_START[job+1] {
+            include_fault(mut t,COMMISSION_PART[i])
+        }
+        return t
+    }
     let intro = mode == CAREER && s.fresh == 1 && offer == 0
     let seed = if intro { INTRO } else if mode == DAILY { 823 + s.today*101 } else { 4301 + s.day*499 + mode*53 + offer*37 }
     let rng = bxr.anim.Rng.new(seed)
@@ -117,6 +151,7 @@ fn ticket(s: Shop, mode: u64, offer: u64) -> Ticket {
         // A rotation rather than three independent draws avoids a duplicate show.
         v = usable[(s.day + mode * 3 + offer + n - 1) % n]
         if mode == RESTORE && offer == 0 { v = 8 }
+        if mode==SALVAGE && offer==3 && s.yardProject<MODELS { v=s.yardProject }
         if intro { v = 0 }
     }
     let t = Ticket { v,seed,level }
@@ -124,6 +159,10 @@ fn ticket(s: Shop, mode: u64, offer: u64) -> Ticket {
     if mode == CUSTOM { t.reward = 520 + CAR_RANK[v]*90; t.lock = license(s,v); return t }
     if mode == SALVAGE {
         t.fee = CAR_VALUE[v]*(9+rng.below(8).to_u64())/100
+        if offer==3 {
+            if s.yardProject==NO_PART { t.lock=97 }
+            else { t.fee=s.yardPrice }
+        }
         if s.fleet[v].owned == 1 { t.lock = 98 }
     }
     t.reward = 130 + level*55
@@ -168,11 +207,18 @@ fn quotation(s: Shop, mode: u64, offer: u64, mut out: [u32]) {
     out[8]=t.level.to_u32()
     out[9]=auction_price(s,t.v).to_u32()
     out[10]=license(s,t.v).to_u32()
+    out[11]=sale(s,t.v).to_u32()
+    if out.len()>=16 {
+        out[12]=auction_grade(s,t.v).to_u32()
+        out[13]=auction_faults(s,t.v).to_u32()
+        out[14]=owned_faults(s,t.v).to_u32()
+        out[15]=t.chapter.to_u32()
+    }
 }
 
 fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
     if s.active != 0 { return ERR_BUSY }
-    if mode > PERSONAL || offer >= MODELS || (mode != CUSTOM && mode != PERSONAL && mode != SANDBOX && offer >= 3) { return ERR_INVALID }
+    if !valid_offer(mode,offer) { return ERR_INVALID }
     if mode == DAILY && (s.today == 0 || s.daily == s.today) { return ERR_CLAIMED }
     let t = ticket(s,mode,offer)
     if mode==CUSTOM && s.cash<180 { return ERR_CASH }
@@ -181,6 +227,10 @@ fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
     let v=t.v
     if mode==PERSONAL && s.fleet[v].owned==0 { return ERR_NOT_OWNED }
     if !cost(mut s,t.fee) { return ERR_CASH }
+    if mode==SALVAGE && s.yardProject==v {
+        s.yardProject=NO_PART; s.yardPrice=0
+        if s.loot==PROJECT_KEY { s.loot=NO_PART }
+    }
     s.active=1; s.mode=mode; s.vehicle=v; s.seed=t.seed; s.offer=offer
     s.reward=t.reward; s.costs=t.fee; s.seconds=0; s.limit=t.time; s.ms=0.0; s.scanned=0; s.tests=0
     s.verified=0; s.road=0; s.selected=if CAR_SHAPE[v]==SH_BIKE { P_SEAT } else { P_HOOD }
@@ -192,20 +242,23 @@ fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
         s.ownedJob=1; s.wheels=own.wheels; s.paint=own.paint; s.stripe=own.stripe; s.spoiler=own.spoiler
         s.tune=own.tune; s.stage=own.stage
     }
-    s.colorPick=s.paint
+    s.award=0
+    s.colorPick=if t.chapter==CHAPTERS { LIVERY[v] } else { s.paint }
     let rng=bxr.anim.Rng.new(t.seed+71)
     for i in 0..PARTS {
-        let health=if !fitted(v,i) { 0u64 } else if mode==SANDBOX { 100u64 } else if mode==PERSONAL { s.fleet[v].quality }
+        let health=if !fitted(v,i) { 0u64 } else if mode==SANDBOX { 100u64 } else if mode==PERSONAL { s.fleet[v].wear[i].to_u64() }
             else if mode==RESTORE || mode==SALVAGE { 62u64 + rng.below(26).to_u64() }
             else { 79u64 + rng.below(22).to_u64() }
         let stock=s.parts[i].stock
-        s.parts[i]=Part { health, stock, known: if mode==SANDBOX || mode==PERSONAL || mode==CUSTOM { 1 } else { 0 }, balanced:1 }
+        let known=mode==SANDBOX || mode==CUSTOM || (mode==PERSONAL && health>=BAD)
+        s.parts[i]=Part { health, stock, known: if known { 1 } else { 0 }, balanced:1 }
+        if mode==PERSONAL && health>0 && health<BAD && s.target==NO_PART { s.target=i }
     }
     for i in 0..t.faults {
         let p=t.list[i]
         s.parts[p].health=8+rng.below(38).to_u64()
         if p>=P_RAIL { s.parts[p].known=1 }
     }
-    if mode==MYSTERY || mode==PERSONAL || mode==SANDBOX || mode==CUSTOM { s.scanned=1 }
+    if mode==MYSTERY || (mode==PERSONAL && s.target==NO_PART) || mode==SANDBOX || mode==CUSTOM { s.scanned=1 }
     ERR_OK
 }
