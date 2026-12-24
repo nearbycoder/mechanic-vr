@@ -1,0 +1,82 @@
+/// A full-load sweep against the eddy-current brake. Each motor has
+/// its own torque rise, power peak, limiting speed and roll-off.
+namespace mechanic
+
+@derive(Copy)
+struct PowerBand {
+    idle: f32=0.0
+    peak: f32=0.84
+    slope: f32=0.7
+    fade: f32=0.135
+    knee: f32=0.0
+    spool: f32=0.0
+}
+
+fn power_band(s: Shop) -> PowerBand {
+    let id=s.vehicle
+    let style=CAR_SHAPE[id]
+    let revs=redline(id)
+    if CAR_CYL[id]==0 {
+        return PowerBand { peak:0.79, knee:if CAR_HP[id]>500 { 0.352 } else { 0.396 }, fade:0.091 }
+    }
+    let lorry=style==SH_PICKUP || style==SH_TRAIL
+    let sport=style==SH_SPORT || style==SH_BIKE || style==SH_EXOTIC
+    let high=sport && CAR_YEAR[id]>=1980
+    let idle=if high { 1040.0f32 } else if CAR_YEAR[id]<1980 { 785.0f32 } else { 865.0f32 }
+    let advance=s.stage.to_f32()*0.012
+    let ratio=if lorry { 0.773f32 } else if high { 0.877f32 } else { 0.814f32 }
+    let slope=if lorry { 1.112f32 } else if high { 0.497f32 } else if sport { 0.593f32 } else { 0.823f32 }
+    let turbo=if CAR_TURBO[id]>0 { 0.29f32 } else { 0.0f32 }
+    let variation=((id*7+3)%11).to_f32()*0.002
+    PowerBand { idle:minf(idle,revs*0.17), peak:ratio+advance+variation,
+        slope:slope-advance*2.8, fade:if high { 0.075 } else if lorry { 0.218 } else { 0.144 }, spool:turbo }
+}
+
+fn ramp(t: f32) -> f32 {
+    let x=clamp(t,0.0,1.0)
+    x*x*(3.0-2.0*x)
+}
+
+/// Fraction of available shaft power at a given fraction of redline.
+/// Below base speed a traction motor makes constant torque. Field
+/// weakening trades torque for speed, with a near-constant power region.
+fn output_at(b: PowerBand,k: f32,limit: f32) -> f32 {
+    if k>=b.peak {
+        let x=clamp((k-b.peak)/(1.0-b.peak),0.0,1.0)
+        return 1.0-b.fade*x*x
+    }
+    if b.knee>0.0 {
+        let x=k/b.knee
+        if x<=0.875 { return x }
+        if x>=1.125 { return 1.0 }
+        return 1.0-2.0*(1.125-x)*(1.125-x)
+    }
+    // Cubic Hermite segment. Power and its derivative are continuous
+    // at the peak. The clutch is open at idle and engages progressively.
+    let x=k/b.peak
+    let a=b.slope
+    let spool=1.0-b.spool*(1.0-ramp((k-0.19)/0.27))
+    let clutch=ramp((k-b.idle/limit)/0.141)
+    clamp(x*(a+x*(3.0-2.0*a+x*(a-2.0)))*clutch*spool,0.0,1.0)
+}
+
+fn shaft_torque(b: PowerBand,hp: f32,rpm: f32,limit: f32) -> f32 {
+    if rpm<0.1 && b.knee>0.0 { return hp*7121.0/(b.knee*limit) }
+    hp*7121.0*output_at(b,rpm/limit,limit)/maxf(0.1,rpm)
+}
+
+/// Sample the reference curve once per test, independent of display
+/// refresh. Each pair is a full-load horsepower and torque (N m) value.
+@export("shop_curve")
+pub fn shop_curve(h: u64,mut out: [f32]) {
+    let n=out.len()/2
+    if n<2 || n>2048 { return }
+    let (lease,s)=open(h)
+    let r=s.game.stand
+    for i in 0..n {
+        let k=i.to_f32()/(n-1).to_f32()
+        out[i*2]=r.hp*output_at(r.band,k,r.redline)
+        out[i*2+1]=shaft_torque(r.band,r.hp,k*r.redline,r.redline)
+    }
+    close(move lease,move s)
+}

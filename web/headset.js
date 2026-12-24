@@ -48,6 +48,7 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
     const pressed = new Set();
     const drive = app.s.view === 7,
       dyno = app.s.view === 6;
+    let lever = false;
     let throttle = 0,
       brake = 0,
       steer = 0;
@@ -85,6 +86,9 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
             input.pulse(h, 0.24, 25);
             tablet.press(uv);
           }
+        } else if (!pad && dyno && m[offset + 3] >= 96 && m[offset + 3] <= 196) {
+          hand.cmd = '@lever';
+          input.pulse(h, 0.24, 25);
         } else if (!pad && !drive && !dyno && !m[offset + 12]) {
           const part = m[offset + 2] | 0,
             bolt = m[offset + 3] | 0;
@@ -104,6 +108,11 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         hand.cmd = '';
       }
       if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);
+      if (dyno && hand.cmd === '@lever') {
+        lever = true;
+        const n = m[offset + 3] - 96;
+        if (!pad && n >= 0 && n <= 100) app.setLever(n);
+      }
       if (app.sweep?.source === name) {
         if (!held) app.release(name);
         else app.brush(!pad && live ? { part: m[offset + 2] | 0, bolt: m[offset + 3] | 0 } : null, name);
@@ -132,7 +141,8 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         pressed.has('@brake') ? 100 : brake,
       );
     } else if (!m[13] && dyno) {
-      if (throttle > 7 || brake > 7 || usingThrottle) {
+      if (lever) usingThrottle = false;
+      else if (throttle > 7 || brake > 7 || usingThrottle) {
         usingThrottle = throttle > 7 || brake > 7;
         app.throttle = clamp(Math.round(throttle - brake), 0, 100);
         app.fuel(app.throttle, 0, 0);

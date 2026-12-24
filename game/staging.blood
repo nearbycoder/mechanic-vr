@@ -119,9 +119,6 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     place_tire_shop(mut w,bay.tires,s,g.car.desk)
     place_harness(mut w,bay.harness,s,g.car.desk)
     fit_socket(mut w,g.kit,s)
-    w.set_shown(bay.rollers,s.view==DYNO || inspect==T_DYNO)
-    if inspect==T_DYNO { place_machine(mut w,bay.rollers,v(-0.055,1.035,0.0),-0.428,0.218) }
-    else { place_machine(mut w,bay.rollers,zero(),0.0,1.0) }
     w.set_shown(bay.hoist,(s.view!=5 && s.view!=10) || inspect==T_HOIST)
     let lift=(s.lift>0 || s.tool==T_LIFT) && s.view!=SURFACE
     w.set_shown(bay.post,(lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10) || inspect==T_LIFT)

@@ -26,7 +26,8 @@ fn test_sphere(mut h: Hit,from: math.Vec3,dir: math.Vec3,at: math.Vec3,r: f32,id
 fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     let h=Hit {}
     if s.view==YARD { return bin_pick(s,from,dir) }
-    if c.model==NO_PART || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
+    if s.view==DYNO { return dial_pick(s,from,dir) }
+    if c.model==NO_PART || s.view==TRACK || s.active==0 { return h }
     let p=s.selected
     if s.view==SURFACE { return sweep_pick(c,s,from,dir) }
     if s.view==10 {

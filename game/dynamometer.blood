@@ -1,0 +1,152 @@
+/// Rolling road with two movable beds and a seated operator's pedestal.
+/// The horizontal throttle can be dragged by a ray, hand or controller.
+namespace mechanic
+
+const DIAL_X: f32=-1.952
+const DIAL_Y: f32=1.115
+const DIAL_Z: f32=-1.139
+const RAIL_WIDTH: f32=0.526
+const SLIDER: u64=96
+
+struct Rollers {
+    base: bxr.Entity=VOID
+    green: bxr.Entity=VOID
+    handle: bxr.Entity=VOID
+    warning: bxr.Entity=VOID
+    beds: Vec<bxr.Entity>=[]
+    drums: Vec<bxr.Entity>=[]
+    straps: Vec<bxr.Entity>=[]
+}
+
+fn throttle_hit(s: Shop,pos: math.Vec3,depth: f32) -> Hit {
+    let p=pos.sub(v(DIAL_X,DIAL_Y,DIAL_Z))
+    if p.y.abs()>0.116 || p.z.abs()>0.122 || p.x.abs()>RAIL_WIDTH*0.5+0.069 { return Hit {} }
+    let percent=clamp(50.5+100.0*p.x/RAIL_WIDTH,0.0,100.0).to_u64()
+    // The stops at the ends of the rail catch a grip within a centimetre.
+    if depth==0.0 && (percent<3 || percent>97) {
+        return Hit { part:s.selected,bolt:SLIDER+(if percent<3 { 0 } else { 100 }),distance:depth,score:0.0 }
+    }
+    Hit { part:s.selected,bolt:SLIDER+percent,distance:depth,score:0.0 }
+}
+fn dial_pick(s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    // Use the top for steep rays and the face for shallow desktop rays.
+    let depth=if dir.y.abs()>0.454 { (DIAL_Y-from.y)/dir.y }
+        else if dir.z.abs()>0.06 { (DIAL_Z-from.z)/dir.z } else { -1.0f32 }
+    if depth<0.0 || depth>18.0 { return Hit {} }
+    throttle_hit(s,from.add(dir.scale(depth)),depth)
+}
+
+fn control_desk(mut w: bxr.World,mut t: Rollers) {
+    let root=branch(mut w,t.base)
+    w.set_pos(root,v(DIAL_X,0.0,DIAL_Z))
+    shadow(mut w,root,v(0.0,0.012,-0.182),1.31,1.06)
+    soft(mut w,root,SATIN,GRAPHITE,v(0.0,0.094,-0.193),v(0.719,0.127,0.592))
+    for side in [-1.0f32,1.0] {
+        for z in [-0.405f32,0.008] {
+            cylinder(mut w,root,RUBBER,BLACK,v(0.304*side,0.057,z),0.056,0.047,rz(HALF))
+        }
+        box(mut w,root,ALLOY,STEEL,v(0.169*side,0.577,-0.262),v(0.045,0.911,0.271))
+        cylinder(mut w,root,ALLOY,STEEL,v(0.207*side,1.318,-0.345),0.032,0.642)
+    }
+    box(mut w,root,ACCENT,WHITE,v(0.0,0.587,-0.258),v(0.31,0.929,0.226))
+    for i in 0..7u64 {
+        box(mut w,root,SATIN,BLACK,v(0.0,0.895-0.037*i.to_f32(),-0.142),v(0.193,0.016,0.015))
+    }
+    let screen=branch(mut w,root)
+    w.set_pos(screen,v(0.0,1.551,-0.312));w.set_rot(screen,rx(-0.073))
+    soft(mut w,screen,SATIN,BLACK,zero(),v(1.029,0.607,0.122))
+    label(mut w,screen,MONITOR,v(0.0,0.0,0.062),0.958,0.539)
+    box(mut w,screen,ACCENT,WHITE,v(-0.414,-0.288,0.059),v(0.082,0.011,0.011))
+    t.warning=piece(mut w,screen,BOX,GLOW,0x45ebac,v(0.421,-0.288,0.059),v(0.077,0.01,0.01))
+    soft(mut w,root,SATIN,GRAY,v(0.0,0.982,-0.132),v(0.823,0.113,0.522))
+    soft(mut w,root,RUBBER,BLACK,v(0.0,1.036,0.0),v(0.717,0.023,0.19))
+    box(mut w,root,ALLOY,STEEL,v(0.0,1.048,0.0),v(0.58,0.007,0.022))
+    box(mut w,root,ROUGH,0x08090a,v(0.0,1.051,0.0),v(0.557,0.007,0.012))
+    t.green=piece(mut w,root,BOX,GLOW,0x1db76c,v(0.0,1.049,-0.066),v(0.095,0.005,0.04))
+    for i in 0..20u64 {
+        let x=RAIL_WIDTH*(i.to_f32()/20.0-0.5)
+        box(mut w,root,ENAMEL,if i>18 { RED } else { WHITE },v(x,1.052,-0.052),v(0.004,0.005,if i%5==0 { 0.051 } else { 0.021 }))
+    }
+    for i in 0..10u64 {
+        let x=(i.to_f32()-4.5)*0.058
+        box(mut w,root,GLOW,if i<7 { 0x2670a0 } else if i<9 { 0x22ca84 } else { 0xf52e37 },v(x,1.049,0.065),v(0.05,0.004,0.011))
+    }
+    t.handle=branch(mut w,root)
+    cylinder(mut w,t.handle,ALLOY,STEEL,v(0.0,-0.035,0.0),0.013,0.088)
+    cylinder(mut w,t.handle,ENAMEL,RED,zero(),0.032,0.101,rx(HALF))
+    for end in [-0.053f32,0.053] {
+        cylinder(mut w,t.handle,SATIN,BLACK,v(0.0,0.0,end),0.035,0.009,rx(HALF))
+        cylinder(mut w,t.handle,ALLOY,STEEL,v(0.0,0.0,end*1.08),0.012,0.005,rx(HALF))
+    }
+    box(mut w,t.handle,ENAMEL,WHITE,v(0.0,0.032,0.0),v(0.006,0.003,0.082))
+    for side in [-1.0f32,1.0] {
+        wire(mut w,root,RUBBER,BLACK,v(0.102*side,0.463,-0.164),v(0.381*side,0.091,0.105),v(0.758,0.071,side*0.35),0.019)
+    }
+}
+
+fn build_rollers(mut w: bxr.World,room: bxr.Entity) -> Rollers {
+    let dyno=branch(mut w,room)
+    let t=Rollers { base:dyno }
+    box(mut w,dyno,ROUGH,GRAPHITE,v(0.0,0.023,0.0),v(2.523,0.054,4.434))
+    for sign in [-1.0f32,1.0] {
+        box(mut w,dyno,ACCENT,WHITE,v(1.224*sign,0.068,0.0),v(0.101,0.1,4.432))
+        box(mut w,dyno,SATIN,0x414651,v(0.761*sign,0.059,0.0),v(0.57,0.068,1.799))
+        for i in 0..8u64 {
+            box(mut w,dyno,ALLOY,STEEL,v(0.761*sign,0.095,0.188*(i.to_f32()-3.5)),v(0.535,0.007,0.021))
+        }
+        let bed=branch(mut w,dyno)
+        t.beds.push(bed)
+        box(mut w,bed,SATIN,BLACK,v(0.0,0.066,0.0),v(2.435,0.103,0.965))
+        for i in 0..7u64 {
+            let drum=branch(mut w,bed)
+            w.set_pos(drum,v(0.0,0.086,(i.to_f32()-3.0)*0.131))
+            t.drums.push(drum)
+            cylinder(mut w,drum,ALLOY,STEEL,zero(),0.059,2.302,rz(HALF))
+            for k in [-1.0f32,1.0] {
+                let sleeve=branch(mut w,drum)
+                t.straps.push(sleeve)
+                cylinder(mut w,sleeve,RUBBER,BLACK,zero(),0.062,0.397,rz(HALF))
+                box(mut w,sleeve,ENAMEL,GRAY,v(0.0,0.062,0.0),v(0.377,0.0018,0.018))
+            }
+        }
+        for side in [-1.0f32,1.0] {
+            box(mut w,bed,ENAMEL,AMBER,v(1.175*side,0.123,0.0),v(0.083,0.087,0.974))
+            for k in [-0.385f32,0.385] {
+                cylinder(mut w,bed,ALLOY,BLACK,v(1.175*side,0.165,k),0.021,0.019)
+            }
+        }
+    }
+    control_desk(mut w,mut t)
+    t
+}
+
+fn run_rollers(mut w: bxr.World,mut t: Rollers,room: bxr.Entity,s: Shop,r: Stand,b: Body,dirty: bool) {
+    let preview=s.view==10 && s.tool==T_DYNO
+    if s.view!=DYNO && !preview {
+        if dirty && t.base!=VOID { w.set_shown(t.base,false) }
+        return
+    }
+    if t.base==VOID { t=build_rollers(mut w,room) }
+    if dirty {
+        w.set_shown(t.base,true)
+        if preview { place_machine(mut w,t.base,v(0.075,1.035,0.0),-0.43,0.206) }
+        else { place_machine(mut w,t.base,zero(),0.0,1.0) }
+        for i in 0..2u64 {
+            let sign=if i==0 { -1.0f32 } else { 1.0f32 }
+            w.set_pos(t.beds[i],v(0.0,0.0,b.axle*sign))
+        }
+        for i in 0..t.straps.len() {
+            let offset=if b.bike { 0.201f32 } else { b.wide-0.123 }
+            w.set_pos(t.straps[i],v(if i%2==0 { -offset } else { offset },0.0,0.0))
+        }
+        let bottom=r.band.idle/r.redline
+        w.set_pos(t.green,v(((0.82-bottom)/(1.0-bottom)-0.5)*RAIL_WIDTH,1.049,-0.066))
+        w.set_scale(t.green,v(RAIL_WIDTH*0.2/(1.0-bottom),0.005,0.04))
+    }
+    let speed=if preview { 0.712f32 } else { r.throttle }
+    w.set_pos(t.handle,v(RAIL_WIDTH*(speed-0.5),DIAL_Y,0.0))
+    let glow=if r.rpm>r.redline*0.92 { 0xff2631u64 } else if r.rpm>=r.redline*0.72 { 0x33f49e } else { 0x64aef1 }
+    w.set_color(t.warning,tint(glow))
+    let angle=if preview || option(s,2) { 0.0f32 } else { -r.roll*b.tire/0.062 }
+    for i in 0..t.drums.len() { w.set_rot(t.drums[i],rx(angle)) }
+}

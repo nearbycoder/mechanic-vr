@@ -63,6 +63,12 @@ Sand all eight sections to reveal primer. Select a color in **Build** and use **
 - **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
 - **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
 
+## Power runs
+
+After the last component is secured, start the dynamometer. The rollers line up with the axles. Slide the red handle right to raise speed and left to lower it. Release the handle to leave the setting in place. A controller grip or a hand pinch works. The right trigger is a spring-loaded alternative. On a screen you can drag the chart, use **W** and **S**, or choose a preset.
+
+The red line is horsepower and the blue line is torque in newton metres. The dotted section shows the predicted output at speeds you have yet to reach. The cursor marks the current RPM. Move it into the green band and hold it there for 2.4 seconds to verify the repair. Hitting the limiter costs time. The results show each measured peak and the speed where it occurred. To see what a tune changed, try a slow sweep on either side of the upgrade.
+
 ## Proving ground
 
 Run the dyno after changing anything that affects power. Select **Road test** or **Choose a course**. Choose **Chase** to see the car or **Driver** to sit behind the wheel. The headset also has a **Tabletop** view. You can switch during a run. The road clock starts on the throttle. A Speed Mechanic contract has its own clock that keeps counting while you set up.

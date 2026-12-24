@@ -69,7 +69,8 @@ fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
         else { clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19) }
     let body=ry(bxr.input.heading(f.head))
     // Place the tablet over the centre console, clear of the instruments.
-    let offset=if seat { v(0.493,-0.034,-depth) } else { v(0.514*depth*side,-0.141,-depth) }
+    let offset=if seat { v(0.493,-0.034,-depth) } else if s.view==DYNO { v((0.25+0.558*depth)*side,-0.098,-depth*0.819) }
+        else { v(0.514*depth*side,-0.141,-depth) }
     let at=f.head.pos.add(body.mul_vec3(offset))
     let rot=body.mul(ry(if seat { -0.82 } else { -0.468*side })).mul(rx(-0.146))
     p.anchor=f.rig.to_room(bxr.input.Pose { pos:at,rot })
@@ -99,6 +100,9 @@ fn inside_pad(at: math.Vec3) -> bool { at.x>=-0.052 && at.x<=1.052 && at.y>=-0.0
 fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
     let h=Hit {}
     let p=s.selected
+    if s.view==DYNO {
+        return throttle_hit(s,if a.kind==bxr.abi.HAND_TRACKED_HAND { a.pinch } else { a.grip.pos },0.0)
+    }
     if s.focus==0 || s.active==0 || s.view==10 || s.view==YARD || s.view==SURFACE || s.view==TRACK || s.view==DYNO ||
         harness_station(s) || wheel_station(s) || !c.parts[p].visible { return h }
     let hand=a.kind==bxr.abi.HAND_TRACKED_HAND
@@ -180,6 +184,9 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         at=c.focus.add(normal.scale(distance))
         yaw=std.f32.atan2(normal.x,normal.z)
         targetY=c.focus.y+clamp(face.y*0.55+0.17,-0.4,0.65)
+    } else if s.view==DYNO {
+        at=v(DIAL_X,0.0,DIAL_Z+clamp(0.587*100.0/s.reach.to_f32(),0.419,0.813))
+        targetY=1.485
     } else if where==TRACK {
         if option(s,7) { at=v(0.0,0.0,2.138);targetY=1.437 }
         else if in_seat(s,true) { at=driver_position(b);targetY=at.y }
@@ -302,9 +309,9 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let active=a.active && (test_bay || !p.moves.busy[h])
         draw_hand(mut w,p.gloves[h],f,a,h)
         if p.tracker.hands[h].menu.down { dock(mut p,f,s) }
-        let near=if active && !test_bay { glove_contact(c,s,a) } else { Hit {} }
+        let near=if active && s.view!=TRACK { glove_contact(c,s,a) } else { Hit {} }
         let direct=near.part!=NO_PART
-        let hit=if direct { near } else if active && !test_bay { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        let hit=if direct { near } else if active && s.view!=TRACK { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
         let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
         let touch=if p.seen && active && a.kind==bxr.abi.HAND_TRACKED_HAND { finger_hit(pad,a.tip) } else { v(-1.0,-1.0,0.0) }
         let poke=inside_pad(touch)

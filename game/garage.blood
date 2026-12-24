@@ -14,7 +14,6 @@ struct Bay {
     bench: bxr.Entity=VOID
     post: bxr.Entity=VOID
     lift: bxr.Entity=VOID
-    rollers: bxr.Entity=VOID
     display: bxr.Entity=VOID
     hoist: bxr.Entity=VOID
     dark: bxr.Entity=VOID
@@ -108,7 +107,7 @@ fn workshop(mut w: bxr.World) -> Bay {
     let room=root(mut w)
     let bay=Bay { room,cramped:branch(mut w,room),second:branch(mut w,room),lightbox:branch(mut w,room),
         lab:branch(mut w,room),air:branch(mut w,room),bench:branch(mut w,room),post:branch(mut w,room),
-        lift:branch(mut w,room),rollers:branch(mut w,room),display:branch(mut w,room),hoist:branch(mut w,room),
+        lift:branch(mut w,room),display:branch(mut w,room),hoist:branch(mut w,room),
         dark:branch(mut w,room),outside:root(mut w),tires:tire_shop(mut w,room),harness:harness_jig(mut w,room) }
     // All four directions are furnished. The testing apron remains outside.
     let sky=piece(mut w,bay.outside,ORB,OUTDOOR,WHITE,zero(),scale(72.0))

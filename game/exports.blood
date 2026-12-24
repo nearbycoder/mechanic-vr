@@ -153,6 +153,11 @@ pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
     let (lease,s)=open(h)
     meter(s.game.stand,mut data)
     scene(s.game,mut data)
+    if data.len()>=26 && s.game.shop.view==DYNO {
+        let r=s.game.stand
+        data[19]=r.band.idle;data[20]=r.bestTorque;data[21]=r.bestTorqueAt;data[22]=r.bestPowerAt
+        data[23]=r.swept;data[24]=r.hp;data[25]=r.band.peak*r.redline
+    }
     if data.len()>=35 && s.game.shop.view==TRACK {
         let r=s.game.stand
         data[19]=r.grip;data[20]=r.braking;data[21]=r.damping;data[22]=r.turn;data[23]=r.load

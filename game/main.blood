@@ -6,6 +6,7 @@ pub struct Game {
     listing: Shop=Shop {}
     inspecting: bool=false
     stand: Stand=Stand {}
+    rollers: Rollers=Rollers {}
     age: f32=0.0
     car: Automobile=Automobile {}
     bay: Bay=Bay {}
@@ -77,6 +78,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     if vr || (entered && g.pilots.len()>0) {
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
     }
+    run_rollers(mut w,mut g.rollers,g.bay.room,scene,g.stand,b,dirty)
     run_course(mut w,mut g.road,g.bay.panorama,scene,g.stand,dirty,vr)
     coating_passes(mut w,mut g.passes,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)

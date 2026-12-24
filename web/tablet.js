@@ -137,12 +137,23 @@ export class Tablet {
     } else if (i.kind === 'control') {
       this.line(i.text, 27, mid, font(21), text, 299);
       this.button(335, y, 66, lineHeight, '−', i.less);
-      this.line(i.value, 512, mid, font(21), cyan, 202, 'center');
+      this.line(
+        i.less === 'gas:-5' ? Math.round(this.a.throttle) + '%' : i.value,
+        512,
+        mid,
+        font(21),
+        cyan,
+        202,
+        'center',
+      );
       this.button(626, y, 68, lineHeight, '+', i.more);
     } else if (i.kind === 'swatches' || i.kind === 'tokens' || i.kind === 'lot') {
       const n = i.kind === 'lot' ? 3 : Math.min(6, i.items.length);
       const width = (W - 44) / n;
       i.items.forEach((v, j) => {
+        const selected = v.cmd?.startsWith('throttle:')
+          ? v.cmd === 'throttle:' + Math.round(this.a.throttle)
+          : v.selected;
         const x = 26 + (j % n) * width,
           top = y + Math.floor(j / n) * 61;
         this.button(
@@ -152,7 +163,7 @@ export class Tablet {
           53,
           v.hex ? (v.selected ? '✓' : '') : v.done ? '✓' : v.text,
           v.done ? '' : v.cmd,
-          v.hex || (v.done ? '#1e4432' : v.selected ? red : '#303640'),
+          v.hex || (v.done ? '#1e4432' : selected ? red : '#303640'),
           v.hex && v.selected ? '#101216' : text,
         );
         if (v.hex && v.selected) {

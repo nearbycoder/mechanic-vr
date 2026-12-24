@@ -276,6 +276,40 @@ async function directRepair(page) {
   );
 }
 
+async function physicalThrottle(page) {
+  await page.waitForFunction(() => Math.abs(pad.a.sim.meter[114] + 1.952) < 0.01);
+  const result = await page.evaluate(async () => {
+    const m = pad.a.sim.meter;
+    const wait = async (n = 6) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+    };
+    const set = (t) => rightHand.position.set(0.526 * (t - 0.5), 1.25 + 1.115 - m[115], -1.139 - m[116]);
+    rightHand.quaternion.set(0, 0, 0, 1);
+    set(0);
+    await wait(10);
+    const start = [m[91], m[126]];
+    rightHand.updateButtonValue('squeeze', 1);
+    await wait();
+    set(0.46);
+    await wait(9);
+    const half = m[15];
+    set(0.78);
+    await wait(9);
+    rightHand.updateButtonValue('squeeze', 0);
+    await wait();
+    rightHand.position.set(0.32, 1.1, -0.215);
+    await wait();
+    return { start, half, final: m[15], grip: [...m.slice(103, 106)] };
+  });
+  assert.deepEqual(result.start, [96, 1], JSON.stringify(result));
+  assert.ok(
+    Math.abs(result.half - 0.46) < 0.011 && Math.abs(result.final - 0.78) < 0.011,
+    JSON.stringify(result),
+  );
+  await page.screenshot({ path: '.work/shots/quest3s-dyno.png' });
+  console.log('Seated dyno grip, partial sweep and latched throttle passed');
+}
+
 async function physicalDrive(page) {
   const press = async (cmd) => {
     if (!(await page.evaluate((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd)))
@@ -425,7 +459,8 @@ export async function xrChecks(device) {
       if (device === 'quest') await physicalFinish(page);
       await press('dyno');
       await page.waitForFunction(() => pad.a.s.view === 6);
-      await press('throttle:75');
+      if (device === 'quest3s') await physicalThrottle(page);
+      else await press('throttle:75');
       await page.waitForFunction(() => pad.a.s.verified === 1);
       await press('park');
       await page.waitForFunction(() => pad.a.s.view === 0);

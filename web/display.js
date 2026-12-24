@@ -17,7 +17,8 @@ import {
   loose,
   has,
 } from './jobs.js';
-import { clamp, texture } from './graphics.js';
+import { clamp } from './graphics.js';
+import { PowerChart } from './dyno.js';
 
 export const byId = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -163,55 +164,11 @@ function html(x) {
 
 export const narrow = () =>
   matchMedia('(max-width:700px),(max-width:900px) and (orientation:portrait)').matches;
-export function frameGraph(ctx, w, h, points, m) {
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#10141a';
-  ctx.fillRect(0, 0, w, h);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = '#313840';
-  for (let i = 0; i <= 8; i++) {
-    const x = 24 + (i * (w - 48)) / 8;
-    ctx.beginPath();
-    ctx.moveTo(x, 43);
-    ctx.lineTo(x, h - 21);
-    ctx.stroke();
-  }
-  for (let i = 0; i <= 4; i++) {
-    const y = 43 + (i * (h - 64)) / 4;
-    ctx.beginPath();
-    ctx.moveTo(24, y);
-    ctx.lineTo(w - 24, y);
-    ctx.stroke();
-  }
-  ctx.font = '500 ' + Math.round(h * 0.077) + 'px Plex,monospace';
-  ctx.fillStyle = '#ef3b49';
-  ctx.textAlign = 'left';
-  ctx.fillText('HP  ' + Math.round(m[1]), 25, h * 0.125);
-  ctx.fillStyle = '#6fe1ff';
-  ctx.fillText('RPM  ' + Math.round(m[0]), w * 0.333, h * 0.125);
-  ctx.fillStyle = '#e2e7ec';
-  ctx.textAlign = 'right';
-  ctx.fillText('BXR / 01', w - 24, h * 0.125);
-  const n = points.length;
-  for (let j = 0; j < 2; j++) {
-    ctx.strokeStyle = j ? '#68e1ff' : '#fb2e46';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const x = 24 + ((w - 48) * i) / Math.max(60, n - 1),
-        y = h - 21 - clamp(points[i][j], 0, 1) * (h - 64);
-      if (!i) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-}
 
 export class Display {
   constructor(app) {
     this.a = app;
-    this.graph = [];
-    this.nextGraph = 0;
+    this.graph = null;
     this.hud = byId('hud');
     this.panel = byId('content');
     this.hover = byId('hover');
@@ -344,7 +301,7 @@ export class Display {
     else {
       byId('test-hud').hidden = true;
       this.layout = '';
-      this.graph.length = 0;
+      this.graph = null;
     }
     this.updateTargets(a);
     this.meter = byId('meter');
@@ -415,9 +372,8 @@ export class Display {
     this.layout = dyno ? 'dyno' : 'drive';
     if (dyno) {
       overlay.innerHTML =
-        '<canvas id="dyno-graph" width="576" height="256" aria-label="Power and RPM traces"></canvas>';
-      this.graph.length = 0;
-      this.nextGraph = 0;
+        '<canvas id="dyno-graph" role="slider" tabindex="0" width="640" height="360" aria-label="Dynamometer throttle" aria-valuemin="0" aria-valuemax="100"></canvas>';
+      this.graph = new PowerChart(byId('dyno-graph'), this.a);
     } else
       overlay.innerHTML =
         '<span id="pace"></span><button id="stop-drive" data-do="park">End drive</button><div id="lane"><span></span><div><i></i><b></b></div></div><div class="helm"><button data-pedal="left" aria-label="Steer left">' +
@@ -441,18 +397,8 @@ export class Display {
         (dyno ? Math.min(1, m[6] / 2.4) : Math.min(1, m[5] / 360)) * 100 + '%';
       q.querySelector('.scale i').style.left = clamp(m[0] / m[9], 0, 1) * 100 + '%';
     }
-    if (dyno && now > this.nextGraph) {
-      this.nextGraph = now + 85;
-      this.graph.push([m[1] / Math.max(1, s.hp * 1.05), m[0] / m[9]]);
-      if (this.graph.length > 96) this.graph.shift();
-      const g = byId('dyno-graph');
-      if (g) frameGraph(g.getContext('2d'), g.width, g.height, this.graph, m);
-      if (!this.a.xr && g)
-        r.setTexture(
-          12,
-          texture(512, (ctx) => ctx.drawImage(g, 0, 0, 512, 288), 288),
-        );
-    } else if (!dyno) {
+    if (dyno) this.graph?.draw(r, now);
+    else {
       const lane = byId('lane');
       if (!lane) return;
       byId('pace').innerHTML = Math.round(m[3]) + ' <small>KM/H</small>';

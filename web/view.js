@@ -131,9 +131,10 @@ export class Director {
       pitch = 0.193;
       range = v.bike ? 4.13 : 6.39;
     } else if (s.view === 6) {
-      pitch = 0.237;
-      yaw = -0.81;
-      range = this.fit(long * 2.13, high * 1.616, 3.05, 6.889);
+      pitch = 0.254;
+      yaw = -0.89;
+      at = [-0.439, Math.max(0.918, high * 0.555), -0.351];
+      range = this.fit(Math.max(6.05, long * 2.47), Math.max(2.818, high * 1.69), 4.5, 8.46);
     } else if (s.view === 10) {
       const rail = [1, 2, 3].includes(s.tool);
       at = rail ? [0.044, 1.246, 0.036] : [0.034, 1.34, 0];

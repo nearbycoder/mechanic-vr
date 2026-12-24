@@ -707,6 +707,13 @@ export class Workshop {
     this.save();
     this.redraw(true);
   }
+  setLever(percent) {
+    if (this.s.view !== 6 || this.sim.meter[13] || !Number.isFinite(percent)) return;
+    const next = clamp(Math.round(percent), 0, 100);
+    if (Math.floor(this.throttle / 5) !== Math.floor(next / 5)) this.hooks.pulse?.(0.091, 14);
+    this.throttle = next;
+    this.fuel(next, 0, 0);
+  }
   enter(mode, offer) {
     const free = mode === 1;
     const old = this.saves.free;

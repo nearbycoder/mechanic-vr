@@ -410,8 +410,10 @@ export function screen(a) {
       [
         meter('dyno'),
         passed
-          ? row('Peak output', Math.round(sim.meter[8]) + ' hp', 'ok')
+          ? row('Peak output', Math.round(sim.meter[8]) + ' hp · ' + Math.round(sim.meter[22]) + ' rpm', 'ok')
           : note('Hold engine speed in the green band for 2.4 seconds. Ease off if the needle turns red.'),
+        passed &&
+          row('Peak torque', Math.round(sim.meter[20]) + ' Nm · ' + Math.round(sim.meter[21]) + ' rpm'),
         passed
           ? primary('Back to work order', 'park', 'check')
           : control('Throttle', a.throttle + '%', 'gas:-5', 'gas:5'),
@@ -424,11 +426,12 @@ export function screen(a) {
             })),
           ),
         !passed && btn('End test', 'park', 'close'),
-        note(
-          a.xr
-            ? 'Right trigger controls the throttle. You can also tap a preset.'
-            : 'Use W and S or tap a throttle setting.',
-        ),
+        !passed &&
+          note(
+            a.xr
+              ? 'Slide the red lever, squeeze the right trigger or tap a preset.'
+              : 'Drag the chart to set RPM, use W and S or tap a preset.',
+          ),
       ],
       '',
       'test',

@@ -6,6 +6,11 @@ const TRACK: u64=7
 const DISTANCE: f32=360.0
 
 struct Stand {
+    band: PowerBand=PowerBand {}
+    bestTorque: f32=0.0
+    bestTorqueAt: f32=0.0
+    bestPowerAt: f32=0.0
+    swept: f32=0.0
     throttle: f32=0.0
     brake: f32=0.0
     steering: f32=0.0
@@ -52,8 +57,9 @@ fn lane(k: u64,course: u64) -> f32 {
 }
 
 fn redline(v: u64) -> f32 {
-    if CAR_CYL[v]==0 { 14000.0 } else if CAR_SHAPE[v]==SH_BIKE { 10500.0 }
-    else if CAR_SHAPE[v]==SH_EXOTIC { 8500.0 } else if CAR_YEAR[v]<1980 { 5450.0 } else { 6800.0 }
+    if CAR_CYL[v]==0 { 14000.0 } else if CAR_YEAR[v]<1960 { 4550.0 }
+    else if CAR_YEAR[v]<1980 { 5450.0 } else if CAR_SHAPE[v]==SH_BIKE { 10500.0 }
+    else if CAR_SHAPE[v]==SH_EXOTIC { 8500.0 } else { 6800.0 }
 }
 
 /// Normalized tread, brake friction and damper control. A car with
@@ -94,23 +100,25 @@ fn begin_test(mut s: Shop,mut r: Stand,view: u64,course: u64) -> u64 {
     s.view=view
     s.lift=0
     s.focus=0
-    r=Stand { hp:x.hp.to_f32(), redline:redline(s.vehicle), course:course%2 }
+    let band=power_band(s)
+    r=Stand { hp:x.hp.to_f32(), redline:redline(s.vehicle), course:course%2, band, rpm:band.idle }
     if view==TRACK { road_spec(s,mut r) }
     ERR_OK
 }
 
 fn on_dyno(mut r: Stand,dt: f32) {
-    let ratio=850.0+(r.redline-850.0)*r.throttle
+    let ratio=r.band.idle+(r.redline-r.band.idle)*r.throttle
     r.rpm+=(ratio-r.rpm)*std.f32.min(1.0,dt*3.8)
     let k=r.rpm/r.redline
-    let dev=(k-0.82)/0.82
-    r.power=std.f32.max(0.0,r.hp*(1.0-1.18*dev*dev)*std.f32.min(1.0,k*2.2))
-    r.torque=r.power*7121.0/r.rpm
-    r.peak=std.f32.max(r.peak,r.power)
+    r.power=r.hp*output_at(r.band,k,r.redline)
+    r.torque=if r.rpm<0.1 { 0.0 } else { r.power*7121.0/r.rpm }
+    if r.torque>r.bestTorque { r.bestTorque=r.torque; r.bestTorqueAt=r.rpm }
+    if r.power>r.peak { r.peak=r.power; r.bestPowerAt=r.rpm }
+    r.swept=maxf(r.swept,k)
     if k>=0.72 && k<=0.92 { r.held+=dt }
     else { r.held=std.f32.max(0.0,r.held-dt*(if k>0.94 { 1.5 } else { 0.38 })) }
     if r.held>=2.4 { r.done=1; r.throttle=0.0 }
-    r.roll+=r.rpm*dt*0.012
+    r.roll+=(r.rpm-r.band.idle)*dt*0.014
 }
 
 /// Longitudinal power limited by grip and air resistance. Side motion comes
@@ -206,7 +214,7 @@ fn tick(mut s: Shop, mut r: Stand, dt: f32) {
     }
     if r.done!=0 {
         if r.done==1 {
-            if s.view==DYNO { s.verified=1; s.maxHp=high(s.maxHp,r.peak.to_u64()) }
+            if s.view==DYNO { s.verified=1; s.maxHp=high(s.maxHp,(r.peak+0.5).to_u64()) }
             else { log_run(mut s,mut r) }
         }
         s.serial+=1

@@ -46,6 +46,12 @@ Version 3 keeps the model, part and fleet dimensions. The importer expands the 7
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
+## Power runs
+
+`game/curves.blood` models a full-load test. A cubic power profile has a zero derivative at peak output. A clutch ramp and turbo spool modify the low end. Electric motors use a constant-torque region with a rounded transition into field weakening. These are fictional performance curves. Torque in newton metres is proportional to horsepower divided by shaft RPM. The stationary EV limit is evaluated separately.
+
+`shop_curve` fills a caller-supplied buffer with interleaved power and torque pairs from zero to redline. The browser requests 65 pairs at the start of each run and shares the resulting graph between the HUD and world. In view 6, meter words 19–25 report idle speed, peak torque, its RPM, peak power RPM, highest speed fraction reached, rated power and the start of the peak power region. Probe results 96–196 map to 0–100 percent on the physical throttle slider. The roller assembly is created on first use and reused across wheelbases.
+
 ## Road tests
 
 The same fixed-length strip drives chase, cockpit and miniature views. Integration splits long frames into steps of at most 16 ms. The motor supplies wheel power, limited by speed, vehicle mass and grip. Tread and surface determine traction. The front brake split affects yaw response, while wheelbase and damper condition govern lateral response. The wing adds speed-dependent grip and drag. A gate is sampled once when the front of the simulation reaches its mark. The finish time subtracts the last step's overshoot. The v3 header stores a best time in milliseconds and vehicle index per surface, plus a clean finish count.

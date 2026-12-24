@@ -63,6 +63,7 @@ export class Simulation {
     this.readAt = x.e.blood_alloc(total * 4, 16);
     this.quoteAt = x.e.blood_alloc(16 * 4, 16);
     this.meterAt = x.e.blood_alloc(meterWords * 4, 16);
+    this.curveAt = x.e.blood_alloc(130 * 4, 16);
     this.snap = new Uint32Array(saveWords);
     this.s = { parts: parts.map(() => ({})), fleet: vehicles.map(() => ({})) };
     this.revision = 0;
@@ -152,6 +153,11 @@ export class Simulation {
     const { x } = this;
     const hit = x.e.shop_probe(x.h, ...origin, ...ray);
     return { part: hit & 255, bolt: hit >> 8 };
+  }
+  curve() {
+    const { x } = this;
+    x.e.shop_curve(x.h, this.curveAt, 130);
+    return new Float32Array(x.e.memory.buffer, this.curveAt, 130).slice();
   }
   pose(x0 = 0, y = 0, z = 0, angle = 0, size = 1, turn = 0, tilt = 0) {
     const { x } = this;

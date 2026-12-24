@@ -58,8 +58,19 @@ async function desktop({ page: p, url }) {
   await act(p, 'service:SEAT');
   await top(p, /dynamometer/i);
   await click(p, 'dyno');
-  await click(p, 'throttle:75');
+  const plot = p.getByRole('slider', { name: 'Dynamometer throttle' });
+  const rect = await plot.boundingBox();
+  await p.mouse.move(rect.x + rect.width * 0.19, rect.y + rect.height * 0.56);
+  await p.mouse.down();
+  await p.mouse.move(rect.x + rect.width * 0.73, rect.y + rect.height * 0.41, { steps: 8 });
+  await p.mouse.up();
+  await p.waitForFunction(
+    () => Number(document.querySelector('#dyno-graph').getAttribute('aria-valuenow')) > 69,
+  );
+  await plot.press('ArrowRight');
+  await shot(p, 'dyno-sweep');
   await p.getByRole('heading', { name: 'Run verified' }).waitFor({ timeout: 45000 });
+  assert.match(await body.innerText(), /Peak torque/);
   await shot(p, 'full-dyno');
   await click(p, 'park');
   await top(p, /Complete job/i);

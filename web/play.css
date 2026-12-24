@@ -1044,7 +1044,13 @@ body.playing {
   top: -4px;
   box-shadow: 0 0 4px #000b;
 }
+#dyno-graph[aria-disabled='true'] {
+  cursor: default;
+}
 #dyno-graph {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
   position: absolute;
   left: var(--gap);
   bottom: var(--gap);
