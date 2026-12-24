@@ -1,0 +1,43 @@
+# How the workshop works
+
+## One simulation, three ways to play
+
+[game/main.blood](../game/main.blood) drives the same world for the desktop, phone and headset. A Blood XR experience boots with `WANT_VR | WANT_HANDS` and a target of 90 Hz. The browser maps device input to the public ABI, uploads changed meshes and materials, and draws the returned instance batches. An Android or desktop native process can pass the same frames to the shared library.
+
+| Layer | Source | Responsibility |
+| --- | --- | --- |
+| Mechanical model | [manual](../game/manual.blood), [repairs](../game/repairs.blood) | Prerequisites, tools, torque sequence, repair state, diagnosis and performance |
+| Business | [contracts](../game/contracts.blood), [economy](../game/economy.blood) | Seeded jobs, fees, inventory, ranks, collection, upgrades and sale prices |
+| Coordinates | [car](../game/car.blood), [staging](../game/staging.blood), [contacts](../game/contacts.blood) | Mounts, local pivots, clearance, bench travel, picking and exploded offsets |
+| Geometry | [coachwork](../game/coachwork.blood), [engine](../game/engine.blood), [transmission](../game/transmission.blood), [running](../game/running.blood), [electrical](../game/electrical.blood), [bike](../game/bike.blood) | Vehicle shapes and components |
+| Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
+| Driving | [testing](../game/testing.blood), [course](../game/course.blood) | Power band, throttle, grip, steering, course and miniature table |
+| XR | [visor](../game/visor.blood), [headset](../web/headset.js) | Room transforms, hands, tracked poses, locomotion, grabbing, haptics and the tablet |
+| Bridge | [exports](../game/exports.blood), [simulation](../web/simulation.js) | Versioned state transfer, actions, quotes, frame and mesh access |
+| User interface | [controller](../web/controller.js), [screens](../web/screens.js), [display](../web/display.js), [tablet](../web/tablet.js) | Shared work order and action records, DOM, touch and the in-world panel |
+
+## Dependency model
+
+The content compiler evaluates the fitting predicate for every part on every model and checks each graph for cycles. `APPLIES` marks installed components. `START[p]..START[p+1]` is the slice of the `EDGE` array that must be removed before part `p` can come out. `MASK` selects which vehicles use each edge. An engine lid is a prerequisite on a car. A bike may use the seat instead.
+
+Fasteners use a loose-bit mask. An installed part blocks anything below it until fully removed. A removed part can be repaired on the bench, replaced from inventory, balanced or wired. Refitting is legal only after every dependent part is installed and tightened. The last torque stroke changes a refitted component to seated. The tire follows its rim until the tire machine separates it. Consumables follow the drain and refill procedure.
+
+The planner walks to the first accessible prerequisite of a known fault. It can also choose a scan, a test, bench work, reverse assembly, tuning, the dyno or a road test. The guide and manual controls submit the same commands. The game validates the selected vehicle, order, tool, clearance, socket, torque and target before mutation. Mechanical work invalidates a prior test result. Verification and settlement are separate operations.
+
+These rules are intentionally a playable abstraction. Fasteners represent service points, gear sets and wiring are simplified assemblies, and the road is a controlled test strip. Rigid bodies are used for tool release, with explicit constraints and swept movement for service operations. The game avoids requiring a falling screw to be retrieved from outside the player's reach.
+
+## Data flow
+
+1. [tools/generate.mjs](../tools/generate.mjs) compiles [content](../content) into [game/tables.blood](../game/tables.blood). Keep that file checked in. Regeneration is deterministic.
+2. [tools/build.mjs](../tools/build.mjs) compiles `game` to a Wasm dynamic library, bundles the browser host and writes the offline manifest. [web/play.js](../web/play.js) creates one `Simulation` and renderer.
+3. `shop_action` returns a numeric result. The bridge reads durable and derived fields using `shop_read`. `shop_quote` previews a ticket. `shop_meter` returns a small frame buffer of instrumentation, interaction targets and hand poses. `shop_probe` is a ray query. `shop_pose` and `shop_stroke` describe presentation and motion.
+4. The desktop camera produces the same head and ray inputs as a flat Blood XR frame. In headset mode Blood applies the player rig to tracked poses. `world.finish` writes batched instance, draw and event arrays. Both render paths consume the same geometry.
+5. The game uses metres, local +Z toward the vehicle nose and +Y up. An entity's authored pivot, service normal and transformed center determine the tool pose, UI marker and hit region. A focus effect uses an instance parameter so shared materials stay batched.
+
+## Storage and distribution
+
+[web/storage.js](../web/storage.js) stores a versioned array of integer fields per slot. The schema in [content/schema.mjs](../content/schema.mjs) defines the order. Derived telemetry, device poses and current day are reconstructed. Imports validate the outer JSON, field bounds and the fitted model before replacing the active data. Treat field order, catalog indices and action IDs as stable. Add a migration and a fixture when changing save dimensions.
+
+The static host needs to serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and video with range support. All runtime assets are local to the deployment. [tools/offline.mjs](../tools/offline.mjs) hashes game files at build time. The worker installs a complete versioned cache before activation. A waiting update takes over after old tabs close. Art galleries and the movie stay out of the game cache.
+
+The showroom creates a separate Wasm instance only when the viewer approaches the viewport. It uses no save adapter. It draws on demand and stops when out of view. The film uses the same simulation with a deterministic camera path in [tools/sequence.mjs](../tools/sequence.mjs).

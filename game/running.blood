@@ -1,0 +1,117 @@
+/// Wheels turn about their axles while calipers, dampers and lower arms
+/// stay fixed. Profiles are in units of tire radius, suspension in metres.
+namespace mechanic
+
+fn axle_at(b: Body, corner: u64) -> math.Vec3 {
+    let side=if corner%2==0 { -1.0f32 } else { 1.0f32 }
+    v(if b.bike { 0.0 } else { side*(b.wide-b.tire*0.39) },b.tire,if corner<2 { b.axle } else { -b.axle })
+}
+
+fn running_gear(mut w: bxr.World,mut car: Automobile,b: Body) {
+    let r=b.tire
+    let rail=mount(mut car,P_RAIL,v(if b.bike { 0.0 } else { b.wide*0.48 },b.sill+0.082,0.0),0.38,0.078,math.Vec3.NEG_Y)
+    if !b.bike {
+        for s in [-1.0f32,1.0] {
+            let x=s*b.wide*0.48
+            box(mut w,rail,ALLOY,0x717884,v(x,b.sill+0.082,0.0),v(0.118,0.147,b.long*1.88))
+            box(mut w,rail,SATIN,STEEL,v(x,b.sill+0.013,0.0),v(0.145,0.019,b.long*1.64))
+            for k in 0..10u64 {
+                let z=(k.to_f32()-4.5)*b.axle*0.171
+                form(mut w,rail,HEX,ALLOY,LIGHT,v(x-0.044*s,b.sill,z),v(0.013,0.019,0.013))
+            }
+            box(mut w,rail,SATIN,GRAPHITE,v(0.0,b.sill+0.064,s*b.axle),v(b.wide*1.53,0.083,0.136))
+            if b.truck {
+                let leaf=mount(mut car,P_LEAF,v(0.0,b.sill,-b.axle),0.68,0.024,math.Vec3.NEG_Y)
+                for k in 0..4u64 {
+                    let h=0.60-k.to_f32()*0.064
+                    box(mut w,leaf,SATIN,GRAY,v(s*b.wide*0.56,b.sill-k.to_f32()*0.015,-b.axle),v(0.091,0.014,2.0*h))
+                }
+            }
+        }
+    }
+    for j in 0..4u64 {
+        if b.bike && j%2==1 { continue }
+        let side=if j%2==0 { -1.0f32 } else { 1.0f32 }
+        let p=P_WHEEL_FL+j*9
+        let a=axle_at(b,j)
+        let dir=v(side,0.0,0.0)
+        let rot=rz(-side*HALF)
+        let thin=if b.bike { if j<2 { 0.54f32 } else { 0.71f32 } } else { 1.0f32 }
+        let outer=r*thin*0.305
+        let face=a.add(dir.scale(outer))
+        let wheel=mount(mut car,p,a,r*0.68,outer+0.011,dir)
+        let tire=mount(mut car,p+1,a,r,r*thin*0.35,dir)
+        let cal=mount(mut car,p+2,a.add(v(0.0,0.0,r*0.365)),r*0.37,0.042,dir)
+        let pads=mount(mut car,p+3,a.add(v(0.0,0.0,r*0.376)),r*0.245,0.021,dir)
+        let rotor=mount(mut car,p+4,a,r*0.48,0.015,dir)
+        let hub=mount(mut car,p+5,a.sub(dir.scale(0.052)),r*0.212,0.094,dir)
+        let shock=a.sub(dir.scale(if b.bike { -0.11 } else { 0.177 })).add(v(0.0,0.194,0.0))
+        let damper=mount(mut car,p+6,shock,0.23,0.044,dir)
+        let spring=mount(mut car,p+7,shock.add(v(0.0,0.023,0.0)),0.132,0.073,dir)
+        form(mut w,tire,TIRE,RUBBER,0x24272a,a,v(r,r*thin,r),rot)
+        for k in [-1.0f32,1.0] {
+            for rad in [0.705f32,0.886] {
+                form(mut w,tire,RING,RUBBER,0x37393c,a.add(dir.scale(k*0.337*r*thin)),v(rad*r,0.14*r,rad*r),rot)
+            }
+        }
+        let chunky=b.style==SH_TRAIL
+        let n=if chunky { 36u64 } else { 44u64 }
+        for k in 0..n {
+            let t=TAU*k.to_f32()/n.to_f32()
+            let rr=if chunky { r+0.001 } else { r-0.002 }
+            let at=a.add(v(0.0,cs(t)*rr,sn(t)*rr))
+            box(mut w,tire,RUBBER,if chunky { 0x23262a } else { 0x191c21 },at,v(0.49*r*thin,if chunky { 0.026 } else { 0.006 },if chunky { 0.041 } else { 0.009 }),rx(t).mul(ry(0.22)))
+        }
+        form(mut w,wheel,RIM,TRIM,LIGHT,a,v(0.675*r,thin*0.608*r,0.675*r),rot)
+        band(mut w,wheel,MIRROR,WHITE,face,0.643*r,rot)
+        let spokes=if b.bike { 11u64 } else if car.style==1 { 9u64 } else if car.style==2 { 6u64 } else if car.style==3 { 13u64 } else if b.sport { 7u64 } else { 5u64 }
+        let inner=a.add(dir.scale(if b.bike { 0.0 } else { outer*0.63 }))
+        let polished=car.style==1 || b.retro
+        for k in 0..spokes {
+            let t=TAU*k.to_f32()/spokes.to_f32()
+            let at=inner.add(v(0.0,cs(t)*0.39*r,sn(t)*0.39*r))
+            let h=if b.bike || car.style==3 { r*0.054 } else if b.retro { r*0.32 } else { r*0.146 }
+            let q=rx(t).mul(rz(-side*0.123))
+            soft(mut w,wheel,if polished { TRIM } else { HUBCAP },if polished { STEEL } else { 0x424d57 },at,v(if b.bike { 0.082 } else { 0.05 },0.474*r,h),q)
+            if !b.bike && car.style!=3 {
+                box(mut w,wheel,TRIM,LIGHT,at.add(dir.scale(0.025)),v(0.006,0.399*r,0.011),q)
+            }
+        }
+        form(mut w,wheel,DISC,HUBCAP,GRAPHITE,inner,v(0.241*r,0.069,0.241*r),rot)
+        cylinder(mut w,wheel,TRIM,LIGHT,face,r*0.105,0.022,rot)
+        cylinder(mut w,wheel,ENAMEL,RED,face.add(dir.scale(0.012)),r*0.064,0.008,rot)
+        for i in 0..bolts(b.id,p) {
+            let t=i.to_f32()*TAU/bolts(b.id,p).to_f32()
+            let at=if b.bike { face } else { face.add(v(side*0.002,cs(t)*r*0.174,side*sn(t)*r*0.174)) }
+            car.lugs[6*j+i]=piece(mut w,wheel,HEX,ALLOY,STEEL,at,v(0.011,0.021,0.011),rot)
+        }
+        form(mut w,rotor,DISC,ALLOY,STEEL,a.add(dir.scale(if b.bike { 0.058 } else { 0.0 })),v(r*0.479,0.024,r*0.479),rot)
+        band(mut w,rotor,TRIM,LIGHT,a.add(dir.scale(0.014)),r*0.443,rot)
+        for k in 0..14u64 {
+            let t=k.to_f32()*TAU/14.0
+            cylinder(mut w,rotor,ROUGH,BLACK,a.add(v(0.014*side,r*0.387*cs(t),r*0.387*sn(t))),0.005,0.003,rot)
+        }
+        soft(mut w,cal,ENAMEL,RED,a.add(v(0.0,0.0,0.406*r)),v(0.101,0.208,0.085))
+        for k in [-1.0f32,1.0] {
+            soft(mut w,pads,ROUGH,0x705035,a.add(v(k*0.027,0.0,0.38*r)),v(0.023,0.151,0.072))
+            form(mut w,cal,HEX,ALLOY,LIGHT,a.add(v(0.051*side,k*0.063,0.401*r)),v(0.012,0.016,0.012),rot)
+        }
+        cylinder(mut w,hub,ALLOY,GRAY,a.sub(dir.scale(0.06)),0.058,0.161,rot)
+        cylinder(mut w,hub,TRIM,STEEL,a.add(dir.scale(0.027)),0.034,0.047,rot)
+        let q=if b.bike { rx(if j<2 { -0.355 } else { 0.273 }) } else { rz(side*0.144) }
+        let up=q.mul_vec3(math.Vec3.Y)
+        let top=if b.bike && j<2 { 0.583f32 } else { 0.233f32 }
+        rod(mut w,damper,TRIM,LIGHT,shock,shock.add(up.scale(top)),0.025)
+        rod(mut w,damper,ALLOY,GRAY,shock.sub(up.scale(0.224)),shock,0.044)
+        let foot=shock.sub(up.scale(0.079))
+        cylinder(mut w,damper,SATIN,GRAPHITE,foot,0.082,0.022,q)
+        form(mut w,spring,HELIX,ENAMEL,if b.sport { AMBER } else { RED },shock.add(up.scale(0.042)),v(0.072,0.041,0.072),q)
+        if !b.bike {
+            let arm=mount(mut car,p+8,a.sub(dir.scale(0.324)),0.32,0.045,math.Vec3.NEG_Y)
+            for k in [-1.0f32,1.0] {
+                rod(mut w,arm,SATIN,GRAY,a.sub(dir.scale(0.157)),a.add(v(-side*0.529,-0.052,k*0.21)),0.028)
+            }
+        }
+        shadow(mut w,car.shadows,v(a.x,0.014,a.z),0.81*thin,1.22)
+    }
+}

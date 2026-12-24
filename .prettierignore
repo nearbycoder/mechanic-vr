@@ -1,0 +1,9 @@
+.work
+.blood
+vendor
+dist
+public
+game
+node_modules
+package-lock.json
+docs/art-direction.md

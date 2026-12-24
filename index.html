@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Mechanic VR — Open-source automotive simulator</title>
+    <meta
+      name="description"
+      content="Open your own repair shop. Diagnose faults, rebuild engines, restore cars and test your work in a browser with WebXR, touch or a mouse. Free and open source."
+    />
+    <meta name="theme-color" content="#0b0c0e" />
+    <meta property="og:title" content="Mechanic VR" />
+    <meta
+      property="og:description"
+      content="Take a rusty barn find from its first inspection to its first drive. An open-source workshop powered by Blood XR."
+    />
+    <meta property="og:image" content="https://nearbycoder.github.io/mechanic-vr/art/garage.webp" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="art/garage.webp" as="image" fetchpriority="high" />
+    <link rel="preload" href="fonts/anton-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/inter-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="fonts/barlow-condensed-900-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="web/brand.css" />
+    <link rel="stylesheet" href="web/site.css" />
+    <script type="module" src="web/site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#overview">Skip to content</a>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="gh" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .56C5.5.56.23 5.83.23 12.33a11.77 11.77 0 0 0 8.05 11.16c.59.11.8-.26.8-.57v-2.18c-3.28.72-3.96-1.39-3.96-1.39-.54-1.36-1.31-1.72-1.31-1.72-1.07-.73.08-.72.08-.72 1.18.08 1.81 1.21 1.81 1.21 1.05 1.81 2.75 1.29 3.42.99.11-.76.41-1.28.75-1.58-2.61-.3-5.36-1.31-5.36-5.82 0-1.29.46-2.34 1.21-3.16-.12-.3-.52-1.5.12-3.12 0 0 .99-.32 3.24 1.2a11.37 11.37 0 0 1 5.9 0c2.24-1.52 3.23-1.2 3.23-1.2.64 1.62.24 2.82.12 3.12.75.82 1.21 1.87 1.21 3.16 0 4.52-2.75 5.52-5.38 5.81.43.37.8 1.08.8 2.18v3.22c0 .31.21.69.81.57a11.77 11.77 0 0 0 8.01-11.16C23.78 5.83 18.5.56 12 .56Z"
+        />
+      </symbol>
+      <symbol id="reel" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" stroke="currentColor" fill="none" stroke-width="1.65" />
+        <path d="M10 7.6V16.4L17 12Z" fill="currentColor" />
+      </symbol>
+    </svg>
+    <header class="site-head">
+      <div class="wrap bar">
+        <a class="brand" href="#overview" aria-label="Mechanic VR home"
+          ><img src="assets/icon.svg" alt="" /><b>Mechanic <em>VR</em></b></a
+        >
+        <nav id="navigation" aria-label="Main">
+          <a href="#overview" aria-current="location">Overview</a>
+          <a href="#gameplay">Gameplay</a>
+          <a href="#vehicles">Vehicles</a>
+          <a href="#workshop">Workshop</a>
+          <a href="#modes">Game modes</a>
+          <a class="mobile-link" href="https://github.com/nearbycoder/mechanic-vr"
+            >GitHub <span data-icon="enter" data-size="16"></span
+          ></a>
+        </nav>
+        <div class="bar-right">
+          <a class="source" href="https://github.com/nearbycoder/mechanic-vr" target="_blank" rel="noopener"
+            ><svg width="20" height="20" aria-hidden="true"><use href="#gh" /></svg>GitHub
+            <span data-icon="enter" data-size="14"></span
+          ></a>
+          <a class="action red" href="play.html"><span data-icon="play" data-size="15"></span>Play now</a>
+          <button
+            class="menu"
+            aria-expanded="false"
+            aria-controls="navigation"
+            aria-label="Open navigation"
+            id="menu"
+            data-icon="menu"
+            data-size="26"
+          ></button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section id="overview" class="hero" aria-labelledby="main-title">
+        <div class="art" id="art">
+          <img
+            src="art/garage.webp"
+            alt="A crimson Raven 440 with its hood open under the shop lights"
+            width="1821"
+            height="864"
+            fetchpriority="high"
+            class="active"
+          />
+          <img
+            data-src="art/truck.webp"
+            alt="A rusted Orchard pickup in a sunlit barn"
+            width="1821"
+            height="864"
+          />
+          <img
+            data-src="art/corsa.webp"
+            alt="A yellow Corsa 88 strapped onto the dynamometer"
+            width="1821"
+            height="864"
+          />
+        </div>
+        <div class="wrap hero-inside">
+          <div class="pitch">
+            <div class="eyebrow"><i class="slashes" aria-hidden="true"></i>Powered by Blood XR</div>
+            <h1 id="main-title">Mechanic <em>VR</em></h1>
+            <p>
+              Run your own repair shop. Diagnose faults, rebuild engines, and restore cars in this open‑source
+              VR simulator.
+            </p>
+            <div class="hero-actions">
+              <a class="action red" href="play.html"><span data-icon="play" data-size="19"></span>Play now</a>
+              <button class="action watch" data-film="0">
+                <svg width="22" height="22" aria-hidden="true"><use href="#reel" /></svg>Watch gameplay
+              </button>
+            </div>
+            <ul class="platforms" aria-label="WebXR browser targets">
+              <li>
+                <svg width="25" height="19" viewBox="0 0 32 22" aria-hidden="true">
+                  <path
+                    d="M15 8.8C11.8 3.7 10.1 2.6 7.9 2.6 4.1 2.6 1.6 9.5 1.6 14.2c0 3.8 1.6 5.4 4.3 5.4 2.6 0 4.5-2.5 6.7-6.3l3-5.1c2.2-3.6 4.4-5.6 7.3-5.6 4.3 0 7.5 5.7 7.5 12.1 0 3.1-1.4 4.9-4 4.9-2.4 0-4.1-1.2-7.1-5.5L15 8.8Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3.2"
+                    stroke-linecap="round"
+                  /></svg
+                >Meta Quest 3 / 3S
+              </li>
+              <li>
+                <svg width="22" height="18" viewBox="0 0 26 20" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    fill-rule="evenodd"
+                    d="M.4 17a12.7 12.7 0 0 1 6-10.6L4 2.3a.72.72 0 1 1 1.26-.73l2.41 4.15a13.2 13.2 0 0 1 10.7 0l2.38-4.15a.72.72 0 0 1 1.26.73l-2.38 4.1a12.67 12.67 0 0 1 6 10.6H.4Zm6.8-3.4a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 1 0 0 2.4Zm11.6 0a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 1 0 0 2.4Z"
+                  /></svg
+                >Android XR
+              </li>
+              <li><span data-icon="xr" data-size="24"></span>WebXR</li>
+            </ul>
+          </div>
+          <div class="slide-controls" role="group" aria-label="Featured vehicles">
+            <button
+              id="prev-art"
+              class="circle"
+              aria-label="Previous vehicle artwork"
+              data-icon="left"
+              data-size="19"
+            ></button>
+            <button
+              id="next-art"
+              class="circle"
+              aria-label="Next vehicle artwork"
+              data-icon="right"
+              data-size="19"
+            ></button>
+            <div class="ticks">
+              <span id="slide-no">01</span>
+              <div>
+                <button data-slide="0" aria-label="Raven 440" aria-pressed="true"></button>
+                <button data-slide="1" aria-label="Orchard" aria-pressed="false"></button>
+                <button data-slide="2" aria-label="Corsa 88" aria-pressed="false"></button>
+              </div>
+              03
+            </div>
+          </div>
+          <a class="badge" id="featured" aria-live="polite" href="play.html?mode=1&amp;vehicle=0">
+            <span id="art-name">1971 Morrow Raven 440</span>
+            <span id="art-spec">V8 &nbsp; / &nbsp; 368 HP &nbsp; / &nbsp; RWD</span>
+          </a>
+        </div>
+      </section>
+      <section id="gameplay" class="rule dark">
+        <div class="wrap section">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">Gameplay</div>
+              <h2>Inside the garage</h2>
+            </div>
+            <button class="watch-link" data-film="0">
+              <svg width="22" height="22" aria-hidden="true"><use href="#reel" /></svg>Full gameplay reel
+              <span>00:27</span>
+            </button>
+          </div>
+          <div class="scenes">
+            <button class="scene" data-film="2.9">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/intake.webp"
+                  alt="Air cleaner and bright valve covers under the hood"
+                /><i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Trace the fault</h3>
+              <p>
+                Start with a driver’s complaint. Read the codes, check the wiring and test a suspect part at
+                the bench.
+              </p>
+            </button>
+            <button class="scene" data-film="7.7">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/impact.webp"
+                  alt="An impact wrench removing the front wheel"
+                /><i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Get your hands dirty</h3>
+              <p>
+                Break the lugs loose, pull the caliper and change the pads. Every bolt has its place in the
+                rebuild.
+              </p>
+            </button>
+            <button class="scene" data-film="20.8">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/rollers.webp"
+                  alt="A red fastback running on the dynamometer"
+                /><i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Prove the repair</h3>
+              <p>
+                Watch the power curve climb on the dyno. Then take the car out for a slalom or a run on
+                gravel.
+              </p>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="vehicles" class="rule">
+        <div class="wrap section">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">Interactive showroom</div>
+              <h2>Meet the fleet</h2>
+            </div>
+            <div class="pair">
+              <span id="fleet-index" class="counter"></span
+              ><button
+                data-car-step="-1"
+                class="circle"
+                aria-label="Previous vehicle"
+                data-icon="prev"
+              ></button
+              ><button data-car-step="1" class="circle" aria-label="Next vehicle" data-icon="next"></button>
+            </div>
+          </div>
+          <div class="fleet">
+            <div class="viewer" id="viewer">
+              <img src="media/car-0.webp" alt="" id="preview" loading="lazy" />
+              <canvas
+                id="turntable"
+                tabindex="0"
+                aria-label="Interactive vehicle. Drag or press arrow keys to turn."
+                hidden
+              ></canvas>
+              <div class="v-controls">
+                <span class="drag" id="hint"><span data-icon="rotate"></span> Drag to rotate</span>
+                <button data-look="open" aria-pressed="false">
+                  <span data-icon="motor" data-size="17"></span><span>Hood</span>
+                </button>
+                <button data-look="explode" aria-pressed="false">
+                  <span data-icon="parts" data-size="17"></span><span>Exploded</span>
+                </button>
+                <button
+                  data-look="reset"
+                  aria-label="Reset camera and vehicle"
+                  data-icon="focus"
+                  data-size="18"
+                ></button>
+              </div>
+            </div>
+            <div class="fleet-text">
+              <div aria-live="polite">
+                <div class="spec-line" id="car-make"></div>
+                <h3 id="car-name"></h3>
+                <p id="car-story"></p>
+                <dl id="specs"></dl>
+              </div>
+              <div class="swatches" id="paint" role="group" aria-label="Showroom paint"></div>
+              <a class="action red" id="sandbox" href="play.html?mode=1&amp;vehicle=0"
+                ><span data-icon="play" data-size="16"></span>Open in sandbox</a
+              >
+            </div>
+          </div>
+          <div class="strip" id="cars" role="group" aria-label="Vehicle gallery"></div>
+        </div>
+      </section>
+      <section class="restoration rule" aria-labelledby="before-title">
+        <div class="wrap section split">
+          <div>
+            <div class="kicker">Restoration</div>
+            <h2 id="before-title">A second life</h2>
+            <p>
+              The 1956 Durand Orchard has spent decades in a barn. Weld the frame, sand the old finish back
+              and bring out the shine in its chrome.
+            </p>
+            <a class="action" href="play.html?mode=2"
+              >Browse restoration jobs <span data-icon="next" data-size="18"></span
+            ></a>
+          </div>
+          <figure>
+            <div id="compare" class="comparison">
+              <img src="art/restored.webp" alt="Restored teal pickup" loading="lazy" />
+              <img
+                src="art/truck.webp"
+                alt="The same truck before restoration"
+                loading="lazy"
+                class="before"
+              />
+              <span class="corner">Before</span><span class="corner after">After</span>
+              <div class="divider">
+                <span><i data-icon="left" data-size="14"></i><i data-icon="right" data-size="14"></i></span>
+              </div>
+              <input
+                id="reveal"
+                type="range"
+                min="0"
+                max="100"
+                value="48"
+                aria-label="Reveal before and after restoration"
+              />
+            </div>
+            <figcaption>Durand Orchard &nbsp; / &nbsp; Restoration concept art</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="workshop" class="rule">
+        <div class="wrap section">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">Workshop</div>
+              <h2>Make the shop yours</h2>
+            </div>
+          </div>
+          <div class="space">
+            <figure>
+              <img
+                loading="lazy"
+                id="room"
+                src="media/shop-0.webp"
+                alt="The starter bay with crimson tool cabinets"
+                width="1152"
+                height="648"
+              />
+            </figure>
+            <div class="shop-options">
+              <h3>Garage preview</h3>
+              <div class="choices" id="spaces" role="group" aria-label="Garage upgrades">
+                <button data-space="0" aria-pressed="true">
+                  <span data-icon="home"></span>Starter bay<i></i>
+                </button>
+                <button data-space="1" aria-pressed="false">
+                  <span data-icon="lift"></span>Second lift<i></i>
+                </button>
+                <button data-space="2" aria-pressed="false">
+                  <span data-icon="star"></span>Full workshop<i></i>
+                </button>
+              </div>
+              <div aria-live="polite" class="swatch-label">
+                Cabinet finish<span id="trim-name">Crimson</span>
+              </div>
+              <div class="swatches" id="trims" role="group" aria-label="Cabinet finish"></div>
+            </div>
+          </div>
+          <div class="section-heading subsection">
+            <div>
+              <div class="kicker">Equipment</div>
+              <h3>Tools of the trade</h3>
+            </div>
+            <div class="pair">
+              <button data-tools="-1" class="circle" aria-label="Previous tools" data-icon="prev"></button>
+              <button data-tools="1" class="circle" aria-label="More tools" data-icon="next"></button>
+            </div>
+          </div>
+          <div class="strip" id="tools" aria-label="Equipment gallery" role="group"></div>
+        </div>
+      </section>
+      <section id="modes" class="rule dark">
+        <div class="wrap section">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">Game modes</div>
+              <h2>Pick your next job</h2>
+            </div>
+          </div>
+          <div class="mode-browser">
+            <div class="choices" id="mode-list" role="group" aria-label="Game modes"></div>
+            <div class="mode" id="demo" aria-live="polite">
+              <img loading="lazy" id="mode-still" src="media/mode-0.webp" alt="" />
+              <div>
+                <h3 id="mode-name">Career</h3>
+                <p id="mode-description"></p>
+                <a class="action red" href="play.html?mode=0" id="mode-link"
+                  ><span data-icon="play" data-size="16"></span>Play career</a
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="help" class="rule">
+        <div class="wrap section split questions">
+          <div>
+            <div class="kicker">Before you start</div>
+            <h2>In the driver’s seat</h2>
+          </div>
+          <div>
+            <details open>
+              <summary>Can I play without a headset?</summary>
+              <p>
+                Yes. Open the game in a WebGL 2 browser. Drag to orbit, scroll or pinch to zoom, and tap parts
+                to inspect them. The service tablet has the controls for every repair.
+              </p>
+            </details>
+            <details>
+              <summary>How do I enter VR?</summary>
+              <p>
+                Open this site in a WebXR browser on a Quest 3, Quest 3S or Android XR headset. Choose Play
+                now, then Enter VR and allow immersive access. Use the tablet to move the car, adjust reach
+                and calibrate your seated height. Controller and hand support varies by browser.
+              </p>
+            </details>
+            <details>
+              <summary>What should I do first?</summary>
+              <p>
+                The first driver reports dim lights and a clicking starter. Run the scan, raise the hood and
+                test the battery. Keep guidance on for tool selection and repair instructions. You can switch
+                to manual work in Settings.
+              </p>
+            </details>
+            <details>
+              <summary>Where is my progress saved?</summary>
+              <p>
+                Your career and sandbox are saved separately in this browser. Under Settings, export a save
+                before clearing site data or switching devices. Import it on the other device to continue.
+              </p>
+            </details>
+            <details>
+              <summary>How can I contribute?</summary>
+              <p>
+                The Blood game code, WebXR host, vehicle definitions and assets are available on
+                <a href="https://github.com/nearbycoder/mechanic-vr">GitHub</a>. The
+                <a href="https://github.com/nearbycoder/mechanic-vr/blob/main/CONTRIBUTING.md"
+                  >contributor guide</a
+                >
+                covers local builds, tests and adding content.
+              </p>
+            </details>
+          </div>
+        </div>
+      </section>
+      <section class="end rule">
+        <div class="wrap section">
+          <div class="eyebrow"><i class="slashes" aria-hidden="true"></i>Free and open source</div>
+          <h2>Open your garage</h2>
+          <div class="hero-actions">
+            <a class="action red" href="play.html"><span data-icon="play" data-size="17"></span>Play now</a
+            ><a class="action" href="https://github.com/nearbycoder/mechanic-vr"
+              ><svg width="19" height="19" aria-hidden="true"><use href="#gh" /></svg>View source</a
+            >
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="rule">
+      <div class="wrap">
+        <a class="brand" href="#overview"
+          ><img src="assets/icon.svg" alt="" /><b>Mechanic <em>VR</em></b></a
+        >
+        <span>Built with Blood XR</span>
+        <nav aria-label="Footer">
+          <a href="#help">FAQ</a
+          ><a href="https://github.com/nearbycoder/mechanic-vr/blob/main/LICENSE">License</a
+          ><a href="https://github.com/nearbycoder/mechanic-vr">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+    <dialog id="film" aria-label="Mechanic VR gameplay reel">
+      <div class="dialog-head">
+        <span class="kicker">Gameplay reel</span
+        ><button class="circle" aria-label="Close video" data-close data-icon="close"></button>
+      </div>
+      <video controls playsinline preload="none" poster="media/mode-0.webp">
+        <source src="media/workshop.mp4" type="video/mp4" />
+        <track kind="captions" label="English" src="media/workshop.vtt" srclang="en" />
+      </video>
+      <div class="chapters">
+        <button data-film="0">Garage</button><button data-film="5.1">Tools</button
+        ><button data-film="10.1">Exploded view</button><button data-film="14.1">Restoration</button
+        ><button data-film="20.8">Testing</button>
+      </div>
+    </dialog>
+    <dialog id="tool" aria-labelledby="tool-name">
+      <div class="dialog-head">
+        <span class="kicker" id="tool-no">Equipment</span
+        ><button class="circle" data-close aria-label="Close tool" data-icon="close"></button>
+      </div>
+      <img id="tool-image" alt="" />
+      <div class="tool-info">
+        <div>
+          <h3 id="tool-name"></h3>
+          <p id="tool-help"></p>
+        </div>
+        <div class="pair">
+          <button data-tool-step="-1" class="circle" aria-label="Previous tool" data-icon="prev"></button
+          ><button data-tool-step="1" class="circle" aria-label="Next tool" data-icon="next"></button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

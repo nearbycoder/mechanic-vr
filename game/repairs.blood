@@ -1,0 +1,197 @@
+/// Each loose bit is a real fastener. ON_BENCH unlocks deeper components,
+/// REFIT locks them again, and zero loose bits completes the installation.
+namespace mechanic
+
+fn invalidate(mut s: Shop) { s.verified=0; s.road=0 }
+
+fn diagnose(mut s: Shop,p: u64) -> u64 {
+    if s.tool!=PART_TEST[p] { return ERR_WRONG_TEST }
+    if s.parts[p].known!=1 { s.tests+=1 }
+    s.parts[p].known=1
+    ERR_OK
+}
+
+fn scan(mut s: Shop) -> u64 {
+    if s.mode==MYSTERY { return ERR_DIAGNOSTIC }
+    if s.tool!=T_SCANNER { return ERR_TOOL }
+    s.scanned=1
+    let count: u64=0
+    for i in 0..PARTS {
+        if s.parts[i].health>0 && s.parts[i].health<BAD && s.parts[i].known!=1 {
+            if count<2 || i==s.target { s.parts[i].known=2; count+=1 }
+        }
+    }
+    ERR_OK
+}
+
+fn check_tool(s: Shop, p: u64, step: u64) -> u64 {
+    let expected=tool_for(s,p,step)
+    let impact=step==STEP_REMOVE && expected==T_RATCHET && s.tool==T_IMPACT
+    if impact {
+        if !free_play(s) && !upgrade(s,0) { return ERR_LOCKED }
+    } else if s.tool!=expected { return ERR_TOOL }
+    if (step==STEP_TIGHTEN || step==STEP_REMOVE) && PART_SOCKET[p]>0 && s.socket!=PART_SOCKET[p] { return ERR_SOCKET }
+    if step==STEP_TIGHTEN && PART_NM[p]>0 {
+        if s.torque>PART_NM[p]+2 { return ERR_OVER }
+        if s.torque+2<PART_NM[p] { return ERR_TORQUE }
+    }
+    ERR_OK
+}
+
+fn unbolt(mut s: Shop, p: u64, b: u64) -> u64 {
+    let d=s.parts[p]
+    if d.state==ON_BENCH || b>=bolts(s.vehicle,p) { return ERR_INVALID }
+    if obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
+    if flag(d.loose,b) { return ERR_DONE }
+    let problem=check_tool(s,p,STEP_REMOVE)
+    if problem!=ERR_OK { return problem }
+    s.parts[p].loose|=bit(b)
+    s.parts[p].state=ON_CAR
+    invalidate(mut s)
+    ERR_OK
+}
+
+fn remove_part(mut s: Shop,p: u64) -> u64 {
+    let d=s.parts[p]
+    if d.state==ON_BENCH || p>=P_RAIL { return ERR_INVALID }
+    if obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
+    if d.loose!=all_bolts(s.vehicle,p) { return ERR_LOOSE }
+    let problem=check_tool(s,p,STEP_PULL)
+    if problem!=ERR_OK { return problem }
+    s.parts[p].state=ON_BENCH
+    if s.mode!=MYSTERY { s.parts[p].known=1 }
+    if PART_REPAIR[p]==T_BALANCER { s.parts[p].balanced=0 }
+    // Looking under a cover can expose another failed part on the same assembly.
+    if s.mode!=MYSTERY {
+        for j in 0..PARTS {
+            if s.parts[j].known==0 && s.parts[j].health>0 && s.parts[j].health<BAD &&
+                START[j+1]>START[j] && obstruction(s,j)==NO_PART { s.parts[j].known=2 }
+        }
+    }
+    invalidate(mut s)
+    ERR_OK
+}
+
+fn seat_part(mut s: Shop,p: u64) -> u64 {
+    let d=s.parts[p]
+    if d.state!=ON_BENCH { return ERR_SEATED }
+    if underneath(s,p)!=NO_PART { return ERR_MOUNT }
+    if d.balanced==0 || d.work!=0 { return ERR_BENCH }
+    let problem=check_tool(s,p,STEP_SEAT)
+    if problem!=ERR_OK { return problem }
+    s.parts[p].state=if d.loose==0 { ON_CAR } else { REFIT }
+    invalidate(mut s)
+    ERR_OK
+}
+
+fn tighten(mut s: Shop,p: u64,b: u64) -> u64 {
+    let d=s.parts[p]
+    if d.state==ON_BENCH || b>=bolts(s.vehicle,p) { return ERR_INVALID }
+    if !flag(d.loose,b) { return ERR_DONE }
+    if underneath(s,p)!=NO_PART { return ERR_MOUNT }
+    if strict(s) && b!=next_bolt(s,p,true) { return ERR_ORDER }
+    let problem=check_tool(s,p,STEP_TIGHTEN)
+    if problem!=ERR_OK { return problem }
+    s.parts[p].loose^=bit(b)
+    s.parts[p].state=if s.parts[p].loose==0 { ON_CAR } else { REFIT }
+    invalidate(mut s)
+    ERR_OK
+}
+
+fn repaired(mut s: Shop,p: u64,health: u64) {
+    if s.parts[p].health<BAD || (s.mode==PERSONAL && s.parts[p].health<85) { s.service+=1 }
+    s.parts[p].health=high(health,s.parts[p].health)
+    s.parts[p].known=1
+    s.parts[p].work=0
+    invalidate(mut s)
+}
+
+fn order_part(mut s: Shop, p: u64) -> u64 {
+    if p>=P_RAIL || PART_FAULT[p]==0 { return ERR_INVALID }
+    if s.parts[p].stock>=99 { return ERR_FULL }
+    if free_play(s) { return ERR_OK }
+    let total=price(s,p)
+    if !cost(mut s,total) { return ERR_CASH }
+    s.parts[p].stock+=1
+    ERR_OK
+}
+
+fn replace_part(mut s: Shop,p: u64) -> u64 {
+    if s.parts[p].state!=ON_BENCH { return ERR_INSTALLED }
+    if !free_play(s) {
+        if s.parts[p].stock==0 { return ERR_STOCK }
+        s.parts[p].stock-=1
+    }
+    repaired(mut s,p,100)
+    ERR_OK
+}
+
+/// The three probes permute live, return and signal. Each contact may be
+/// completed in any order, and an incorrect connection never consumes a part.
+fn pin_to(s: Shop,source: u64) -> u64 {
+    (source*(1+(s.seed/5)%2) + 1+(s.seed%3))%3
+}
+
+fn bench(mut s: Shop,op: u64,p: u64,a: u64,b: u64) -> u64 {
+    if s.parts[p].state!=ON_BENCH { return ERR_INSTALLED }
+    if s.mode==MYSTERY && s.parts[p].known!=1 { return ERR_INSPECT }
+    if op==DO_REPLACE { return replace_part(mut s,p) }
+    if s.tool!=PART_REPAIR[p] { return ERR_TOOL }
+    if op==DO_PIN && p==P_WIRING {
+        if a>=3 || b>=3 || pin_to(s,a)!=b { return ERR_PIN }
+        s.parts[p].pins |= bit(a)
+        if s.parts[p].pins==7 { repaired(mut s,p,99) }
+        return ERR_OK
+    }
+    if op==DO_BALANCE && PART_REPAIR[p]==T_BALANCER {
+        if (s.seed*3+p+4)%8!=a || b!=5*(1+(s.seed+p*11)%8) { return ERR_WEIGHT }
+        s.parts[p].balanced=1
+        repaired(mut s,p,96)
+        return ERR_OK
+    }
+    if op!=DO_FIX || p==P_WIRING || PART_REPAIR[p]==T_BALANCER { return ERR_INVALID }
+    // A dry, damaged casting takes a second pass. Buying new skips this work.
+    if PART_REPAIR[p]==T_WASHER && s.parts[p].work==0 && !upgrade(s,1) && !free_play(s) {
+        s.parts[p].work=1
+        invalidate(mut s)
+        return ERR_OK
+    }
+    let quality=if PART_REPAIR[p]==T_FUNNEL { 100u64 } else if upgrade(s,1) { 97u64 } else { 86u64 }
+    repaired(mut s,p,quality)
+    ERR_OK
+}
+
+fn bodywork(mut s: Shop,p: u64) -> u64 {
+    let step=procedure(s,p,true)
+    if step==STEP_LIFT { return ERR_LIFT }
+    if s.tool!=tool_for(s,p,step) { return ERR_TOOL }
+    if p==P_FINISH && s.finish==0 {
+        s.finish=1; s.parts[p].health=45; s.parts[p].known=1
+        invalidate(mut s)
+        return ERR_OK
+    }
+    if p==P_FINISH { s.finish=0; s.paint=s.colorPick; s.sprayed=1 }
+    if p==P_DETAIL { s.detail=1 }
+    if p==P_RAIL { s.weld=1 }
+    repaired(mut s,p,100)
+    ERR_OK
+}
+
+fn service(mut s: Shop,op: u64,a: u64,b: u64) -> u64 {
+    let p=s.selected
+    if p>=PARTS || !fitted(s.vehicle,p) { return ERR_MISSING }
+    if op==DO_TEST { return diagnose(mut s,p) }
+    if op==DO_SCAN { return scan(mut s) }
+    if op==DO_BUY {
+        if a>=PARTS || !fitted(s.vehicle,a) { return ERR_MISSING }
+        return order_part(mut s,a)
+    }
+    if op==DO_FIX && p>=P_RAIL { return bodywork(mut s,p) }
+    if op==DO_FIX || op==DO_PIN || op==DO_BALANCE || op==DO_REPLACE { return bench(mut s,op,p,a,b) }
+    if s.lift==0 && PART_LIFT[p]>0 { return ERR_LIFT }
+    if op==DO_REMOVE { return unbolt(mut s,p,a) }
+    if op==DO_PULL { return remove_part(mut s,p) }
+    if op==DO_SEAT { return seat_part(mut s,p) }
+    if op==DO_TIGHTEN { return tighten(mut s,p,a) }
+    ERR_INVALID
+}

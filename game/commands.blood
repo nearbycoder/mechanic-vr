@@ -1,0 +1,117 @@
+/// All inputs go through this boundary, including the physical tools, in-game
+/// service tablet, keyboard shortcuts and automated players.
+namespace mechanic
+
+fn equip(mut s: Shop, p: u64, step: u64) {
+    s.tool=tool_for(s,p,step)
+    if PART_SOCKET[p]!=0 { s.socket=PART_SOCKET[p] }
+    if PART_NM[p]!=0 { s.torque=PART_NM[p] }
+}
+
+fn set_part(mut s: Shop,p: u64) -> u64 {
+    if p>=PARTS || !fitted(s.vehicle,p) { return ERR_MISSING }
+    s.selected=p
+    ERR_OK
+}
+
+fn modify(mut s: Shop,op: u64,a: u64) -> u64 {
+    if op==DO_PAINT && a<PAINTS { s.colorPick=a; return ERR_OK }
+    if op==DO_WHEEL_STYLE && a<4 { s.wheels=a; return ERR_OK }
+    if op==DO_STRIPE && a<4 { s.stripe=a; return ERR_OK }
+    if op==DO_SPOILER && a<3 { s.spoiler=a; return ERR_OK }
+    if op==DO_TUNE && a<=100 { s.tune=a; invalidate(mut s); return ERR_OK }
+    if op==DO_STAGE && a<=3 {
+        if a>1 && !upgrade(s,3) && !free_play(s) { return ERR_LOCKED }
+        if a>s.stage && !cost(mut s,180*(a-s.stage)) { return ERR_CASH }
+        s.stage=a; invalidate(mut s)
+        return ERR_OK
+    }
+    ERR_INVALID
+}
+
+fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
+    if op==DO_DAY && a>0 && a<1000000 { s.today=a; return ERR_OK }
+    if op==DO_OPTIONS && a<65536 { s.settings=a; return ERR_OK }
+    if op==DO_HEIGHT && a<=100 { s.height=a; return ERR_OK }
+    if op==DO_REACH && a>=50 && a<=200 { s.reach=a; return ERR_OK }
+    if op==DO_ABANDON {
+        if s.active==0 { return ERR_NO_JOB }
+        s.active=0; s.parked=0; s.view=0; s.lift=0
+        r=Stand {}
+        return ERR_OK
+    }
+    if op==DO_ACCEPT { return accept(mut s,a,b) }
+    if op==DO_OWN_JOB { return accept(mut s,PERSONAL,a) }
+    if op==DO_DECOR || op==DO_UPGRADE || op==DO_SEARCH || op==DO_BUY_CAR || op==DO_SELL ||
+        op==DO_NEXT_DAY || op==DO_SHUFFLE { return business(mut s,op,a,b) }
+    if s.active==0 { return ERR_NO_JOB }
+    if op==DO_PARK {
+        s.view=0; s.focus=0; s.bench=0
+        r=Stand {}
+        return ERR_OK
+    }
+    if s.limit>0 && s.seconds>=s.limit { return ERR_LATE }
+    if op==DO_FINISH { return finish_job(mut s,a) }
+    if op==DO_FUEL {
+        if a>100 || b>200 || c>100 { return ERR_INVALID }
+        r.throttle=a.to_f32()/100.0
+        r.steering=b.to_f32()/100.0-1.0
+        r.brake=c.to_f32()/100.0
+        return ERR_OK
+    }
+    if op==DO_DYNO || op==DO_DRIVE { return begin_test(mut s,mut r,if op==DO_DYNO { DYNO } else { TRACK },a) }
+    if s.view==DYNO || s.view==TRACK { return ERR_UNDER }
+    if op==DO_TOOL {
+        if a>=TOOLS { return ERR_INVALID }
+        if a==T_IMPACT && !upgrade(s,0) && !free_play(s) { return ERR_LOCKED }
+        s.tool=a
+        return ERR_OK
+    }
+    if op==DO_SETTING && a<=32 && b<=200 { s.socket=a; s.torque=b; return ERR_OK }
+    if op==DO_VIEW && a<=11 && a!=DYNO && a!=TRACK {
+        s.view=a; s.focus=lowest(b,1); s.bench=lowest(c,1)
+        return ERR_OK
+    }
+    if op==DO_LIFT && a<=3 {
+        if s.tool!=T_LIFT { return ERR_TOOL }
+        s.lift=a
+        return ERR_OK
+    }
+    if op==DO_SELECT { return set_part(mut s,a) }
+    if op==DO_ASSIST {
+        let x=status(s)
+        if a==0 { s.selected=x.targetPart; equip(mut s,x.targetPart,x.next) }
+        else { equip(mut s,s.selected,x.selectedStep) }
+        return ERR_OK
+    }
+    if op==DO_CUSTOM_FAULT && free_play(s) && a<PARTS && fitted(s.vehicle,a) && PART_FAULT[a]!=0 {
+        s.parts[a].health=12+(a*7)%37; s.parts[a].known=0; s.parts[a].pins=0; s.parts[a].work=0
+        s.target=a; s.scanned=0
+        invalidate(mut s)
+        return ERR_OK
+    }
+    if op==DO_PAINT || op==DO_STAGE || op==DO_TUNE || op==DO_WHEEL_STYLE || op==DO_STRIPE || op==DO_SPOILER {
+        return modify(mut s,op,a)
+    }
+    service(mut s,op,a,b)
+}
+
+fn valid(s: Shop) -> bool {
+    if s.vehicle>=MODELS || s.selected>=PARTS || s.mode>PERSONAL || s.active>1 || s.lift>3 || s.tool>=TOOLS ||
+       s.view>11 || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
+       s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
+       s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
+       (s.target!=NO_PART && s.target>=PARTS) || s.offer>=MODELS { return false }
+    if s.active!=0 && !fitted(s.vehicle,s.selected) { return false }
+    for i in 0..PARTS {
+        let p=s.parts[i]
+        if p.health>100 || p.known>2 || p.state>REFIT || p.loose>all_bolts(s.vehicle,i) || p.stock>99 ||
+            p.work>1 || p.pins>7 || p.balanced>1 { return false }
+        if s.active!=0 && (p.health>0)!=fitted(s.vehicle,i) { return false }
+    }
+    for item in s.fleet {
+        if item.owned>1 || item.paint>=PAINTS || item.stage>3 || item.stripe>3 || item.wheels>3 ||
+            item.tune>100 || item.quality>100 || item.spoiler>2 { return false }
+    }
+    true
+}

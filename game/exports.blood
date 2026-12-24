@@ -1,0 +1,169 @@
+namespace mechanic
+
+struct State {
+    world: bxr.World
+    game: Game
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = bxr.MAX_INSTANCES.to_u32()
+    cfg[bxr.abi.CFG_MAX_DRAWS] = bxr.MAX_DRAWS.to_u32()
+    cfg[bxr.abi.CFG_MAX_EVENTS] = bxr.MAX_EVENTS.to_u32()
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_HANDS
+    cfg[bxr.abi.CFG_TARGET_HZ] = 90
+    let world = bxr.World.new()
+    let game = setup(mut world)
+    std.hot.box_new<State>(State {
+        world
+        game
+    })
+}
+
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    // The host draws and listens from the poses this puts back.
+    if f.mode!=bxr.abi.MODE_VR && s.game.stage.visor { s.world.rig=bxr.input.Rig {} }
+    if f.mode==bxr.abi.MODE_VR && !s.game.stage.visor { s.world.rig=bxr.input.Rig {pos:v(0.0,0.0,4.342)} }
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    update(mut s.game, mut s.world, f)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_text")
+pub fn bxr_copy_text(h: u64, id: u32, mut out: [u8]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.world.copy_text(id, mut out)
+    close(move lease, move s)
+    n
+}
+
+@export("bxr_loaded")
+pub fn bxr_loaded(h: u64, kind: u32, id: u32, radius: f32, triangles: u32) {
+    let (lease, s) = open(h)
+    s.world.loaded(kind, id, radius, triangles)
+    close(move lease, move s)
+}
+
+@export("bxr_restore")
+pub fn bxr_restore(h: u64, key: [u8], value: [u8]) {
+    let (lease, s) = open(h)
+    s.world.restore(key, value)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+
+@export("shop_action")
+pub fn shop_action(h: u64,op: u32,a: u32,b: u32,c: u32) -> u32 {
+    let (lease, s) = open(h)
+    let result=action(mut s.game.shop,mut s.game.stand,op.to_u64(),a.to_u64(),b.to_u64(),c.to_u64())
+    if result==ERR_OK && op.to_u64()!=DO_FUEL { animate(mut s.game,op.to_u64(),a.to_u64()) }
+    if op.to_u64()!=DO_FUEL { s.game.shop.serial+=1 }
+    close(move lease,move s)
+    result.to_u32()
+}
+
+@export("shop_read")
+pub fn shop_read(h: u64,mut out: [u32]) -> u32 {
+    if out.len()<READ_WORDS { return 0 }
+    let (lease, s)=open(h)
+    write_save(s.game.shop,mut out)
+    write_status(status(s.game.shop),mut out)
+    let id=s.game.shop.serial
+    close(move lease,move s)
+    id.to_u32()
+}
+
+@export("shop_restore")
+pub fn shop_restore(h: u64, data: [u32]) -> u32 {
+    if data.len()!=SAVE_WORDS { return 0 }
+    let save=Shop {}
+    read_save(mut save,data)
+    if !valid(save) { return 0 }
+    let (lease,s)=open(h)
+    save.today=s.game.shop.today
+    save.serial=s.game.shop.serial+1
+    if save.view==DYNO || save.view==TRACK { save.view=0 }
+    s.game.shop=move save
+    s.game.stand=Stand {}
+    close(move lease,move s)
+    1
+}
+
+@export("shop_quote")
+pub fn shop_quote(h: u64,mode: u32,offer: u32,mut out: [u32]) {
+    if out.len()<12 || mode.to_u64()>PERSONAL || offer.to_u64()>=MODELS { return }
+    let (lease,s)=open(h)
+    quotation(s.game.shop,mode.to_u64(),offer.to_u64(),mut out)
+    out[11]=sale(s.game.shop,offer.to_u64()).to_u32()
+    close(move lease,move s)
+}
+
+@export("shop_meter")
+pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
+    let (lease,s)=open(h)
+    meter(s.game.stand,mut data)
+    scene(s.game,mut data)
+    if data.len()>=128 && s.game.stage.visor && s.game.pilots.len()>0 {
+        for i in 0..64u64 { data[64+i]=s.game.pilots[0].cursor[i] }
+    }
+    let id=s.game.shop.serial
+    close(move lease,move s)
+    id.to_u32()
+}
+
+fn meter(r: Stand,mut d: [f32]) {
+    if d.len()<16 { return }
+    d[0]=r.rpm; d[1]=r.power; d[2]=r.torque; d[3]=r.speed*3.6
+    d[4]=r.side; d[5]=r.distance; d[6]=r.held; d[7]=r.clock; d[8]=r.peak; d[9]=r.redline
+    d[10]=r.hits.to_f32(); d[11]=r.gates.to_f32(); d[12]=r.gear.to_f32(); d[13]=r.done.to_f32()
+    d[14]=lane(r.gates,r.course); d[15]=r.throttle
+}

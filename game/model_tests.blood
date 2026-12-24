@@ -1,0 +1,27 @@
+namespace mechanic
+
+test "every fitted component has a mechanical mount inside its vehicle" {
+    let w=bxr.World.new()
+    mesh_stock(mut w)
+    material_stock(mut w)
+    let a=Automobile {}
+    for id in 0..MODELS {
+        build_car(mut w,mut a,id,id%4)
+        let b=profile(id)
+        for p in 0..PARTS {
+            let m=a.parts[p]
+            assert m.set==fitted(id,p)
+            if !m.set { continue }
+            assert w.alive(m.node)
+            assert m.center.y>0.0 && m.center.y<b.high+0.05
+            assert m.center.x.abs()<=b.wide && m.center.z.abs()<=b.long+0.01
+            assert m.normal.length()>0.99 && m.normal.length()<1.01
+            assert m.size>0.0
+        }
+        assert w.mesh_count()==PRESS+PANELS
+        assert w.count()<3000
+    }
+    w.despawn(a.base)
+    w.despawn(a.shadows)
+    assert w.count()==0
+}

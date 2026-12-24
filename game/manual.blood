@@ -1,0 +1,207 @@
+/// The work order and the player use the same dependency rules. A cover can
+/// only go back on after every component below it is on and torqued.
+namespace mechanic
+
+fn bolts(v: u64,p: u64) -> u64 {
+    if CAR_SHAPE[v]==SH_BIKE && (p==P_WHEEL_FL || p==P_WHEEL_RL) { return 1 }
+    if CAR_SHAPE[v]==SH_COMPACT && PART_BOLTS[p]==5 { return 4 }
+    if CAR_SHAPE[v]==SH_TRAIL && PART_BOLTS[p]==5 { return 6 }
+    PART_BOLTS[p]
+}
+fn all_bolts(v: u64,p: u64) -> u64 { bit(bolts(v,p))-1 }
+
+fn obstruction(s: Shop, p: u64) -> u64 {
+    for e in START[p]..START[p+1] {
+        if flag(MASK[e],s.vehicle) && s.parts[EDGE[e]].state!=ON_BENCH { return EDGE[e] }
+    }
+    NO_PART
+}
+
+fn underneath(s: Shop, p: u64) -> u64 {
+    for i in 0..PARTS {
+        if s.parts[i].state==ON_CAR && s.parts[i].loose==0 { continue }
+        for e in START[i]..START[i+1] {
+            if EDGE[e]==p && flag(MASK[e],s.vehicle) { return i }
+        }
+    }
+    NO_PART
+}
+
+fn first_access(s: Shop, p: u64) -> u64 {
+    let q=p
+    for _ in 0..PARTS {
+        let over=obstruction(s,q)
+        if over==NO_PART { break }
+        q=over
+    }
+    q
+}
+
+fn next_bolt(s: Shop,p: u64,tighten: bool) -> u64 {
+    let n=bolts(s.vehicle,p)
+    let order=[0u64,2,4,1,3,5]
+    if n==4 { order=[0u64,2,1,3,4,5] }
+    if n==6 { order=[0u64,3,1,4,2,5] }
+    for j in 0..n {
+        let i=if tighten && n>3 { order[j] } else { j }
+        if flag(s.parts[p].loose,i)==tighten { return i }
+    }
+    0
+}
+
+fn tool_for(s: Shop, p: u64, step: u64) -> u64 {
+    if step==STEP_SCAN { return T_SCANNER }
+    if step==STEP_TEST { return PART_TEST[p] }
+    if step==STEP_LIFT { return T_LIFT }
+    if step==STEP_TIGHTEN { return if PART_NM[p]>0 { T_TORQUE } else { PART_TOOL[p] } }
+    if step==STEP_REMOVE { return PART_TOOL[p] }
+    if step==STEP_PULL || step==STEP_SEAT {
+        if PART_TOOL[p]==T_HOIST || PART_TOOL[p]==T_CHANGER { return PART_TOOL[p] }
+        if PART_SYSTEM[p]==SYS_FLUIDS { return if step==STEP_PULL { T_DRAIN } else { T_FUNNEL } }
+    }
+    if step==STEP_WELD { return T_WELDER }
+    if step==STEP_SAND { return T_SANDER }
+    if step==STEP_SPRAY { return T_SPRAY }
+    if step==STEP_POLISH { return T_POLISH }
+    if step==STEP_BALANCE { return T_BALANCER }
+    if step==STEP_PIN { return T_METER }
+    if step==STEP_FILL { return T_FUNNEL }
+    if step==STEP_WASH { return T_WASHER }
+    if step==STEP_FIX { return PART_REPAIR[p] }
+    if step==STEP_DYNO { return T_DYNO }
+    T_HANDS
+}
+
+fn bench_step(s: Shop, p: u64) -> u64 {
+    if p==P_WIRING { return STEP_PIN }
+    if PART_REPAIR[p]==T_BALANCER { return STEP_BALANCE }
+    if PART_REPAIR[p]==T_FUNNEL { return STEP_FILL }
+    if PART_REPAIR[p]==T_WELDER { return STEP_WELD }
+    if s.parts[p].stock>0 || free_play(s) { return STEP_REPLACE }
+    if s.parts[p].work==0 && s.cash>=price(s,p) && (s.parts[p].health<25 || p==P_BATTERY || PART_PRICE[p]<=55) { return STEP_REPLACE }
+    STEP_WASH
+}
+
+fn procedure(s: Shop, p: u64, removing: bool) -> u64 {
+    let d=s.parts[p]
+    if d.known!=1 && (d.health<BAD || s.mode==MYSTERY) { return STEP_TEST }
+    if p>=P_RAIL {
+        if p==P_RAIL { return if s.lift<1 { STEP_LIFT } else { STEP_WELD } }
+        if p==P_FINISH { return if s.finish==0 { STEP_SAND } else { STEP_SPRAY } }
+        return STEP_POLISH
+    }
+    if d.state==ON_BENCH {
+        if d.health<BAD || d.balanced==0 { return bench_step(s,p) }
+        if PART_LIFT[p]>0 && s.lift==0 { return STEP_LIFT }
+        return STEP_SEAT
+    }
+    if PART_LIFT[p]>0 && s.lift==0 { return STEP_LIFT }
+    if !removing && d.loose!=0 { return STEP_TIGHTEN }
+    if d.loose!=all_bolts(s.vehicle,p) { return STEP_REMOVE }
+    STEP_PULL
+}
+
+fn recommendation(s: Shop, mut x: Status) {
+    if s.active==0 { return }
+    let problem=NO_PART
+    let unknown=NO_PART
+    let waiting=NO_PART
+    let loose=NO_PART
+    for i in 0..PARTS {
+        let p=s.parts[i]
+        if p.health==0 { continue }
+        if p.health<BAD || p.balanced==0 {
+            if p.known==1 {
+                if problem==NO_PART || (p.state==ON_BENCH && s.parts[problem].state!=ON_BENCH) { problem=i }
+            } else if unknown==NO_PART || i==s.target { unknown=i }
+        }
+        if p.state!=ON_CAR || p.loose!=0 {
+            if underneath(s,i)==NO_PART {
+                if p.state!=ON_BENCH { loose=i }
+                else if waiting==NO_PART { waiting=i }
+            }
+        }
+    }
+    let target=NO_PART
+    if s.scanned==0 && s.mode!=MYSTERY && s.faults_pending() {
+        x.next=STEP_SCAN; target=s.selected
+    } else if problem!=NO_PART {
+        target=if s.parts[problem].state==ON_BENCH { problem } else { first_access(s,problem) }
+        x.next=procedure(s,target,true)
+    } else if unknown!=NO_PART {
+        target=unknown; x.next=STEP_TEST
+        // No inadvertent answer key in the mystery work order.
+        if s.mode==MYSTERY { x.next=STEP_SELECT; target=s.selected }
+        else if unknown==P_BATTERY || unknown==P_FUSE || unknown==P_AIR || unknown==P_IGNITION ||
+                unknown==P_COOLANT || unknown==P_BRAKE_FLUID || unknown==P_BELT || unknown==P_WIRING {
+            let door=if CAR_SHAPE[s.vehicle]==SH_BIKE { P_SEAT } else { P_HOOD }
+            if s.parts[door].state!=ON_BENCH { target=door; x.next=STEP_PULL }
+        }
+    } else if loose!=NO_PART || waiting!=NO_PART {
+        target=if loose!=NO_PART { loose } else { waiting }
+        x.next=procedure(s,target,false)
+    } else if s.mode==CUSTOM && x.hp<x.powerGoal {
+        x.next=STEP_TUNE
+    } else if s.mode==CUSTOM && s.sprayed==0 {
+        target=P_FINISH; x.next=if s.finish==0 { STEP_SAND } else { STEP_SPRAY }
+    } else if s.verified==0 {
+        x.next=STEP_DYNO
+    } else if x.roadNeed==1 && s.road==0 {
+        x.next=STEP_DRIVE
+    } else { x.next=STEP_FINISH }
+    x.targetPart=if target==NO_PART { s.selected } else { target }
+    x.nextTool=tool_for(s,x.targetPart,x.next)
+    x.nextBolt=next_bolt(s,x.targetPart,x.next==STEP_TIGHTEN)
+}
+
+fn Shop.faults_pending(s: Shop) -> bool {
+    for p in s.parts { if p.health>0 && p.health<BAD && p.known!=1 { return true } }
+    false
+}
+
+fn total_power(s: Shop) -> u64 {
+    let base=CAR_HP[s.vehicle]
+    let optimal=58+((s.vehicle+1)*11)%31
+    let distance=high(s.tune,optimal)-lowest(s.tune,optimal)
+    let fit=if s.tune==50 { 0u64 } else { 80-lowest(80,distance*3) }
+    base*(1000+s.stage*135+fit)/1000
+}
+
+fn status(s: Shop) -> Status {
+    let x=Status { rank:rank(s),today:s.today,price:price(s,s.selected),value:sale(s,s.vehicle),
+        blocked:obstruction(s,s.selected),under:underneath(s,s.selected),lastFault:NO_PART,
+        potential:total_power(s),powerGoal:CAR_HP[s.vehicle]*116/100,
+        roadNeed:if s.mode==CUSTOM || s.mode==RESTORE || s.mode==SALVAGE { 1 } else { 0 } }
+    let loss: u64=0
+    for i in 0..PARTS {
+        let p=s.parts[i]
+        if p.health==0 { continue }
+        x.count+=1; x.condition+=p.health
+        if p.health<BAD || p.balanced==0 {
+            x.faults+=1; x.lastFault=i
+            if p.known==1 { x.found+=1 }
+            let system=PART_SYSTEM[i]
+            loss+=if system==SYS_ENGINE || system==SYS_TRANSMISSION || system==SYS_HIGH_VOLTAGE { (100-p.health)*3 }
+                else if system==SYS_BODY { 0u64 } else { 95u64 }
+        }
+        if p.state!=ON_CAR || p.loose!=0 { x.missing+=1 }
+    }
+    if x.count>0 { x.condition/=x.count }
+    x.hp=if x.missing>0 { 0 } else { x.potential*(1000-lowest(loss,900))/1000 }
+    x.clock=s.seconds
+    x.testKind=PART_TEST[s.selected]
+    x.pinSource=(s.seed+3)%5
+    x.weight=5*(1+(s.seed+s.selected*11)%8)
+    x.sector=(s.seed*3+s.selected)%8
+    x.budget=auction_price(s,s.vehicle)
+    x.station=bolts(s.vehicle,s.selected)
+    if s.active==1 {
+        let p=s.selected
+        let removing=s.parts[p].state!=REFIT
+        x.selectedStep=procedure(s,p,removing)
+        x.selectedTool=tool_for(s,p,x.selectedStep)
+        x.selectedBolt=next_bolt(s,p,!removing)
+        recommendation(s,mut x)
+    }
+    x
+}

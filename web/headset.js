@@ -1,0 +1,146 @@
+import { openSession } from '../vendor/blood-xr/host/xr/session.js';
+import { createXRInput } from '../vendor/blood-xr/host/xr/input.js';
+import { createQuality } from '../vendor/blood-xr/host/xr/adapt.js';
+import { Tablet } from './tablet.js';
+import { clamp } from './graphics.js';
+import { parts } from './jobs.js';
+
+const side = (h) => 64 + h * 24;
+const pedals = new Set(['@gas', '@brake', '@left', '@right']);
+const blank = () => ({ held: false, grab: false, bits: 0, cmd: '', armed: true });
+
+export async function startHeadset({ app, r, onEnd, step, fail }) {
+  const { x } = app.sim;
+  let last = 0;
+  let device = null;
+  const xr = await openSession({
+    mode: 'immersive-vr',
+    wants: x.wants,
+    targetHz: x.targetHz,
+    renderer: r,
+    onEnd: () => {
+      if (device) onEnd();
+    },
+    onVisibility: () => {
+      last = 0;
+    },
+  });
+  if (xr.ended) throw Error('The session ended before it could start.');
+  const input = createXRInput(xr.session, xr.space, xr);
+  const quality = createQuality(xr, r);
+  if (app.saves.prefs.quality) quality.use(app.saves.prefs.quality, x.targetHz);
+  const tablet = new Tablet(app, r);
+  const hands = [blank(), blank()];
+  let active = 1;
+  let usingThrottle = false;
+  function controls() {
+    const m = app.sim.meter;
+    const pressed = new Set();
+    const drive = app.s.view === 7,
+      dyno = app.s.view === 6;
+    let throttle = 0,
+      brake = 0,
+      steer = 0;
+    for (let h = 0; h < 2; h++) {
+      const offset = side(h),
+        hand = hands[h],
+        name = 'xr' + h;
+      const live = m[offset + 4] > 0;
+      const pad = m[offset] >= 0 && m[offset + 1] >= 0;
+      const value = live ? m[offset + 5] : 0;
+      const held = value > (hand.held ? 0.36 : 0.56),
+        grab = live && m[offset + 6] > (hand.grab ? 0.36 : 0.55);
+      const bits = live ? m[offset + 7] : 0,
+        edge = bits & ~hand.bits;
+      const uv = tablet.hit(m[offset], m[offset + 1]);
+      const down = held && !hand.held,
+        gripping = grab && !hand.grab;
+      if (edge & 16 || edge & 32) {
+        app.station(0);
+        tablet.invalidate(true);
+      }
+      if (edge & 8 && !drive && !dyno) {
+        if (h === 0) app.station(2, 12);
+        else app.station(1);
+      }
+      if (gripping || down) {
+        active = h;
+        hand.cmd = uv;
+        if (m[offset + 12] === 0 && pad && down) {
+          if (uv && !pedals.has(uv)) {
+            input.pulse(h, 0.24, 25);
+            tablet.press(uv);
+          }
+        } else if (!pad && !drive && !dyno && !m[offset + 12]) {
+          const part = m[offset + 2] | 0,
+            bolt = m[offset + 3] | 0;
+          if (part < parts.length && (down || m[offset + 22])) app.stageInput({ part, bolt }, name);
+        }
+      }
+      if ((!held && !grab) || !live) {
+        if (hand.held || hand.grab) app.release(name, !live);
+        hand.cmd = '';
+      }
+      if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);
+      if (app.stroke?.source === name) app.motion(m[offset + 10], m[offset + 11]);
+      if (live && !pad && !hand.cmd) {
+        if (h === 1) throttle = value * 100;
+        if (h === 0) brake = value * 100;
+        if (Math.abs(m[offset + 8]) > Math.abs(steer)) steer = m[offset + 8];
+      }
+      hand.held = held;
+      hand.grab = grab;
+      hand.bits = bits;
+    }
+    if (!m[13] && drive) {
+      app.fuel(
+        pressed.has('@gas') ? 90 : throttle,
+        pressed.has('@left') ? -95 : pressed.has('@right') ? 95 : Math.abs(steer) < 0.135 ? 0 : steer * 100,
+        pressed.has('@brake') ? 100 : brake,
+      );
+    } else if (!m[13] && dyno) {
+      if (throttle > 7 || brake > 7 || usingThrottle) {
+        usingThrottle = throttle > 7 || brake > 7;
+        app.throttle = clamp(Math.round(throttle - brake), 0, 100);
+        app.fuel(app.throttle, 0, 0);
+      }
+    } else usingThrottle = false;
+  }
+  function tick(now, frame) {
+    if (xr.ended) return;
+    const pose = frame.getViewerPose(xr.space);
+    if (!pose) {
+      last = 0;
+      xr.session.requestAnimationFrame(tick);
+      return;
+    }
+    try {
+      input.write(frame, pose, x.input);
+      const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
+      last = now;
+      step(now, dt);
+      controls();
+      tablet.draw(now);
+      quality.reading = app.sim.meter[112] === 1;
+      quality.update(now, pose);
+      r.drawXR(x, frame, pose);
+      xr.session.requestAnimationFrame(tick);
+    } catch (error) {
+      xr.end().catch(() => {});
+      fail(error);
+    }
+  }
+  tablet.draw(0);
+  device = {
+    xr,
+    quality,
+    invalidate: (reset) => tablet.invalidate(reset),
+    pulse: (value, ms) => input.pulse(active, value, ms),
+    close() {
+      input.clear(x.input);
+      app.save();
+    },
+  };
+  xr.session.requestAnimationFrame(tick);
+  return device;
+}

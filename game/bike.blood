@@ -1,0 +1,85 @@
+/// A tubular cradle, spun headlamp, sculpted fuel tank and rear subframe.
+namespace mechanic
+
+fn build_bike(mut w: bxr.World,mut car: Automobile,b: Body) {
+    let body=car.shell
+    let seat=mount(mut car,P_SEAT,v(0.0,0.789,-0.418),0.318,0.059)
+    let _=mount(mut car,P_FINISH,v(0.0,0.915,0.117),0.257,0.016)
+    let _=mount(mut car,P_DETAIL,v(0.0,0.926,b.axle-0.103),0.128,0.089,math.Vec3.Z)
+    let tank=sheet(32,28,math.Vec3.Y,|u,t| {
+        let theta=(u-0.5)*TAU
+        let r=std.f32.sqrt(maxf(0.001,1.0-(2.0*t-1.0)*(2.0*t-1.0)))
+        v(sn(theta)*r*(0.153+0.058*t),0.795+0.062*t+0.135*r*cs(theta),-0.201+t*0.605)
+    })
+    press(mut w,body,0,LACQUER,WHITE,move tank)
+    for s in [-1.0f32,1.0] {
+        let wing=sheet(5,23,v(s,0.0,0.0),|u,t0| {
+            let theta=s*(0.954+u*0.45)
+            let t=0.1+0.82*t0
+            let r=std.f32.sqrt(1.0-(2.0*t-1.0)*(2.0*t-1.0))+0.009
+            v(sn(theta)*r*(0.153+0.058*t),0.795+0.062*t+0.135*r*cs(theta),-0.201+t*0.605)
+        })
+        press(mut w,car.graphics,if s<0.0 { 1 } else { 2 },STRIPE,WHITE,move wing)
+    }
+    cylinder(mut w,body,MIRROR,LIGHT,v(0.0,0.968,0.156),0.065,0.012)
+    cylinder(mut w,body,SATIN,GRAPHITE,v(0.0,0.976,0.156),0.043,0.009)
+    soft(mut w,seat,RUBBER,0x392a27,v(0.0,0.777,-0.423),v(0.281,0.088,0.602),rx(0.092))
+    for i in 0..15u64 {
+        let t=i.to_f32()/15.0
+        soft(mut w,seat,RUBBER,0x4c3430,v(0.0,0.797+0.052*t,-0.153-0.537*t),v(0.277-0.034*t,0.046,0.038),rx(0.092))
+    }
+    soft(mut w,body,LACQUER,WHITE,v(0.0,0.741,-0.642),v(0.297,0.097,0.384),rx(0.086))
+    soft(mut w,body,GLOW,0xff1a0d,v(0.0,0.752,-0.837),v(0.218,0.051,0.027))
+    for j in 0..2u64 {
+        let z=if j==0 { b.axle } else { -b.axle }
+        let r=b.tire+0.049
+        let fender=sheet(12,32,math.Vec3.Y,|u,t| {
+            let a=t*2.027-1.11
+            let k=(u-0.5)*2.0
+            let d=r-0.029*k*k
+            v(0.114*k,b.tire+cs(a)*d,z+sn(a)*d)
+        })
+        press(mut w,body,3+j,if j==0 { LACQUER } else { SATIN },if j==0 { WHITE } else { GRAY },move fender)
+    }
+    let steering=v(0.0,1.022,b.axle-0.269)
+    let rail=car.parts[P_RAIL].node
+    for s in [-1.0f32,1.0] {
+        let x=s*0.116
+        let lower=v(x,b.tire-0.151,0.193)
+        let tail=v(x,b.tire,-0.313)
+        let neck=steering.add(v(x,-0.124,0.04))
+        let hip=v(x,0.709,-0.19)
+        let axle=v(s*0.128,b.tire,-b.axle)
+        for start in [neck,hip] {
+            rod(mut w,rail,SATIN,GRAY,start,lower,0.023)
+            rod(mut w,rail,SATIN,GRAY,start,tail,0.023)
+        }
+        rod(mut w,rail,SATIN,GRAY,lower,tail,0.023)
+        rod(mut w,rail,SATIN,GRAY,hip,neck,0.023)
+        rod(mut w,rail,SATIN,GRAY,hip,v(x,0.747,-0.729),0.022)
+        bar(mut w,rail,ALLOY,STEEL,tail,axle,0.049,0.061)
+        rod(mut w,rail,ALLOY,LIGHT,tail.add(v(0.0,0.047,0.134)),v(s*0.283,0.295,-0.18),0.019)
+        cylinder(mut w,rail,RUBBER,BLACK,v(s*0.251,0.29,-0.18),0.027,0.107,rz(HALF))
+        let fork=steering.add(v(s*0.103,0.0,0.0))
+        let foot=v(s*0.103,b.tire,b.axle)
+        rod(mut w,body,MIRROR,BRASS,foot.lerp(fork,0.36),fork,0.032)
+        rod(mut w,body,ALLOY,GRAY,foot,foot.lerp(fork,0.404),0.038)
+        cylinder(mut w,body,ALLOY,STEEL,foot,0.038,0.056,rz(HALF))
+        let grip=steering.add(v(0.319*s,0.041,-0.116))
+        rod(mut w,body,MIRROR,LIGHT,steering,grip,0.016)
+        cylinder(mut w,body,RUBBER,BLACK,grip,0.024,0.153,rz(HALF))
+        rod(mut w,body,ALLOY,STEEL,grip.add(v(0.0,0.0,0.061)),grip.add(v(-0.127*s,0.0,0.056)),0.007)
+        let mirror=grip.add(v(s*0.033,0.142,0.031))
+        rod(mut w,body,TRIM,LIGHT,fork,mirror,0.009)
+        cylinder(mut w,body,TRIM,STEEL,mirror,0.055,0.027,rx(HALF))
+        cylinder(mut w,body,WINDOW,WHITE,mirror.add(v(0.0,0.0,-0.015)),0.049,0.008,rx(HALF))
+        wire(mut w,body,RUBBER,BLACK,grip,neck.add(v(s*0.032,0.0,0.178)),lower.add(v(0.0,0.115,0.0)),0.007)
+        cylinder(mut w,body,GLOW,AMBER,neck.add(v(0.082*s,-0.017,0.023)),0.031,0.048,rx(HALF))
+    }
+    let at=steering.add(v(0.0,-0.122,0.104))
+    form(mut w,body,ORB,ALLOY,BLACK,at,scale(0.133))
+    cylinder(mut w,body,TRIM,LIGHT,at.add(v(0.0,0.0,0.068)),0.127,0.079,rx(HALF))
+    cylinder(mut w,body,GLOW,0xffebaf,at.add(v(0.0,0.0,0.109)),0.112,0.015,rx(HALF))
+    band(mut w,body,TRIM,WHITE,at.add(v(0.0,0.0,0.118)),0.102,rx(HALF))
+    cylinder(mut w,body,SATIN,BLACK,steering.add(v(0.0,0.025,0.035)),0.071,0.063,rx(-0.422))
+}

@@ -1,0 +1,333 @@
+/// Headset station. The monitor can follow the rig, be pinned to a surface or
+/// be carried by its bezel. Physical tools and loose parts use separate grips.
+namespace mechanic
+
+const PAD_W: f32=0.566
+const PAD_H: f32=0.631
+
+struct Pilot {
+    moves: bxr.interact.Locomotion
+    tracker: bxr.input.Tracker
+    root: bxr.Entity=VOID
+    tablet: bxr.Entity=VOID
+    screen: bxr.Entity=VOID
+    beams: [bxr.Entity;2]=[VOID;2]
+    tips: [bxr.Entity;2]=[VOID;2]
+    palms: [bxr.Entity;2]=[VOID;2]
+    joints: Vec<bxr.Entity>=[]
+    cursor: [f32;64]=[0.0f32;64]
+    anchor: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    bezel: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    hold: u64=NO_PART
+    pinned: bool=false
+    seen: bool=true
+    hand: u64=NO_PART
+    start: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    object: math.Quat=math.Quat.IDENTITY
+    pass: u64=0
+    focus: u64=NO_PART
+    heading: f32=0.0
+    offset: math.Vec3=math.Vec3.ZERO
+    moving: u64=NO_PART
+    next: u64=NO_PART
+    old_view: u64=NO_PART
+    miniature: bool=false
+    height: f32=1.27
+    at: math.Vec3=math.Vec3.ZERO
+    closed: bool=false
+}
+
+fn build_visor(mut w: bxr.World) -> Pilot {
+    let look=bxr.interact.Look.new(mut w)
+    let moves=bxr.interact.Locomotion.new(mut w,look)
+    moves.teleport.ground.push(bxr.interact.Ground { center:zero(),half:xy(5.39,5.476) })
+    moves.on_page=false
+    moves.run.on=false
+    let group=root(mut w)
+    let tablet=branch(mut w,group)
+    let screen=piece(mut w,tablet,QUAD,TABLET,WHITE,zero(),v(PAD_W,PAD_H,1.0))
+    soft(mut w,tablet,SATIN,0x131920,v(0.0,0.0,-0.023),v(PAD_W+0.058,PAD_H+0.072,0.041))
+    soft(mut w,tablet,ENAMEL,RED,v(0.0,-PAD_H*0.5-0.019,-0.002),v(0.121,0.009,0.012))
+    cylinder(mut w,tablet,ACTIVE,WHITE,v(0.0,PAD_H*0.5+0.016,-0.001),0.004,0.009,rx(HALF))
+    let pilot=Pilot { tracker:bxr.input.Tracker.new(),moves:move moves,root:group,tablet,screen }
+    for i in 0..2u64 {
+        let arm=branch(mut w,group)
+        pilot.palms[i]=arm
+        pilot.beams[i]=piece(mut w,group,LINE,MARK,0xc9e3ee,zero(),scale(0.001))
+        pilot.tips[i]=piece(mut w,group,ORB,ACTIVE,WHITE,zero(),scale(0.006))
+        let side=if i==0 { -1.0f32 } else { 1.0f32 }
+        soft(mut w,arm,RUBBER,0x191d24,v(0.0,-0.008,0.0),v(0.066,0.081,0.091))
+        soft(mut w,arm,ACCENT,WHITE,v(side*0.033,-0.008,0.009),v(0.012,0.059,0.066))
+        cylinder(mut w,arm,ROUGH,0x212631,v(0.0,-0.043,0.045),0.047,0.057,rx(0.862))
+        for j in 0..4u64 {
+            let x=0.012*cs(j.to_f32()*0.48)
+            soft(mut w,arm,RUBBER,0x282d36,v(-side*x,0.023-0.019*j.to_f32(),-0.043),v(0.049,0.016,0.032))
+        }
+        soft(mut w,arm,RUBBER,0x30343d,v(-side*0.03,0.029,-0.018),v(0.024,0.034,0.061),ry(side*0.583))
+        for j in 0..25u64 {
+            let joint=piece(mut w,group,LINE,if j==4 || j==9 { ACCENT } else { RUBBER },if j==4 || j==9 { WHITE } else { 0x59616e },zero(),scale(0.01))
+            pilot.joints.push(joint)
+        }
+    }
+    w.set_shown(group,false)
+    pilot
+}
+
+fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
+    let side=if option(s,5) { 1.0f32 } else { -1.0f32 }
+    let depth=clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19)
+    let body=ry(bxr.input.heading(f.head))
+    let at=f.head.pos.add(body.mul_vec3(v(0.514*depth*side,-0.141,-depth)))
+    let rot=body.mul(ry(-0.468*side)).mul(rx(-0.146))
+    p.anchor=f.rig.to_room(bxr.input.Pose { pos:at,rot })
+    p.seen=true;p.pinned=false;p.hold=NO_PART
+}
+
+fn screen_hit(at: bxr.input.Pose,ray: bxr.input.Pose) -> math.Vec3 {
+    let local=at.relative(ray)
+    let flight=local.forward()
+    if flight.z>=-0.025 { return v(-1.0,-1.0,0.0) }
+    let t=local.pos.z/(-flight.z)
+    if t<0.0 || t>3.14 { return v(-1.0,-1.0,0.0) }
+    let hit=local.pos.add(flight.scale(t))
+    v(0.5+hit.x/PAD_W,0.5-hit.y/PAD_H,t)
+}
+
+fn finger_hit(at: bxr.input.Pose,finger: math.Vec3) -> math.Vec3 {
+    let rel=at.rot.conjugate().mul_vec3(finger.sub(at.pos))
+    if rel.z< -0.041 || rel.z>0.016 { return v(-1.0,-1.0,0.0) }
+    v(0.5+rel.x/PAD_W,0.5-rel.y/PAD_H,0.006)
+}
+
+fn inside_pad(at: math.Vec3) -> bool { at.x>=-0.052 && at.x<=1.052 && at.y>=-0.058 && at.y<=1.058 }
+
+fn draw_hand(mut w: bxr.World,p: Pilot,f: bxr.input.Frame,a: bxr.interact.Actor,h: u64) {
+    let joints=a.active && f.has_joints(h)
+    w.set_shown(p.palms[h],a.active && !joints)
+    if a.active && !joints {
+        w.set_pos(p.palms[h],a.grip.pos)
+        w.set_rot(p.palms[h],a.grip.rot)
+    }
+    for i in 0..25u64 {
+        let bone=p.joints[h*25+i]
+        w.set_shown(bone,joints)
+        if !joints { continue }
+        let parent=if i==0 || i==1 || i==5 || i==10 || i==15 || i==20 { 0u64 } else { i-1 }
+        let a1=f.joint_pos(h,parent)
+        let b=f.joint_pos(h,i)
+        let r=clamp(f.joint_radius(h,i),0.006,0.024)
+        w.set_pos(bone,a1.lerp(b,0.5))
+        w.set_rot(bone,rot_axis(b.sub(a1)))
+        w.set_scale(bone,v(r,b.sub(a1).length()+r,r))
+    }
+}
+
+fn point_beam(mut w: bxr.World,p: Pilot,a: bxr.interact.Actor,h: u64,length: f32,hot: bool) {
+    let beam=p.beams[h]
+    let tip=p.tips[h]
+    let end=a.aim.pos.add(a.aim.forward().scale(length))
+    w.set_shown(beam,a.active && length>0.05)
+    w.set_shown(tip,a.active && hot)
+    if !a.active { return }
+    w.set_pos(beam,a.aim.pos.lerp(end,0.5))
+    w.set_rot(beam,rot_axis(a.aim.forward()))
+    w.set_scale(beam,v(0.00096,length,0.00096))
+    w.set_color(beam,tint(if hot { 0x60e1ff } else { 0x9b9ba9 }))
+    w.set_pos(tip,end)
+    w.set_scale(tip,scale(if a.select.held { 0.009 } else { 0.005 }))
+}
+
+/// Quick travel only changes the rig. The player is never forced to walk and
+/// the pose fed into the headset always uses the tracked head rotation.
+fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobile,where: u64) {
+    let at=v(0.0,0.0,4.342)
+    let yaw=0.0f32
+    let targetY=if s.height>0 { 0.92+s.height.to_f32()*0.009 } else { 1.365f32 }
+    let b=profile(s.vehicle)
+    if where==1 {
+        at=v(0.0,0.0,if b.mid { -b.long-0.213 } else { b.long+0.204 })
+        yaw=if b.mid { HALF*2.0 } else { 0.0 }
+        targetY=b.deck+0.39+s.lift.to_f32()*0.49
+    } else if where==2 {
+        let side=if c.focus.x<0.0 { -1.0f32 } else { 1.0f32 }
+        at=v((b.wide+0.639)*side,0.0,clamp(c.focus.z,-b.axle,b.axle))
+        yaw=side*HALF
+        targetY=b.tire+s.lift.to_f32()*0.49+0.186
+    } else if where==3 {
+        at=v(0.0,0.0,0.38)
+        targetY=maxf(0.48,s.lift.to_f32()*0.49-0.243)
+    } else if where==5 {
+        at=v(DESK_X,0.0,DESK_Z+0.827)
+        targetY=1.492
+    } else if where==10 {
+        at=v(0.0,0.0,1.164); targetY=1.61
+    } else if where==12 {
+        let face=c.aim
+        let normal=v(face.x,0.0,face.z).try_normalize() ?? math.Vec3.Z
+        let distance=clamp(c.fsize*2.31+0.4,0.525,1.39)
+        at=c.focus.add(normal.scale(distance))
+        yaw=std.f32.atan2(normal.x,normal.z)
+        targetY=c.focus.y+clamp(face.y*0.55+0.17,-0.4,0.65)
+    } else if where==TRACK {
+        if option(s,7) { at=v(0.0,0.0,2.138);targetY=1.437 }
+        else { at=v(0.0,0.0,5.1);targetY=2.16 }
+    }
+    at.y=clamp(targetY-f.rig.to_room(f.head).pos.y,-1.13,1.5)
+    if where==9 { at.y=0.0 }
+    w.rig.stand(f.head,at,yaw)
+    p.next=NO_PART
+    p.pass=1
+    p.pinned=false
+}
+
+fn xr_grip(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,c: Automobile,a: bxr.interact.Actor,hit: Hit,h: u64,on_pad: bool) {
+    if j.visor && !on_pad && a.active && (a.grab.down || a.select.down) && p.hand==NO_PART {
+        p.hand=h
+        p.start=a.grip
+        p.offset=c.focus
+        p.object=c.facing.mul(c.parts[s.selected].rotation)
+        if hit.part==s.selected && s.tool==T_HANDS && hit.part!=P_HOOD && hit.part<P_RAIL &&
+            (s.parts[hit.part].state==ON_BENCH || (s.parts[hit.part].loose==all_bolts(s.vehicle,hit.part) && obstruction(s,hit.part)==NO_PART)) {
+            j.part=hit.part
+            j.holding=true
+        } else if a.grab.down && s.tool!=T_HANDS && p.hold==NO_PART {
+            k.pick=h
+            k.dropped=0.0
+            k.physical.teleport(k.object,a.grip.pos,a.grip.rot)
+        } else if a.grab.down && hit.part==NO_PART && a.kind!=bxr.abi.HAND_TRACKED_HAND {
+            p.moving=h
+            p.offset=j.center
+            p.heading=j.angle
+        }
+    }
+    if p.hand!=h { return }
+    let delta=a.grip.pos.sub(p.start.pos)
+    let turn=a.grip.rot.mul(p.start.rot.conjugate())
+    let reach=s.reach.to_f32()*0.01
+    if j.holding {
+        j.grip=p.offset.add(delta.scale(reach))
+        j.offset=zero()
+        j.spin=turn.mul(p.object)
+    }
+    if k.pick==h {
+        k.drop_pos=a.grip.pos
+        k.drop_rot=a.grip.rot.mul(rx(-HALF))
+    }
+    if p.moving==h {
+        let z=p.offset.add(delta.scale(2.44*reach))
+        j.center=v(clamp(z.x,-2.5,2.5),clamp(z.y,-0.18,1.38),clamp(z.z,-2.5,3.0))
+        j.angle=bxr.input.wrap_angle(p.heading+2.0*turn.y)
+    }
+    if !a.active || (!a.grab.held && !a.select.held) {
+        j.holding=false;p.hand=NO_PART;p.moving=NO_PART
+        if k.pick==h {
+            k.physical.release(k.object,a.linear_vel,a.angular_vel)
+            k.dropped=2.617
+            k.pick=NO_PART
+        }
+    }
+}
+
+fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile,s: Shop,f: bxr.input.Frame,entered: bool) {
+    let vr=f.mode==bxr.abi.MODE_VR
+    w.set_shown(p.root,vr)
+    if !vr { return }
+    p.tracker.update(f)
+    let actors=bxr.interact.actors(p.tracker,f)
+    let test_bay=s.view==TRACK || s.view==DYNO
+    if entered {
+        p.pass=1
+        p.next=s.view
+        p.old_view=s.view
+        p.hand=NO_PART;p.hold=NO_PART
+    }
+    if p.old_view!=s.view || p.miniature!=on_table(s,vr) {
+        p.miniature=on_table(s,vr)
+        p.old_view=s.view
+        if s.view!=8 && s.view!=11 { p.next=s.view }
+    }
+    if p.pass>0 {
+        dock(mut p,f,s)
+        p.pass=0
+    }
+    if p.next!=NO_PART { station(mut p,mut w,f,s,c,p.next) }
+    let pad=if p.pinned { p.anchor } else { f.rig.to_world(p.anchor) }
+    if p.hold<2 {
+        let a=actors[p.hold]
+        if a.active && (a.grab.held || a.select.held) {
+            pad=a.grip.compose(p.bezel)
+            p.anchor=pad
+            p.pinned=true
+        } else { p.hold=NO_PART }
+    }
+    let smooth_move=option(s,4)
+    p.moves.settings=bxr.interact.Settings {
+        movement:if test_bay { .Off } else if smooth_move { .Both } else { .Teleport },
+        turning:if option(s,3) { .Smooth } else { .Snap30 },walk_speed:1.39,darken:!option(s,6),run_by_hand:false }
+    if !test_bay { let _=p.moves.step(mut w,p.tracker,f) }
+    for h in 0..2u64 {
+        let a=actors[h]
+        let offset=h*24
+        let active=a.active && (test_bay || !p.moves.busy[h])
+        draw_hand(mut w,p,f,a,h)
+        if p.tracker.hands[h].menu.down { dock(mut p,f,s) }
+        let hit=if active && !test_bay { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
+        let touch=if p.seen && active && a.kind==bxr.abi.HAND_TRACKED_HAND { finger_hit(pad,a.tip) } else { v(-1.0,-1.0,0.0) }
+        let poke=inside_pad(touch)
+        if poke { uv=touch }
+        let over=inside_pad(uv) && p.seen && active
+        if over && (a.grab.down || (a.select.down && (uv.x>1.0 || uv.x<0.0 || uv.y>1.0 || uv.y<0.0))) && p.hold==NO_PART && !poke && (a.kind!=bxr.abi.HAND_TRACKED_HAND || uv.y>1.0) {
+            p.hold=h
+            p.bezel=a.grip.relative(pad)
+        }
+        if !test_bay { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
+        let rayLength=if over { uv.z } else { minf(2.5,hit.distance) }
+        point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)
+        let delta=a.grip.pos.sub(p.start.pos)
+        let spin=a.grip.rot.mul(p.start.rot.conjugate())
+        let angle=2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(a.aim.forward()),spin.w)
+        let d=offset
+        p.cursor[d]=if over { uv.x } else { -1.0 }
+        p.cursor[d+1]=if over { uv.y } else { -1.0 }
+        p.cursor[d+2]=if over { 255.0 } else { hit.part.to_f32() }
+        p.cursor[d+3]=hit.bolt.to_f32()
+        p.cursor[d+4]=if active { 1.0 } else { 0.0 }
+        p.cursor[d+5]=if poke { 1.0 } else { a.select.value }
+        p.cursor[d+6]=a.grab.value
+        p.cursor[d+7]=f.hands[h].buttons.to_f32()
+        p.cursor[d+8]=a.stick.x
+        p.cursor[d+9]=a.stick.y
+        p.cursor[d+10]=if p.hand==h { delta.length() } else { 0.0 }
+        p.cursor[d+11]=if p.hand==h { bxr.input.wrap_angle(angle) } else { 0.0 }
+        p.cursor[d+12]=if p.hold==h || p.moving==h { 1.0 } else { 0.0 }
+        p.cursor[d+13]=if poke { 1.0 } else { 0.0 }
+        p.cursor[d+14]=if a.kind==bxr.abi.HAND_TRACKED_HAND { 1.0 } else { 0.0 }
+        laid(mut p.cursor,d+15,a.pinch)
+        laid(mut p.cursor,d+18,a.aim.forward())
+        p.cursor[d+21]=rayLength
+        p.cursor[d+22]=if p.hand==h && j.holding { 1.0 } else { 0.0 }
+        p.cursor[d+23]=if p.hand==h && k.pick==h { 1.0 } else { 0.0 }
+    }
+    w.set_pos(p.tablet,pad.pos)
+    w.set_rot(p.tablet,pad.rot)
+    w.set_shown(p.tablet,p.seen)
+    p.cursor[48]=if p.seen { 1.0 } else { 0.0 }
+    p.cursor[49]=if p.pinned { 1.0 } else { 0.0 }
+    laid(mut p.cursor,50,f.head.pos)
+    laid(mut p.cursor,53,f.head.forward())
+    p.cursor[56]=p.moves.vignette
+    p.cursor[57]=f.rig.to_room(f.head).pos.y
+    laid(mut p.cursor,58,pad.pos)
+}
+
+@export("shop_xr")
+pub fn shop_xr(h: u64,op: u32,index: u32) {
+    let (lease,g)=open(h)
+    if g.game.pilots.len()!=0 {
+        if op==0 { g.game.pilots[0].pass=1 }
+        if op==1 { g.game.pilots[0].seen=!g.game.pilots[0].seen }
+        if op==2 { g.game.pilots[0].next=index.to_u64() }
+    }
+    close(move lease,move g)
+}

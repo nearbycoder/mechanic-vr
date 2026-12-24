@@ -1,0 +1,155 @@
+/// Picking uses service faces, with a small amount of angular tolerance for
+/// distant hands. A tiny fastener remains selectable even at arm's length.
+namespace mechanic
+
+@derive(Copy)
+struct Hit {
+    part: u64=NO_PART
+    bolt: u64=NO_PART
+    distance: f32=24.0
+    score: f32=999.0
+}
+
+fn test_sphere(mut h: Hit,from: math.Vec3,dir: math.Vec3,at: math.Vec3,r: f32,id: u64,bolt: u64,bias: f32) {
+    let delta=at.sub(from)
+    let depth=dir.dot(delta)
+    if depth<0.01 || depth>18.0 { return }
+    let lateral=maxf(0.0,delta.length_sq()-depth*depth)
+    let radius=r+depth*(if bolt<6 { 0.0092f32 } else { 0.0048f32 })
+    if lateral>radius*radius { return }
+    let edge=std.f32.sqrt(maxf(0.0,r*r-lateral))
+    let distance=maxf(0.02,depth-edge)
+    let score=bias+distance*0.191+0.54*lateral/(radius*radius)
+    if h.score>score { h=Hit { part:id,bolt,distance,score } }
+}
+
+fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    let h=Hit {}
+    if c.model==NO_PART || s.view==10 || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
+    let p=s.selected
+    if s.focus>0 && c.fastener!=NO_PART {
+        let d=s.parts[p]
+        for i in 0..bolts(s.vehicle,p) {
+            if flag(d.loose,i)!=(d.state==REFIT) { continue }
+            test_sphere(mut h,from,dir,c.marks[i],clamp(c.fsize*0.173,0.014,0.032),p,i,-2.0)
+        }
+        if h.part!=NO_PART { return h }
+    }
+    let b=profile(c.model)
+    for i in 0..PARTS {
+        let m=c.parts[i]
+        if !m.visible || !m.set { continue }
+        if i>=P_RAIL && i!=p { continue }
+        let bench=m.motion>0.0
+        let at=locate(c,m.placed)
+        let selected=i==p && s.focus!=0
+        if !selected && s.view!=4 && !bench && obstruction(s,i)!=NO_PART { continue }
+        let k=m.magnify*c.small
+        let radius=clamp(m.size*0.831,0.037,if i==P_HOOD { 0.682 } else if i>=P_RAIL { 0.481 } else { 0.375 })*k
+        let bias=if selected { -0.49f32 } else if is_rim(i) { -0.148f32 } else { 0.0f32 }
+        test_sphere(mut h,from,dir,at,radius,i,NO_PART,bias)
+        if !is_tire(i) {
+            let face=at.add(c.facing.mul_vec3(m.rotation.mul_vec3(m.normal)).scale(m.depth*k))
+            test_sphere(mut h,from,dir,face,radius*0.856,i,NO_PART,bias)
+        }
+        if b.bike && i==P_SEAT { test_sphere(mut h,from,dir,at,0.24*k,i,NO_PART,bias) }
+    }
+    h
+}
+
+fn animated(op: u64) -> bool {
+    op==DO_SCAN || op==DO_TEST || op==DO_REMOVE || op==DO_TIGHTEN || op==DO_FIX || op==DO_BALANCE ||
+        op==DO_PIN || op==DO_PULL || op==DO_SEAT || op==DO_LIFT
+}
+
+fn animate(mut g: Game,op: u64,index: u64) {
+    if op==DO_ACCEPT || op==DO_PARK || op==DO_ABANDON || op==DO_FINISH {
+        let visor=g.stage.visor
+        g.stage=Stage { visor }
+        g.kit.pick=NO_PART;g.kit.dropped=0.0
+        return
+    }
+    if op==DO_SELECT || op==DO_ASSIST || op==DO_TOOL {
+        g.stage.left=0.0
+        g.stage.holding=false
+        g.stage.work=0.0
+    }
+    if !animated(op) { return }
+    let seconds=if op==DO_FIX { 0.717f32 } else if op==DO_REMOVE || op==DO_TIGHTEN { 0.31f32 } else { 0.43f32 }
+    g.stage.duration=seconds
+    g.stage.left=if option(g.shop,2) { 0.0 } else { seconds }
+    g.stage.exercise=if op==DO_REMOVE || op==DO_TIGHTEN { index } else { NO_PART }
+    g.stage.holding=false
+    g.stage.work=0.0
+}
+
+fn laid(mut d: [f32],offset: u64,point: math.Vec3) {
+    d[offset]=point.x; d[offset+1]=point.y; d[offset+2]=point.z
+}
+
+fn scene(g: Game,mut d: [f32]) {
+    if !g.ready || d.len()<64 { return }
+    let c=g.car
+    laid(mut d,16,c.focus)
+    d[19]=c.fsize
+    laid(mut d,20,c.aim)
+    d[23]=c.fastener.to_f32()
+    for i in 0..6u64 { laid(mut d,24+3*i,c.marks[i]) }
+    laid(mut d,42,c.desk)
+    d[45]=c.elevation
+    d[46]=c.hood
+    d[47]=c.explode
+    laid(mut d,48,locate(c,c.parts[g.shop.selected].center))
+    d[51]=g.kit.bang
+    d[52]=g.stage.work
+    d[53]=g.stage.left
+    d[54]=g.stage.angle
+    d[55]=c.small
+    d[56]=c.parts[g.shop.selected].motion
+    d[57]=g.stage.swivel
+    d[58]=g.stage.tilt
+    laid(mut d,59,c.origin)
+    d[62]=c.parts[g.shop.selected].depth*c.small*c.parts[g.shop.selected].magnify
+    d[63]=if c.parts[g.shop.selected].visible { 1.0 } else { 0.0 }
+}
+
+@export("shop_probe")
+pub fn shop_probe(h: u64,x: f32,y: f32,z: f32,dx: f32,dy: f32,dz: f32) -> u32 {
+    let (lease,g)=open(h)
+    let hit=cast(g.game.car,g.game.shop,v(x,y,z),v(dx,dy,dz).normalize_or_zero())
+    close(move lease,move g)
+    (hit.part+256*hit.bolt).to_u32()
+}
+
+@export("shop_pose")
+pub fn shop_pose(h: u64,x: f32,y: f32,z: f32,yaw: f32,ratio: f32,turn: f32,tilt: f32) {
+    let (lease,g)=open(h)
+    g.game.stage.center=v(clamp(x,-3.0,3.0),clamp(y,-0.35,1.75),clamp(z,-3.7,3.7))
+    g.game.stage.ratio=clamp(ratio,0.24,1.26)
+    g.game.stage.angle=bxr.input.wrap_angle(yaw)
+    g.game.stage.swivel=bxr.input.wrap_angle(turn)
+    g.game.stage.tilt=clamp(tilt,-1.47,1.47)
+    close(move lease,move g)
+}
+
+/// A hand, a mouse or a switch can all supply this normalized tool stroke.
+@export("shop_stroke")
+pub fn shop_stroke(h: u64,amount: f32,bolt: u32,x: f32,y: f32,z: f32) {
+    let (lease,g)=open(h)
+    g.game.stage.exercise=bolt.to_u64()
+    g.game.stage.left=0.0
+    g.game.stage.work=clamp(amount,0.0,1.0)
+    g.game.stage.part=g.game.shop.selected
+    if !g.game.stage.visor && g.game.ready {
+        let car=g.game.car
+        g.game.stage.holding=amount>0.0 && g.game.shop.tool==T_HANDS && g.game.shop.selected!=P_HOOD
+        g.game.stage.grip=car.focus
+        g.game.stage.spin=car.facing
+        g.game.stage.offset=v(x,y,z)
+        if g.game.stage.holding {
+            g.game.stage.grip=locate(car,car.parts[g.game.shop.selected].center)
+            if g.game.shop.parts[g.game.shop.selected].state==ON_BENCH { g.game.stage.grip=car.desk }
+        }
+    }
+    close(move lease,move g)
+}

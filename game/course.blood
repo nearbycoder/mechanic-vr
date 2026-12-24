@@ -1,0 +1,153 @@
+/// A rolling strip of tarmac sits under the car. Segment origins wrap at 96 m
+/// while the measured timing gates remain in the same course coordinates.
+namespace mechanic
+
+struct Circuit {
+    road: bxr.Entity=VOID
+    ground: bxr.Entity=VOID
+    cones: Vec<bxr.Entity>=[]
+    marks: Vec<bxr.Entity>=[]
+    finish: bxr.Entity=VOID
+    pit: bxr.Entity=VOID
+    gravel: bxr.Entity=VOID
+    debris: bxr.Entity=VOID
+    tabletop: bxr.Entity=VOID
+    edges: Vec<bxr.Entity>=[]
+}
+
+const COURSE_SCALE: f32=0.071
+const COURSE_Y: f32=0.862
+const COURSE_Z: f32=0.981
+fn on_table(s: Shop,visor: bool) -> bool { s.view==TRACK && visor && option(s,7) }
+
+fn course(mut w: bxr.World,sky: bxr.Entity) -> Circuit {
+    let road=root(mut w)
+    let ground=branch(mut w,road)
+    let pit=branch(mut w,road)
+    let gravel=branch(mut w,road)
+    let debris=branch(mut w,sky)
+    let board=branch(mut w,road)
+    let circuit=Circuit { road,ground,finish:branch(mut w,road),pit,gravel,debris,tabletop:board }
+    // The seated track has a stationary perimeter. Keep the moving gates
+    // inside the tray, with the vehicle changing lanes over a still surface.
+    box(mut w,board,SATIN,BLACK,v(0.0,-0.592,-30.0),v(14.149,1.054,76.4))
+    box(mut w,board,ROAD,0x766b69,v(0.0,-0.058,-30.0),v(13.7,0.114,76.0))
+    for side in [-1.0f32,1.0] {
+        box(mut w,board,ACCENT,WHITE,v(side*6.878,0.041,-30.0),v(0.47,0.33,76.4))
+        box(mut w,board,GLOW,0xffe3c1,v(side*6.12,0.003,-30.0),v(0.098,0.009,75.79))
+        for z in [-63.0f32,-30.0,5.0] {
+            box(mut w,board,ALLOY,GRAY,v(side*5.576,-6.121,z),v(1.392,12.0,1.392))
+        }
+    }
+    box(mut w,sky,ROAD,0x796153,v(0.0,-0.16,-16.0),v(140.0,0.242,126.0))
+    box(mut w,ground,ROAD,0x737479,v(0.0,-0.073,-21.0),v(12.739,0.141,120.0))
+    box(mut w,gravel,ROAD,0x9e7b61,v(0.0,-0.057,-21.0),v(12.911,0.114,120.0))
+    for k in [-1.0f32,1.0] {
+        box(mut w,pit,ROUGH,LIGHT,v(k*5.864,0.002,-21.0),v(0.143,0.006,120.0))
+        box(mut w,pit,ROUGH,AMBER,v(k*6.164,0.003,-21.0),v(0.077,0.006,120.0))
+    }
+    for i in 0..12u64 {
+        let mark=branch(mut w,road)
+        let roadside=branch(mut w,mark)
+        circuit.marks.push(mark)
+        circuit.edges.push(roadside)
+        for k in [-1.0f32,1.0] {
+            box(mut w,mark,ROUGH,0xb2b2ac,v(k*3.17,0.006,0.0),v(0.089,0.008,2.84))
+            for j in 0..4u64 {
+                box(mut w,mark,SATIN,if j%2==0 { RED } else { LIGHT },v(6.591*k,0.295,j.to_f32()*2.0-3.0),v(0.359,0.624,1.97))
+            }
+            let pole=v(k*6.773,1.334,0.0)
+            if i%3==0 {
+                cylinder(mut w,roadside,ALLOY,GRAY,pole,0.065,5.097)
+                box(mut w,roadside,ALLOY,GRAPHITE,pole.add(v(0.0,2.542,0.0)),v(0.264,0.19,1.287))
+                box(mut w,roadside,GLOW,0xffc982,pole.add(v(0.0,2.428,0.0)),v(0.21,0.04,1.113))
+            }
+            if i%5==0 {
+                let matpos=v(k*7.372,1.073,-0.141)
+                box(mut w,roadside,SATIN,BLACK,matpos,v(0.288,1.238,4.21))
+                label(mut w,roadside,SIGN,matpos.sub(v(k*0.159,0.0,0.0)),4.027,1.183,ry(-k*HALF))
+            }
+            if i%4==1 {
+                let pos=v(k*14.421,0.412,-0.141)
+                for j in 0..3u64 {
+                    soft(mut w,roadside,ROUGH,0x604b43,pos.add(v(k*2.452*j.to_f32(),0.074*j.to_f32(),0.792*j.to_f32())),v(3.692,1.23+j.to_f32()*0.39,3.17),ry(j.to_f32()*0.682))
+                }
+            }
+        }
+    }
+    for i in 0..6u64 {
+        let g=branch(mut w,road)
+        circuit.cones.push(g)
+        for k in [-1.0f32,1.0] {
+            let center=v(k*1.923,0.0,0.0)
+            box(mut w,g,RUBBER,BLACK,center,v(0.443,0.078,0.443))
+            form(mut w,g,CONE,ENAMEL,0xff4917,center.add(v(0.0,0.478,0.0)),v(0.183,0.916,0.183))
+            for j in [0.24f32,0.51] {
+                cylinder(mut w,g,GLOW,0xffefb3,center.add(v(0.0,j,0.0)),0.205*(1.0-j),0.104)
+            }
+            cylinder(mut w,g,ACTIVE,WHITE,center.add(v(0.0,1.172,0.0)),0.023,1.23)
+            box(mut w,g,ACTIVE,WHITE,center.add(v(-k*0.233,1.723,0.0)),v(0.489,0.159,0.063),rz(0.522*k))
+        }
+    }
+    let finish=circuit.finish
+    for i in 0..20u64 {
+        for j in 0..2u64 {
+            let t=if (i+j)%2==0 { LIGHT } else { GRAPHITE }
+            box(mut w,finish,ROUGH,t,v((i.to_f32()-9.5)*0.606,0.016,j.to_f32()*0.61),v(0.606,0.022,0.61))
+        }
+    }
+    for k in [-1.0f32,1.0] {
+        box(mut w,finish,ENAMEL,RED,v(k*5.903,1.957,0.0),v(0.299,4.101,0.299))
+    }
+    box(mut w,finish,SATIN,BLACK,v(0.0,4.361,0.0),v(12.167,1.113,0.213))
+    label(mut w,finish,SIGN,v(0.0,4.354,0.11),3.621,1.068)
+    for i in 0..18u64 {
+        let pos=v((i%6).to_f32()*2.38-6.17,0.0,-4.266-(i/6).to_f32()*1.327)
+        let at=pos.add(v(0.135*i.to_f32(),0.17,0.0))
+        for j in 0..(i%4+1) {
+            form(mut w,debris,TIRE,RUBBER,BLACK,at.add(v(0.025*j.to_f32(),0.247*j.to_f32(),0.0)),scale(0.359),rz(0.031*j.to_f32()))
+        }
+    }
+    for k in [-1.0f32,1.0] {
+        shelf(mut w,debris,v(k*5.025,0.0,0.297),-k*HALF)
+        for j in 0..14u64 {
+            let at=v(k*6.38,1.264,0.938*j.to_f32()-6.112)
+            box(mut w,debris,SATIN,if j%2==0 { 0x6b4a3c } else { 0x695854 },at,v(0.111,2.526,0.942))
+        }
+    }
+    circuit
+}
+
+fn run_course(mut w: bxr.World,c: Circuit,s: Shop,r: Stand,dirty: bool,visor: bool) {
+    let road=s.view==TRACK
+    let table=on_table(s,visor)
+    if dirty {
+        w.set_shown(c.road,road)
+        w.set_shown(c.tabletop,table)
+        w.set_shown(c.ground,!table)
+        w.set_shown(c.pit,!table && r.course==0)
+        w.set_shown(c.gravel,!table && r.course==1)
+        w.set_scale(c.road,scale(if table { COURSE_SCALE } else { 1.0 }))
+        for edge in c.edges { w.set_shown(edge,!table) }
+        w.set_shown(c.debris,s.view==11)
+        if (road && !table) || s.view==11 {
+            w.env=bxr.Env { sun_dir:v(0.067,-0.527,-0.802),sun_color:v(1.988,1.12,0.814),
+                sky_top:v(0.139,0.219,0.367),sky_horizon:v(0.62,0.411,0.296),sky_ground:v(0.123,0.074,0.067),
+                fog_start:43.0,fog_end:125.0,exposure:1.06 }
+        } else { lighting(mut w) }
+    }
+    if !road { return }
+    w.set_pos(c.road,if table { v(0.0,COURSE_Y,COURSE_Z) } else { v(-r.side,0.0,0.0) })
+    for j in 0..c.marks.len() {
+        let z=std.f32.rem_euclid(j.to_f32()*8.0+r.distance,96.0)-74.0
+        w.set_shown(c.marks[j],!table || (z> -64.0 && z<4.0))
+        w.set_pos(c.marks[j],v(0.0,0.0,z))
+    }
+    for i in 0..6u64 {
+        let z=r.distance-55.0*(i+1).to_f32()
+        w.set_shown(c.cones[i],z> -68.0 && z<7.6)
+        w.set_pos(c.cones[i],v(lane(i,r.course),0.0,z))
+    }
+    w.set_shown(c.finish,r.distance>DISTANCE-68.0)
+    w.set_pos(c.finish,v(0.0,0.0,r.distance-DISTANCE))
+}

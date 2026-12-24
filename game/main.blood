@@ -1,0 +1,69 @@
+/// Mechanic VR. Distances in metres and angles in radians.
+namespace mechanic
+
+pub struct Game {
+    shop: Shop=Shop {}
+    stand: Stand=Stand {}
+    age: f32=0.0
+    car: Automobile=Automobile {}
+    bay: Bay=Bay {}
+    stage: Stage=Stage {}
+    kit: Kit=Kit {}
+    road: Circuit=Circuit {}
+    pilots: Vec<Pilot>=[]
+    ready: bool=false
+}
+
+pub fn setup(mut w: bxr.World) -> Game { Game {} }
+
+fn lighting(mut w: bxr.World) {
+    w.env=bxr.Env { sun_dir:v(0.45,-0.89,-0.49),sun_color:v(1.22,1.16,1.12),
+        sky_top:v(0.13,0.17,0.25),sky_horizon:v(0.025,0.036,0.056),sky_ground:v(0.026,0.017,0.022),
+        fog_start:7.0,fog_end:26.0,exposure:0.91 }
+}
+fn finishes(mut w: bxr.World,s: Shop) {
+    let rust=if s.finish==1 { 0.14f32 } else if s.parts[P_FINISH].health>0 && s.parts[P_FINISH].health<BAD { 0.81f32 } else { 0.0f32 }
+    let color=if s.finish==1 { 0x91959fu64 } else { PALETTE[s.paint] }
+    let accent=[0xb20f24u64,0x174fa4,0xe2a328,0x1e8983,0x6634a1,0xc5cbd3]
+    let stripe=[0x13171fu64,0x111319,0xe6e5de,0xffca36]
+    w.update_material(mat(LACQUER),finish(rgb(color),0.39,0.183,1.0,rust))
+    w.update_material(mat(STRIPE),finish(rgb(stripe[s.stripe]),0.23,0.28,1.0,rust))
+    w.update_material(mat(ACCENT),finish(rgb(accent[s.decor]),0.23,0.36,10.0))
+    w.update_material(mat(TRIM),finish(math.Vec3.ONE,0.86,0.17,3.0,if s.parts[P_DETAIL].health>0 && s.parts[P_DETAIL].health<BAD { 0.58 } else { 0.0 }))
+}
+pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
+    g.age+=f.dt
+    tick(mut g.shop,mut g.stand,f.dt)
+    if f.view_count==0 { return }
+    if !g.ready {
+        mesh_stock(mut w)
+        material_stock(mut w)
+        lighting(mut w)
+        g.bay=workshop(mut w)
+        g.kit=load_tools(mut w)
+        g.road=course(mut w,g.bay.outside)
+        g.ready=true
+    }
+    if g.car.model!=g.shop.vehicle || g.car.style!=g.shop.wheels {
+        build_car(mut w,mut g.car,g.shop.vehicle,g.shop.wheels)
+    }
+    let vr=f.mode==bxr.abi.MODE_VR
+    let entered=vr!=g.stage.visor
+    if vr && g.pilots.len()==0 { g.pilots.push(build_visor(mut w)) }
+    g.stage.visor=vr
+    let dirty=g.car.seen!=g.shop.serial || entered
+    let b=profile(g.shop.vehicle)
+    let elev=g.car.elevation
+    position_car(mut w,mut g.car,g.shop,g.stage,g.stand,b,f.dt,dirty)
+    if dirty || elev!=g.car.elevation {
+        if dirty { finishes(mut w,g.shop) }
+        arrange_bay(mut w,g)
+        w.set_pos(g.bay.lift,v(0.0,g.car.elevation+b.sill-0.18,0.0))
+    }
+    if vr || (entered && g.pilots.len()>0) {
+        run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,g.shop,f,entered)
+    }
+    run_course(mut w,g.road,g.shop,g.stand,dirty,vr)
+    g.stage.left=maxf(0.0,g.stage.left-f.dt)
+    deploy_tool(mut w,mut g.kit,g.stage,g.car,g.shop,g.age,f.dt)
+}

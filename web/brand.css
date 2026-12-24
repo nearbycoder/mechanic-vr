@@ -1,0 +1,217 @@
+@font-face {
+  font-family: Barlow;
+  src: url('../fonts/barlow-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Barlow;
+  src: url('../fonts/barlow-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Condensed;
+  src: url('../fonts/barlow-condensed-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Condensed;
+  src: url('../fonts/barlow-condensed-800-italic.woff2') format('woff2');
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: Condensed;
+  src: url('../fonts/barlow-condensed-900-italic.woff2') format('woff2');
+  font-weight: 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: Anton;
+  src: url('../fonts/anton-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url('../fonts/inter-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url('../fonts/ibm-plex-mono-500-normal.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --red: #f32139;
+  --hot: #ff2942;
+  --ink: #0c0d0f;
+  --mono: Plex, 'Courier New', monospace;
+  --title: Condensed, Impact, Arial, sans-serif;
+  --white: #f6f6f4;
+  --faint: #a4a8af;
+  --line: #ffffff24;
+  --panel: #16181c;
+  --pad: clamp(22px, 5.4vw, 110px);
+  --rim: #282b30;
+  --good: #75eab0;
+  --cyan: #73e6ff;
+  --gold: #fabe55;
+  color-scheme: dark;
+}
+*,
+*::after,
+*::before {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--white);
+  font:
+    500 15px/1.48 Inter,
+    Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--red);
+}
+button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+a {
+  text-decoration: none;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 4px;
+}
+button:active:not(:disabled),
+a.action:active {
+  filter: brightness(0.87);
+}
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+svg.ico {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+.brand img {
+  width: 34px;
+  height: 39px;
+  object-fit: contain;
+}
+.brand b {
+  font: italic 900 28px/0.95 var(--title);
+  letter-spacing: -0.6px;
+  text-transform: uppercase;
+}
+.brand em {
+  color: var(--red);
+  font-style: italic;
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 12px/1.2 var(--mono);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.kicker::before {
+  content: '';
+  width: 28px;
+  height: 2px;
+  background: var(--red);
+  flex-shrink: 0;
+}
+.action {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: #0c0d0f66;
+  color: #fff;
+  min-height: 48px;
+  padding: 0 23px;
+  font:
+    700 15px/1.1 Inter,
+    sans-serif;
+  transition:
+    color 0.16s,
+    background 0.16s,
+    border-color 0.16s,
+    transform 0.16s;
+  white-space: nowrap;
+  border-radius: 5px;
+}
+.action:hover {
+  border-color: #fff9;
+  background: #22252b;
+}
+.action.red {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.action.red:hover {
+  background: var(--hot);
+  border-color: var(--hot);
+  transform: translateY(-1px);
+}
+*[hidden] {
+  display: none !important;
+}
+::selection {
+  background: #ef1733;
+  color: white;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

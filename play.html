@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#101115" />
+    <title>Play Mechanic VR • Blood XR</title>
+    <link rel="manifest" href="game.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/shop-192.png" />
+    <meta
+      name="description"
+      content="Run a garage, diagnose a fault, rebuild a powertrain and take it to the proving ground. Play on a desktop, touchscreen or WebXR headset."
+    />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/barlow-condensed-900-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" href="fonts/inter-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="web/brand.css" />
+    <link rel="stylesheet" href="web/play.css" />
+    <link rel="modulepreload" href="web/graphics.js" />
+  </head>
+  <body class="playing">
+    <main id="shop">
+      <canvas
+        id="world"
+        tabindex="0"
+        aria-label="3D workshop. Drag to orbit the vehicle. Tap a part to inspect it. All operations are also on the service tablet."
+      ></canvas>
+      <div id="hud" hidden>
+        <header class="topbar">
+          <a class="brand" href="./" title="Mechanic VR home"
+            ><img src="assets/icon.svg" alt="" /><b>Mechanic <em>VR</em></b></a
+          >
+          <div class="bay-number"><i></i>Bay 01</div>
+          <div id="career" class="career"></div>
+          <div class="top-actions">
+            <button data-do="mute" id="volume" class="icon-button" aria-label="Toggle sound"></button>
+            <button
+              data-do="expand"
+              class="icon-button desktop"
+              title="Fullscreen"
+              aria-label="Fullscreen"
+              data-icon="expand"
+            ></button>
+            <button
+              data-do="page:options"
+              title="Settings"
+              aria-label="Settings"
+              class="icon-button"
+              data-icon="settings"
+            ></button>
+            <button data-do="enterVR" class="enter" id="enterVR">
+              <span data-icon="xr" data-size="23"></span><span class="vr-title">Enter VR</span>
+            </button>
+          </div>
+        </header>
+        <div id="vehicle-title"></div>
+        <div id="actions" class="camera-actions"></div>
+        <div id="stage-help"></div>
+        <div id="targets" aria-label="Interaction points"></div>
+        <div id="hover" hidden></div>
+        <aside id="tablet" aria-label="Service tablet">
+          <header class="bezel">
+            <button
+              class="icon-button"
+              id="back"
+              aria-label="Back"
+              data-icon="prev"
+              data-do="back"
+              hidden
+            ></button>
+            <span id="tab-symbol" data-icon="work" data-size="16"></span
+            ><span class="device-title">Service tablet</span> <i class="led"></i
+            ><span id="tab-time">M · 01</span>
+            <button
+              class="icon-button phone"
+              aria-label="Resize tablet"
+              data-do="grow"
+              data-icon="expand"
+              data-size="16"
+            ></button>
+            <button
+              class="icon-button"
+              id="hide"
+              aria-label="Hide tablet"
+              data-icon="minus"
+              data-do="hide"
+            ></button>
+          </header>
+          <div id="content" tabindex="-1"></div>
+          <div id="tool-status"></div>
+        </aside>
+        <button id="reveal" class="action" data-do="hide" hidden><span data-icon="work"></span>Tablet</button>
+        <div id="toast" role="status" aria-live="polite" hidden></div>
+        <div id="hold" hidden>
+          <div id="hold-label"></div>
+          <div><i></i></div>
+        </div>
+        <div id="stats" hidden></div>
+        <section id="test-hud" hidden aria-label="Test controls"></section>
+        <nav class="dock" aria-label="Workshop sections" id="dock"></nav>
+      </div>
+      <section id="loading" aria-live="polite">
+        <div class="logo-large">
+          <img src="assets/icon.svg" width="60" height="72" alt="" />
+          <h1>MECHANIC <em>VR</em></h1>
+        </div>
+        <p id="load-message">Opening the workshop</p>
+        <span class="track"></span>
+        <a class="action" href="./" hidden>Back to website</a>
+        <noscript>Enable JavaScript to play Mechanic VR.</noscript>
+      </section>
+      <input type="file" id="restore" accept="application/json,.json" hidden />
+      <dialog id="vr-info">
+        <button data-close aria-label="Close" data-icon="close" class="icon-button"></button>
+        <p class="kicker">WebXR</p>
+        <h2>Headset controls</h2>
+        <p id="vr-reason"></p>
+        <div>
+          <b>Point & select</b>
+          <p>Pull the trigger or pinch. Grip a part and pull it clear. Twist your wrist to work a tool.</p>
+        </div>
+        <div>
+          <b>Move & reset</b>
+          <p>
+            Push the right stick forward to teleport, sideways to turn. Press B or Y to recall the tablet.
+          </p>
+        </div>
+        <button class="action red" data-close>Back to shop</button>
+      </dialog>
+    </main>
+    <script type="module" src="web/play.js"></script>
+  </body>
+</html>

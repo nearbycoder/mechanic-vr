@@ -1,0 +1,176 @@
+/// Permanently installed equipment. The two carriages and the dyno drum
+/// assembly move independently of the uprights and the floor.
+namespace mechanic
+
+const DESK_X: f32=3.42
+const DESK_Z: f32=1.285
+
+fn shutter(mut w: bxr.World,group: bxr.Entity,x: f32,z: f32,turn: f32,width: f32) {
+    let door=branch(mut w,group)
+    w.set_pos(door,v(x,0.0,z)); w.set_rot(door,ry(turn))
+    box(mut w,door,SATIN,BLACK,v(0.0,2.16,0.0),v(width+0.26,4.34,0.173))
+    for j in 0..15u64 {
+        let h=0.135+0.27*j.to_f32()
+        box(mut w,door,SATIN,0x3d434e,v(0.0,h,0.119),v(width,0.252,0.068))
+        box(mut w,door,ALLOY,GRAY,v(0.0,h-0.101,0.155),v(width,0.014,0.018))
+        if j==9 || j==10 {
+            for i in 0..5u64 {
+                soft(mut w,door,WINDOW,WHITE,v(width*0.19*(i.to_f32()-2.0),h,0.161),v(width*0.153,0.159,0.046))
+            }
+        }
+    }
+    for a in [-1.0f32,1.0] {
+        let x1=a*(width*0.5+0.084)
+        box(mut w,door,ACCENT,WHITE,v(x1,2.044,0.147),v(0.151,4.101,0.194))
+        beam_light(mut w,door,v(x1,2.26,0.251),v(0.038,3.233,0.019),0xed203d)
+        for j in 0..5u64 {
+            box(mut w,door,ENAMEL,AMBER,v(x1,0.081+0.205*j.to_f32(),0.254),v(0.178,0.09,0.011),rz(0.47*a))
+        }
+    }
+    cylinder(mut w,door,SATIN,GRAY,v(0.0,4.211,0.173),0.212,width+0.434,rz(HALF))
+    box(mut w,door,SATIN,GRAPHITE,v(0.0,0.069,0.168),v(width,0.124,0.056))
+}
+
+fn elevate(mut w: bxr.World,posts: bxr.Entity,arms: bxr.Entity) {
+    for side in [-1.0f32,1.0] {
+        let x=1.734*side
+        let col=v(x,1.694,-0.067)
+        box(mut w,posts,ALLOY,GRAPHITE,v(x,0.036,-0.067),v(0.519,0.071,0.694))
+        box(mut w,posts,ACCENT,WHITE,col,v(0.254,3.321,0.392))
+        for z in [-0.206f32,0.206] {
+            box(mut w,posts,ACCENT,WHITE,col.add(v(0.0,0.0,z)),v(0.329,3.324,0.062))
+            for i in 0..2u64 {
+                form(mut w,posts,HEX,ALLOY,STEEL,v((i.to_f32()-0.5)*0.372+x,0.077,z*1.21-0.067),v(0.026,0.031,0.026))
+            }
+        }
+        cylinder(mut w,posts,MIRROR,LIGHT,col.add(v(-side*0.146,0.0,0.0)),0.043,3.203)
+        box(mut w,posts,ROUGH,BLACK,col.add(v(0.0,-0.341,0.282)),v(0.251,0.464,0.116))
+        for k in 0..3u64 {
+            cylinder(mut w,posts,if k==0 { GLOW } else { ENAMEL },if k==0 { 0x57eda0 } else if k==1 { RED } else { GRAY },v(x,1.211+k.to_f32()*0.134,0.277),0.043,0.041,rx(HALF))
+        }
+        label(mut w,posts,LABEL,col.add(v(0.0,0.644,0.243)),0.284,0.355)
+        box(mut w,arms,SATIN,0x494f58,v(x-0.237*side,0.374,-0.067),v(0.171,0.673,0.442))
+        for s in [-1.0f32,1.0] {
+            let a=v(x-0.291*side,0.103,0.138*s)
+            let b=v(0.567*side,0.103,0.771*s)
+            bar(mut w,arms,ENAMEL,0xcd841e,a,a.lerp(b,0.628),0.137,0.129)
+            bar(mut w,arms,ALLOY,0x82858d,a.lerp(b,0.583),b,0.095,0.096)
+            cylinder(mut w,arms,RUBBER,BLACK,b.add(v(0.0,0.054,0.0)),0.104,0.059)
+        }
+        shadow(mut w,posts,v(x,0.008,0.0),1.106,1.661)
+    }
+}
+
+fn equipment(mut w: bxr.World,bay: Bay) {
+    shutter(mut w,bay.room,0.438,6.287,2.0*HALF,5.018)
+    shutter(mut w,bay.cramped,6.475,0.0,-HALF,4.844)
+    shutter(mut w,bay.second,3.077,0.0,-HALF,5.1)
+    elevate(mut w,bay.post,bay.lift)
+    for z in [-1.415f32,1.415] {
+        box(mut w,bay.rollers,SATIN,BLACK,v(0.0,0.058,z),v(2.476,0.111,1.117))
+        for i in 0..8u64 {
+            let at=v(0.0,0.087,z+0.126*(i.to_f32()-3.5))
+            cylinder(mut w,bay.rollers,ALLOY,STEEL,at,0.06,2.261,rz(HALF))
+            for k in [-1.0f32,1.0] {
+                cylinder(mut w,bay.rollers,RUBBER,BLACK,at.add(v(k*0.81,0.0,0.0)),0.061,0.351,rz(HALF))
+            }
+        }
+        for side in [-1.0f32,1.0] {
+            box(mut w,bay.rollers,ENAMEL,AMBER,v(1.181*side,0.112,z),v(0.099,0.094,1.093))
+        }
+    }
+    // Bench draws out on rails as seated reach and height change.
+    let desk=rack(mut w,bay.bench,zero(),0.0,1.627)
+    box(mut w,desk,RUBBER,0x141a20,v(0.0,1.011,0.0),v(1.539,0.026,0.667))
+    for k in 0..23u64 {
+        box(mut w,desk,ALLOY,0x7c8188,v(0.062*(k.to_f32()-11.0),1.026,0.285),v(0.005,0.003,if k%5==0 { 0.071 } else { 0.029 }))
+    }
+    let vice=v(-0.652,1.119,-0.09)
+    cylinder(mut w,desk,SATIN,GRAPHITE,vice.sub(v(0.0,0.065,0.0)),0.118,0.065)
+    soft(mut w,desk,ENAMEL,0x235285,vice,v(0.157,0.127,0.341))
+    for k in [-0.083f32,0.083] {
+        box(mut w,desk,ALLOY,GRAY,vice.add(v(0.0,0.068,k)),v(0.191,0.064,0.044))
+    }
+    rod(mut w,desk,TRIM,LIGHT,vice.add(v(0.0,-0.142,0.216)),vice.add(v(0.0,0.171,0.216)),0.013)
+    // Tire station and bead breaker.
+    let tire=branch(mut w,bay.room)
+    w.set_pos(tire,v(-4.124,0.0,3.891));w.set_rot(tire,ry(2.403))
+    soft(mut w,tire,ACCENT,WHITE,v(0.0,0.411,0.0),v(0.721,0.801,0.704))
+    cylinder(mut w,tire,ALLOY,GRAY,v(0.0,0.874,0.0),0.359,0.102)
+    form(mut w,tire,TIRE,RUBBER,BLACK,v(0.0,1.041,0.0),v(0.39,0.324,0.39))
+    cylinder(mut w,tire,MIRROR,STEEL,v(0.0,1.005,0.0),0.062,0.421)
+    box(mut w,tire,SATIN,GRAPHITE,v(0.0,0.871,-0.463),v(0.148,1.73,0.177))
+    box(mut w,tire,ENAMEL,RED,v(0.0,1.691,-0.14),v(0.134,0.157,0.817))
+    cylinder(mut w,tire,MIRROR,STEEL,v(0.0,1.465,0.196),0.048,0.522)
+    soft(mut w,tire,ALLOY,GRAY,v(0.842,0.461,0.0),v(0.64,0.903,0.722))
+    form(mut w,tire,TIRE,RUBBER,BLACK,v(1.376,0.679,-0.041),v(0.387,0.363,0.387),rz(HALF))
+    cylinder(mut w,tire,ALLOY,LIGHT,v(1.391,0.679,-0.041),0.081,0.604,rz(HALF))
+    soft(mut w,tire,SATIN,BLACK,v(0.842,1.191,-0.065),v(0.534,0.337,0.125),rx(-0.194))
+    label(mut w,tire,MONITOR,v(0.842,1.207,0.0),0.468,0.266,rx(-0.194))
+    shadow(mut w,tire,v(0.376,0.014,0.0),2.84,1.95)
+    // Parts cleaner and compressor.
+    let wash=rack(mut w,bay.room,v(-4.613,0.0,-4.049),0.484,1.395)
+    box(mut w,wash,ALLOY,STEEL,v(0.0,1.064,0.0),v(1.263,0.155,0.568))
+    box(mut w,wash,SATIN,0x336468,v(0.0,1.144,0.0),v(1.152,0.01,0.457))
+    wire(mut w,wash,MIRROR,LIGHT,v(-0.504,1.044,-0.21),v(-0.469,1.707,-0.177),v(0.0,1.304,0.0),0.021)
+    let at=v(4.141,0.414,5.884)
+    cylinder(mut w,bay.air,ACCENT,WHITE,at,0.318,1.536,rz(HALF))
+    for s in [-1.0f32,1.0] {
+        form(mut w,bay.air,ORB,ACCENT,WHITE,at.add(v(s*0.766,0.0,0.0)),v(0.18,0.317,0.317))
+        cylinder(mut w,bay.air,RUBBER,BLACK,at.add(v(s*0.571,-0.267,-0.193)),0.142,0.094,rx(HALF))
+    }
+    soft(mut w,bay.air,SATIN,BLACK,at.add(v(0.0,0.41,0.0)),v(0.871,0.271,0.409))
+    for i in 0..3u64 {
+        cylinder(mut w,bay.air,ALLOY,GRAY,at.add(v(0.24*i.to_f32()-0.24,0.624,0.0)),0.092,0.218)
+    }
+    let crane=bay.hoist
+    for s in [-1.0f32,1.0] {
+        box(mut w,crane,ACCENT,WHITE,v(0.404*s,0.078,0.0),v(0.128,0.102,1.757))
+        for z in [-0.776f32,0.776] { cylinder(mut w,crane,RUBBER,BLACK,v(0.404*s,0.061,z),0.064,0.137,rz(HALF)) }
+    }
+    box(mut w,crane,SATIN,GRAY,v(0.0,0.1,-0.678),v(0.913,0.101,0.151))
+    box(mut w,crane,ACCENT,WHITE,v(0.0,1.024,-0.678),v(0.14,1.938,0.14))
+    let tip=v(0.0,2.117,0.755)
+    bar(mut w,crane,ACCENT,WHITE,v(0.0,1.914,-0.683),tip,0.129,0.155)
+    rod(mut w,crane,MIRROR,LIGHT,v(0.0,0.736,-0.546),v(0.0,1.967,0.163),0.067)
+    rod(mut w,crane,ALLOY,GRAY,tip,tip.sub(v(0.0,0.563,0.0)),0.012)
+    band(mut w,crane,MIRROR,LIGHT,tip.sub(v(0.0,0.597,0.0)),0.081,rx(HALF))
+}
+
+fn showroom(mut w: bxr.World,bay: Bay) {
+    shelf(mut w,bay.second,v(0.328,0.0,-5.943),0.0)
+    cabinet(mut w,bay.second,v(0.328,0.0,6.186),2.0*HALF)
+    elevate(mut w,bay.second,bay.second)
+    w.set_pos(bay.second,v(8.976,0.0,0.0))
+    let light=bay.lightbox
+    for j in 0..4u64 {
+        let z=-2.395+j.to_f32()*1.62
+        for side in [-1.0f32,1.0] {
+            let top=v(side*2.977,3.248,z)
+            box(mut w,light,SATIN,BLACK,top.sub(v(0.0,1.614,0.0)),v(0.105,3.283,0.14))
+            box(mut w,light,GLOW,0xdfeaff,top.sub(v(side*0.059,1.614,0.0)),v(0.034,2.745,0.089))
+            bar(mut w,light,ALLOY,GRAY,top,v(side*2.411,3.801,z),0.12,0.133)
+        }
+        box(mut w,light,SATIN,BLACK,v(0.0,3.813,z),v(4.931,0.124,0.157))
+        box(mut w,light,GLOW,0xe8eeff,v(0.0,3.74,z),v(4.8,0.034,0.117))
+    }
+    let lab=rack(mut w,bay.lab,v(4.078,0.0,-3.725),-0.743,2.003)
+    soft(mut w,lab,SATIN,BLACK,v(0.0,1.553,0.032),v(1.684,0.963,0.138))
+    label(mut w,lab,MONITOR,v(0.0,1.553,0.105),1.603,0.899)
+    for i in 0..5u64 {
+        let x=3.857+(i.to_f32()-2.0)*0.733
+        let p=v(x,1.91,6.383)
+        box(mut w,bay.display,ALLOY,GRAPHITE,p,v(0.704,0.846,0.146))
+        form(mut w,bay.display,RIM,TRIM,LIGHT,p.sub(v(0.0,0.0,0.194)),v(0.297,0.202,0.297),rx(HALF))
+        for j in 0..(i+4) {
+            let a=j.to_f32()*TAU/(4.0+i.to_f32())
+            box(mut w,bay.display,MIRROR,STEEL,p.add(v(0.149*cs(a),0.149*sn(a),-0.18)),v(0.288,0.041,0.047),rz(a))
+        }
+    }
+    // An unrenovated corner, hidden as soon as the new bay is ordered.
+    for i in 0..4u64 {
+        let x=-4.876+((i*13)%5).to_f32()*0.429
+        let at=v(x,0.16+i.to_f32()*0.07,5.892-i.to_f32()*0.143)
+        soft(mut w,bay.dark,ROUGH,0x835834,at,v(0.606,0.32,0.449),ry(i.to_f32()))
+    }
+}

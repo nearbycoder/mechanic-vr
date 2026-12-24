@@ -1,0 +1,280 @@
+import { Simulation } from './simulation.js';
+import { Workshop } from './controller.js';
+import { rendererFor, texture } from './graphics.js';
+import { Display, byId } from './display.js';
+import { Director } from './view.js';
+import { GarageAudio } from './sound.js';
+import { FlatInput } from './flat.js';
+import { supportedModes } from '../vendor/blood-xr/host/xr/session.js';
+import { IN_DT, IN_TIME, IN_BEAT, NO_BEAT } from '../vendor/blood-xr/host/abi.js';
+
+const canvas = byId('world');
+const loading = byId('loading');
+const progress = (msg) => (byId('load-message').textContent = msg);
+const fail = (error) => {
+  console.error(error);
+  loading.hidden = false;
+  progress(error.message || 'The workshop could not start. Reload the page.');
+  loading.querySelector('.track').hidden = true;
+  loading.querySelector('a').hidden = false;
+};
+async function boot() {
+  const [sim, r] = await Promise.all([Simulation.load(), rendererFor(canvas)]);
+  progress('Setting up Bay 01');
+  let display, headset, audio, control, dir, headsetModule;
+  let autoScale = 1,
+    lastMeasure = 0,
+    frames = 0,
+    alive = true,
+    request = 0,
+    saveAt = 0,
+    last = 0;
+  const app = new Workshop(sim, {
+    update: (a, reset) => {
+      display.update(a, reset);
+      headset?.invalidate(reset);
+    },
+    volume: (n) => audio.set(n),
+    quality: (n) => {
+      autoScale = 1;
+      headset?.quality.use(n, sim.x.targetHz);
+    },
+    message: (txt, tone) => {
+      display?.message(txt, tone);
+      headset?.invalidate(false);
+    },
+    stroke: (w) => display?.progress(w),
+    feedback: (event, tool, ms) => {
+      audio.play(event, tool, ms);
+      if (event !== 'park' && event !== 'drive')
+        pulse(
+          event === 'ok' ? 0.27 : event === 'error' ? 0.55 : tool === 2 ? 0.91 : 0.36,
+          event === 'error' ? 115 : tool === 2 ? 144 : 43,
+        );
+    },
+    pulse,
+    action,
+  });
+  function pulse(value, ms) {
+    if (headset) headset.pulse(value, ms);
+    else if (
+      navigator.vibrate &&
+      navigator.userActivation?.hasBeenActive &&
+      matchMedia('(pointer:coarse)').matches
+    )
+      navigator.vibrate(Math.round(ms * 0.44));
+  }
+  display = new Display(app);
+  audio = new GarageAudio(app);
+  dir = new Director(app);
+  control = new FlatInput(app, display, dir, () => audio.unlock());
+  const { s, x } = sim;
+  function resize() {
+    const preset = app.saves.prefs.quality;
+    const dpr = Math.min(devicePixelRatio || 1, [1.45, 1, 1.32, 1.7][preset]);
+    const budget = [2060000, 970000, 1820000, 2950000][preset];
+    const density =
+      Math.min(dpr, Math.sqrt(budget / (innerWidth * innerHeight))) * (preset === 0 ? autoScale : 1);
+    const w = Math.max(2, Math.round(innerWidth * density)),
+      h = Math.max(2, Math.round(innerHeight * density));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+  function adapt(now) {
+    frames++;
+    if (now - lastMeasure >= 2300) {
+      const fps = (frames * 1000) / (now - lastMeasure);
+      if (lastMeasure && frames > 1 && app.saves.prefs.quality === 0) {
+        if (fps < 34 && autoScale > 0.7) autoScale = Math.max(0.66, autoScale - 0.11);
+        else if (fps > 57 && autoScale < 0.995) autoScale = Math.min(1, autoScale + 0.055);
+      }
+      lastMeasure = now;
+      frames = 0;
+    }
+  }
+  function warning(text) {
+    byId('vr-reason').textContent = text;
+    byId('vr-info').showModal();
+  }
+  function leaveXR() {
+    headset?.close();
+    headset = undefined;
+    app.xr = false;
+    x.input.fill(0);
+    app.cancelStroke();
+    display.hud.hidden = false;
+    last = 0;
+    dir.first = true;
+    app.aim('view');
+    audio.pause(false);
+    app.redraw();
+    if (alive) request = requestAnimationFrame(flat);
+  }
+  async function enter() {
+    if (headset || app.xr) return;
+    if (!navigator.xr) {
+      warning(
+        'Open the same page in a WebXR browser on a headset for immersive mode. You can play the full workshop here with touch, a mouse or a keyboard.',
+      );
+      return;
+    }
+    try {
+      const module = headsetModule || (await import('./headset.js'));
+      app.xr = true;
+      cancelAnimationFrame(request);
+      control.releaseAll();
+      app.cancelStroke();
+      app.save();
+      const device = await module.startHeadset({ app, r, onEnd: leaveXR, step: advance, fail });
+      if (!app.xr) return;
+      headset = device;
+      display.hud.hidden = true;
+      app.station(0);
+    } catch (error) {
+      leaveXR();
+      warning(error.message + ' You can continue in the browser.');
+    }
+  }
+  async function action(op) {
+    try {
+      if (op === 'home') {
+        if (headset) await headset.xr.end();
+        location.href = './';
+        return;
+      }
+      if (op === 'expand') {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else if (document.documentElement.requestFullscreen)
+          await document.documentElement.requestFullscreen();
+        else app.message('Use the browser’s fullscreen control.');
+      }
+      if (op === 'enterVR') await enter();
+      if (op === 'exitVR') await headset?.xr.end();
+      if (op === 'export') {
+        const url = URL.createObjectURL(new Blob([app.saves.export()], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'mechanic-vr-day-' + s.day + '.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+      if (op === 'import') byId('restore').click();
+    } catch (error) {
+      app.message(error.message, 'error');
+    }
+  }
+  byId('restore').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 200000) throw Error('Choose a Mechanic VR save.');
+      const raw = await file.text();
+      if (confirm('Replace the current shop with the saved shop in this file?')) {
+        app.saves.import(raw);
+        app.resetPose();
+        app.go(s.active ? 'service' : 'board');
+        app.message('Shop restored.', 'good');
+      }
+    } catch (error) {
+      app.message(error.message, 'error');
+    }
+  });
+  function advance(now, dt) {
+    app.progress(now);
+    x.input[IN_TIME] = now / 1000;
+    x.input[IN_DT] = dt;
+    x.input[IN_BEAT] = NO_BEAT;
+    const before = s.seconds;
+    x.frame();
+    x.sync(r);
+    const changed = sim.observe();
+    if (changed) {
+      if (s.view === 6 || s.view === 7) app.handleResult();
+      if (s.limit && s.seconds !== before) app.redraw();
+    }
+    if (s.active && now - saveAt > 7500) {
+      app.save();
+      saveAt = now;
+    }
+    audio.frame(dir.cam);
+    if (s.view === 6 || s.view === 7) display.readings(r, now);
+    display.performance(now, r);
+    r.begin(x);
+  }
+  function flat(now) {
+    if (app.xr || !alive) return;
+    if (document.hidden) {
+      last = 0;
+      return;
+    }
+    const dt = last ? Math.max(0, Math.min(0.1, (now - last) / 1000)) : 0;
+    last = now;
+    try {
+      resize();
+      control.step(dt);
+      dir.update(dt);
+      dir.cam.write(x.input, canvas.width / canvas.height, now / 1000, dt);
+      advance(now, dt);
+      r.drawFlat(x);
+      display.targets(dir.cam, sim.meter);
+      adapt(now);
+      request = requestAnimationFrame(flat);
+    } catch (error) {
+      alive = false;
+      fail(error);
+    }
+  }
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    app.save();
+    alive = false;
+    progress('Graphics paused. Restoring the workshop…');
+    loading.hidden = false;
+  });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  document.addEventListener('visibilitychange', () => {
+    app.save();
+    if (!app.xr) {
+      cancelAnimationFrame(request);
+      last = 0;
+      audio.pause(document.hidden);
+      control.releaseAll();
+      if (!document.hidden && alive) request = requestAnimationFrame(flat);
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    app.save();
+    audio.pause(true);
+  });
+  app.init(new URLSearchParams(location.search));
+  sim.observe();
+  display.hud.hidden = true;
+  resize();
+  dir.update(0);
+  dir.cam.write(x.input, canvas.width / canvas.height, 0, 0);
+  advance(0, 0);
+  await r.ready();
+  dir.first = true;
+  app.aim(s.focus ? 'part' : 'default');
+  loading.hidden = true;
+  display.hud.hidden = false;
+  dir.size = '';
+  flat(performance.now());
+  if ('serviceWorker' in navigator)
+    navigator.serviceWorker.register('./game-worker.js', { updateViaCache: 'none' }).catch(() => {});
+  supportedModes()
+    .then(({ vr }) => {
+      if (!vr) return;
+      byId('enterVR').classList.add('supported');
+      import('./headset.js')
+        .then((module) => {
+          headsetModule = module;
+        })
+        .catch(() => {});
+    })
+    .catch(() => {});
+}
+boot().catch(fail);

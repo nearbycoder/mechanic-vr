@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { chromiumTest } from './chrome.mjs';
+
+mkdirSync('.work/shots', { recursive: true });
+const quick = process.argv.includes('--quick');
+const shot = (p, name) => p.screenshot({ path: '.work/shots/' + name + '.png' });
+const loaded = async (p) => {
+  await p.locator('#loading').waitFor({ state: 'hidden', timeout: 45000 });
+  await p.locator('#hud').waitFor();
+};
+const click = (p, cmd) =>
+  p
+    .locator('[data-do="' + cmd + '"]:visible')
+    .first()
+    .click();
+const top = (p, name) => p.locator('#content .primary').getByText(name).waitFor();
+const act = async (p, cmd) => {
+  await click(p, cmd);
+  await p.locator('#hold').waitFor({ state: 'hidden' });
+};
+async function desktop({ page: p, url }) {
+  p.setDefaultTimeout(25000);
+  await p.goto(url + 'play.html');
+  await loaded(p);
+  await top(p, /scan/i);
+  await shot(p, 'full-order');
+  const body = p.locator('#content');
+  assert.match(await body.innerText(), /starter clicks/);
+  await act(p, 'service:SCAN');
+  await top(p, /Open Hood/i);
+  await act(p, 'service:PULL');
+  await top(p, /Test 12 V/i);
+  await act(p, 'service:TEST');
+  await top(p, /bolt 1/i);
+  await p.waitForTimeout(300);
+  await shot(p, 'full-meter');
+  const fast = p.locator('.fastener.ready');
+  await fast.click();
+  await top(p, /bolt 2/i);
+  await p.reload();
+  await loaded(p);
+  await top(p, /bolt 2/i);
+  await act(p, 'bolt:1');
+  await top(p, /Remove 12/i);
+  await act(p, 'service:PULL');
+  await top(p, /Buy/);
+  await p.waitForTimeout(560);
+  await shot(p, 'full-bench');
+  await act(p, 'service:REPLACE');
+  await top(p, /Install/);
+  assert.match(await p.locator('#career').innerText(), /755/);
+  await act(p, 'service:SEAT');
+  await top(p, /Torque bolt 1/i);
+  await act(p, 'service:TIGHTEN');
+  await act(p, 'service:TIGHTEN');
+  await top(p, /Close Hood/i);
+  await act(p, 'service:SEAT');
+  await top(p, /dynamometer/i);
+  await click(p, 'dyno');
+  await click(p, 'throttle:75');
+  await p.getByRole('heading', { name: 'Run verified' }).waitFor({ timeout: 45000 });
+  await shot(p, 'full-dyno');
+  await click(p, 'park');
+  await top(p, /Complete job/i);
+  await click(p, 'finish:1');
+  await p.getByRole('heading', { name: 'Raven 440', exact: false }).last().waitFor();
+  assert.match(await body.innerText(), /Payment/);
+  await shot(p, 'full-invoice');
+  await click(p, 'page:board');
+  assert.equal(await p.locator('#content button[data-do^="mode:"]').count(), 8);
+  await click(p, 'mode:1');
+  await click(p, 'offer:6');
+  await click(p, 'accept');
+  await click(p, 'page:build');
+  await click(p, 'mod:WHEEL_STYLE:1');
+  await click(p, 'paint:4');
+  await click(p, 'repaint');
+  await top(p, /Spray Saffron/i);
+  await act(p, 'service:SPRAY');
+  await click(p, 'page:build');
+  await click(p, 'mod:STRIPE:1');
+  await click(p, 'page:service');
+  await p.waitForTimeout(650);
+  await shot(p, 'custom-ev');
+  await click(p, 'view:4');
+  await p.waitForTimeout(690);
+  await shot(p, 'ev-exploded');
+  await click(p, 'page:tools');
+  await click(p, 'tool:1');
+  await click(p, 'page:tools');
+  await click(p, 'view:10');
+  await p.waitForTimeout(800);
+  await shot(p, 'tool-ratchet');
+  await click(p, 'page:service');
+  await click(p, 'dyno');
+  await click(p, 'throttle:75');
+  await p.getByRole('heading', { name: 'Run verified' }).waitFor({ timeout: 45000 });
+  await click(p, 'park');
+  await click(p, 'page:course');
+  await click(p, 'drive:1');
+  await p.keyboard.down('w');
+  await p.waitForFunction(
+    () => parseInt(document.getElementById('pace')?.textContent) > 10,
+    {},
+    { timeout: 30000 },
+  );
+  await shot(p, 'road-ev');
+  await p.keyboard.up('w');
+  await p.keyboard.down('s');
+  await p.keyboard.up('s');
+  await click(p, 'park');
+  await click(p, 'page:options');
+  const download = p.waitForEvent('download');
+  await click(p, 'export');
+  assert.match((await download).suggestedFilename(), /json$/);
+  console.log('Career invoice, reload, sandbox EV, paint, tools, dyno, drive and export passed');
+}
+async function mobile({ page: p, url }) {
+  await p.goto(url + 'play.html');
+  await loaded(p);
+  await top(p, /scan/i);
+  assert.equal(await p.evaluate(() => document.body.scrollWidth <= innerWidth), true);
+  await shot(p, 'touch-order');
+  for (const id of ['SCAN', 'PULL', 'TEST']) {
+    await p.locator('[data-do="service:' + id + '"]').tap();
+    await p.locator('#hold').waitFor({ state: 'hidden' });
+  }
+  await p.locator('.fastener.ready').tap();
+  await top(p, /bolt 2/i);
+  await p.locator('#hide').tap();
+  await p.locator('#reveal').waitFor();
+  await p.locator('#reveal').tap();
+  await p.locator('#tablet').waitFor();
+  await p.locator('.dock [data-do="page:catalog"]').tap();
+  await p.locator('[data-do="system:1"]').tap();
+  await p.locator('[data-do="part:71"]').tap();
+  await p.locator('#content h2').getByText('Engine block').waitFor();
+  await shot(p, 'touch-parts');
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.locator('.dock [data-do="page:service"]').tap();
+  await p.waitForTimeout(730);
+  await shot(p, 'touch-landscape');
+  assert.equal(await p.locator('#content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+  console.log('Touch targets, parts, tablet recall and rotation passed');
+}
+await chromiumTest(desktop, {
+  viewport: quick ? { width: 1000, height: 600 } : { width: 1440, height: 900 },
+});
+if (!quick)
+  await chromiumTest(mobile, {
+    viewport: { width: 390, height: 844 },
+    page: { isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
+  });

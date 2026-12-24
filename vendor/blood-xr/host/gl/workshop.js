@@ -1,0 +1,86 @@
+// Mechanic VR extension for Blood XR. An sRGB light probe supplies the sharp
+// workshop reflections. Its mip chain approximates the wider lobe of rough
+// metals. The second texture is shared by the floor, worn paint and castings.
+export const AUTOMOTIVE = `
+#if SHADE == LIT
+uniform mediump sampler2D u_shop;
+uniform mediump sampler2D u_grit;
+in highp vec3 v_place;
+in highp vec3 v_part;
+flat in highp float v_wear;
+vec3 probe(highp vec3 d, float lod) {
+  highp vec2 uv = vec2(0.5+atan(d.x,-d.z)*0.15915494, 0.5-asin(clamp(d.y,-1.0,1.0))*0.31830989);
+  vec3 value = textureLod(u_shop,uv,lod).rgb;
+  return value*(1.16+9.5*value*value);
+}
+vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
+  float style=m_params.w;
+  if (style < 0.5) return shaded;
+  highp vec3 r=reflect(-v,n);
+  float g=1.0-clamp(dot(n,v),0.0,1.0);
+  float fresnel=g*g*g*g*g;
+  float h=clamp(n.y*0.5+0.5,0.0,1.0);
+  float lobe=m_info.w;
+  vec3 cool=vec3(0.52,0.70,1.0);
+  vec3 ember=vec3(1.0,0.075,0.036);
+  vec3 rim=(cool*max(0.0,dot(n,vec3(0.78,0.52,-0.34))) + ember*max(0.0,dot(n,vec3(-0.31,0.42,-0.85))))*0.24;
+  vec3 result=shaded;
+  float grime=clamp(max(m_params.x,mod(v_wear,2.0)),0.0,1.0);
+  if (style==8.0 || style==11.0) {
+    highp vec2 uv=v_place.xz*0.204;
+    vec3 cement=texture(u_grit,uv).rgb;
+    float blotch=texture(u_grit,uv*0.51+0.16).r;
+    vec2 edge=abs(fract(v_place.xz/2.15+0.5)-0.5);
+    float crack=smoothstep(0.497,0.499,max(edge.x,edge.y));
+    float wet=1.0-smoothstep(0.055,0.206,blotch);
+    float center=1.0-smoothstep(1.2,8.7,length(v_place.xz));
+    vec3 floorColor=base*(0.081+1.47*cement.r)*(0.72+blotch)*(1.0-0.64*crack);
+    if(style==11.0) return floorColor*1.35;
+    r.xz+=(cement.r-0.13)*0.104;
+    r=normalize(r+vec3(v_place.x*0.062,0.0,v_place.z*0.062));
+    vec3 glare=probe(r,3.0+2.5*(1.0-wet));
+    vec3 wash=vec3(0.0);
+    wash+=ember*exp(-abs(v_place.x+3.7)*1.4)*0.085;
+    wash+=cool*exp(-abs(v_place.x-4.1)*1.25)*0.088;
+    result=(floorColor*(1.0-0.29*wet)+wash+glare*(0.021+0.042*wet+0.16*fresnel))*(0.28+0.68*center);
+  } else if (style==9.0) {
+    highp vec2 tc=vec2(v_place.x+v_place.z,v_place.y)*0.25;
+    float wear=texture(u_grit,tc).r;
+    result=(shaded+0.004)*(0.32+1.7*wear)*(0.52+0.48*smoothstep(0.0,1.5,v_place.y));
+  } else if (style==6.0) {
+    result=vec3(0.003,0.009,0.016)+probe(r,1.0)*(0.14+0.57*fresnel);
+  } else if(style==1.0 || style==2.0 || style==3.0 || style==7.0 || style==10.0) {
+    float wide=clamp((lobe-0.12)*11.0,0.0,6.0);
+    vec3 mir=probe(r,wide);
+    float metal=m_emissive.w;
+    if(style==1.0) {
+      // Colored base coat under a colorless clear coat. The edge of each
+      // pressed sheet reflects the strip lights before the diffuse base.
+      vec3 paint=base*(0.1+0.61*h*h+rim*1.9);
+      result=paint*0.59+shaded*0.49 + (0.038+base*0.123+0.47*fresnel)*mir;
+      result+=base*0.28*max(0.0,dot(n,vec3(-0.74,0.28,0.49)));
+      result+=vec3(0.038,0.051,0.073)*g*g*g;
+    } else {
+      result=shaded*(1.0-0.57*metal) + base*(0.095+rim*0.87) + mir*(0.035+metal*base*0.88+fresnel*0.32);
+    }
+  } else {
+    result=shaded*0.78+base*(0.094+rim*0.5)+vec3(0.019,0.025,0.037)*g*g;
+  }
+  if(grime>0.005){
+    highp vec2 uv=(v_part.xy+v_part.zy*vec2(0.73,0.13))*0.92;
+    float mask=texture(u_grit,uv).r;
+    float pit=texture(u_grit,uv*3.7).g;
+    float rust=1.0-smoothstep(grime*0.31-0.042,grime*0.31+0.024,mask+pit*0.44);
+    vec3 corrosion=mix(vec3(0.087,0.026,0.009),vec3(0.57,0.193,0.035),min(1.0,3.4*pit));
+    if(style==5.0 || style==10.0 || style==6.0 || style==7.0){
+      vec3 mud=mix(vec3(0.023,0.022,0.02),vec3(0.17,0.135,0.084),min(1.0,pit*2.5));
+      result=mix(result*(1.0-0.23*grime),mud*(0.25+h*0.39),0.54*rust);
+    }else{
+      result=mix(result*(1.0-0.22*grime),corrosion*(0.28+h*0.53),rust*0.93);
+    }
+  }
+  if(v_wear>1.9)result+=vec3(0.009,0.32,0.48)*(0.078+g*g*1.21);
+  return max(result,vec3(0.0003));
+}
+#endif
+`;

@@ -1,0 +1,185 @@
+/// The workshop uses one set of lit fixtures across the seated, room-scale
+/// and desktop views. Bench heights and the hydraulic arms adjust independently.
+namespace mechanic
+
+struct Bay {
+    room: bxr.Entity=VOID
+    cramped: bxr.Entity=VOID
+    second: bxr.Entity=VOID
+    lightbox: bxr.Entity=VOID
+    lab: bxr.Entity=VOID
+    air: bxr.Entity=VOID
+    bench: bxr.Entity=VOID
+    post: bxr.Entity=VOID
+    lift: bxr.Entity=VOID
+    rollers: bxr.Entity=VOID
+    display: bxr.Entity=VOID
+    hoist: bxr.Entity=VOID
+    dark: bxr.Entity=VOID
+    outside: bxr.Entity=VOID
+}
+
+fn label(mut w: bxr.World,parent: bxr.Entity,kind: u64,pos: math.Vec3,width: f32,height: f32,rot: math.Quat=math.Quat.IDENTITY) {
+    let e=piece(mut w,parent,QUAD,kind,WHITE,pos,v(width,height,1.0),rot)
+    w.set_pickable(e,false)
+}
+fn rack(mut w: bxr.World,parent: bxr.Entity,pos: math.Vec3,turn: f32,width: f32) -> bxr.Entity {
+    let group=branch(mut w,parent)
+    w.set_pos(group,pos);w.set_rot(group,ry(turn))
+    box(mut w,group,ROUGH,BLACK,v(0.0,0.496,0.0),v(width,0.89,0.594))
+    let columns=if width>2.0 { 3u64 } else { 2u64 }
+    let span=width/columns.to_f32()
+    for i in 0..columns {
+        let x=-width*0.5+(0.5+i.to_f32())*span
+        for j in 0..6u64 {
+            let h=0.16+0.139*j.to_f32()
+            box(mut w,group,if i==1 { SATIN } else { ACCENT },if i==1 { GRAY } else { WHITE },v(x,h,0.307),v(span-0.024,0.131,0.037))
+            box(mut w,group,ALLOY,STEEL,v(x,h+0.043,0.334),v(span-0.082,0.013,0.025))
+            box(mut w,group,ROUGH,BLACK,v(x,h+0.027,0.33),v(span-0.082,0.025,0.011))
+        }
+        for side in [-1.0f32,1.0] {
+            cylinder(mut w,group,RUBBER,BLACK,v(x+side*(0.5*span-0.101),0.077,0.204),0.066,0.057,rz(HALF))
+        }
+    }
+    box(mut w,group,ALLOY,GRAY,v(0.0,0.964,0.012),v(width+0.045,0.067,0.704))
+    shadow(mut w,group,v(0.0,0.008,0.08),width*1.6,1.48)
+    group
+}
+fn beam_light(mut w: bxr.World,parent: bxr.Entity,at: math.Vec3,size: math.Vec3,color: u64) {
+    box(mut w,parent,GLOW,color,at,size)
+    let e=piece(mut w,parent,QUAD,HALO,color,at.add(v(0.0,-0.012,0.051)),v(size.x+0.89,size.y+0.72,1.0))
+    w.set_pickable(e,false)
+}
+
+fn cabinet(mut w: bxr.World,parent: bxr.Entity,pos: math.Vec3,turn: f32) {
+    let group=rack(mut w,parent,pos,turn,2.907)
+    box(mut w,group,SATIN,GRAPHITE,v(0.0,1.644,-0.151),v(2.902,1.302,0.094))
+    label(mut w,group,BOARD,v(0.0,1.65,-0.098),2.785,1.186)
+    for i in 0..4u64 {
+        let x=-1.084+i.to_f32()*0.723
+        box(mut w,group,SATIN,BLACK,v(x,2.59,-0.066),v(0.72,0.59,0.416))
+        box(mut w,group,ACCENT,GRAY,v(x,2.59,0.147),v(0.701,0.553,0.044))
+        box(mut w,group,TRIM,STEEL,v(x,2.381,0.18),v(0.243,0.025,0.018))
+    }
+    for j in 0..6u64 {
+        let x=-1.346+j.to_f32()*0.104
+        cylinder(mut w,group,if j%2==1 { ALLOY } else { ACCENT },WHITE,v(x,1.107,0.066),0.039,0.218)
+        cylinder(mut w,group,RUBBER,BLACK,v(x,1.239,0.066),0.038,0.055)
+    }
+    box(mut w,group,ROUGH,GRAY,v(0.962,1.084,0.093),v(0.663,0.174,0.266))
+    box(mut w,group,ACCENT,WHITE,v(0.97,1.168,0.107),v(0.652,0.053,0.272))
+    beam_light(mut w,group,v(0.0,2.256,0.103),v(2.7,0.026,0.049),0xd2efff)
+    beam_light(mut w,group,v(0.0,2.932,-0.071),v(2.938,0.038,0.063),0xff101b)
+}
+
+fn shelf(mut w: bxr.World,room: bxr.Entity,at: math.Vec3,turn: f32) {
+    let p=branch(mut w,room)
+    w.set_pos(p,at); w.set_rot(p,ry(turn))
+    for s in [-1.0f32,1.0] {
+        for z in [-0.31f32,0.31] {
+            box(mut w,p,SATIN,GRAY,v(s*1.345,1.568,z),v(0.057,3.119,0.047))
+        }
+    }
+    for i in 0..5u64 {
+        let y=0.13+i.to_f32()*0.702
+        box(mut w,p,ALLOY,0x868386,v(0.0,y,0.0),v(2.72,0.044,0.666))
+        box(mut w,p,ACCENT,WHITE,v(0.0,y-0.014,0.336),v(2.72,0.075,0.021))
+        for j in 0..5u64 {
+            let x=j.to_f32()*0.53-1.058
+            if i==4 && j>1 { continue }
+            if i==1 || i==3 {
+                soft(mut w,p,ENAMEL,if j%2==0 { 0x951321 } else { 0x414655 },v(x,y+0.174,0.043),v(0.475,0.303,0.506))
+                box(mut w,p,ROUGH,BLACK,v(x,y+0.306,0.043),v(0.48,0.04,0.524))
+                box(mut w,p,ALLOY,LIGHT,v(x,y+0.189,0.302),v(0.185,0.057,0.01))
+            } else {
+                let h=0.29+((j+3)*7%4).to_f32()*0.066
+                box(mut w,p,ROUGH,if j%3==0 { 0x886045 } else { 0x705445 },v(x,y+0.023+h*0.5,-0.022),v(0.48,h,0.522))
+                box(mut w,p,ROUGH,0xbe9d60,v(x,y+0.029+h*0.5,-0.022),v(0.078,h+0.008,0.534))
+            }
+        }
+    }
+    shadow(mut w,p,v(0.0,0.011,0.0),4.25,1.487)
+}
+
+fn workshop(mut w: bxr.World) -> Bay {
+    let room=root(mut w)
+    let bay=Bay { room,cramped:branch(mut w,room),second:branch(mut w,room),lightbox:branch(mut w,room),
+        lab:branch(mut w,room),air:branch(mut w,room),bench:branch(mut w,room),post:branch(mut w,room),
+        lift:branch(mut w,room),rollers:branch(mut w,room),display:branch(mut w,room),hoist:branch(mut w,room),
+        dark:branch(mut w,room),outside:root(mut w) }
+    // All four directions are furnished. The testing apron remains outside.
+    let sky=piece(mut w,bay.outside,ORB,OUTDOOR,WHITE,zero(),scale(72.0))
+    w.set_pickable(sky,false)
+    let floor=piece(mut w,room,BOX,FLOOR,0x888994,v(0.0,-0.057,0.0),v(32.0,0.114,28.0))
+    w.set_pickable(floor,false)
+    box(mut w,room,WALL,0x272c36,v(0.0,5.57,0.0),v(29.0,0.11,16.0))
+    box(mut w,room,WALL,0x373a42,v(0.0,2.755,-6.741),v(27.6,5.53,0.145))
+    box(mut w,room,WALL,0x393840,v(0.0,2.755,6.88),v(27.6,5.53,0.172))
+    box(mut w,room,WALL,0x35383f,v(-7.146,2.755,0.0),v(0.143,5.53,14.0))
+    box(mut w,room,WALL,0x34373d,v(12.397,2.755,0.0),v(0.143,5.53,14.0))
+    box(mut w,bay.cramped,WALL,0x383b41,v(6.78,2.755,0.0),v(0.16,5.53,14.0))
+    for side in [-1.0f32,1.0] {
+        let z=if side<0.0 { -6.64f32 } else { 6.757f32 }
+        box(mut w,room,ACCENT,WHITE,v(0.0,1.116,z),v(25.0,0.162,0.07))
+        box(mut w,room,ROUGH,GRAPHITE,v(0.0,0.528,z),v(25.0,0.95,0.075))
+        for i in 0..7u64 {
+            let x=i.to_f32()*3.052-6.506
+            box(mut w,room,ALLOY,GRAPHITE,v(x,2.774,z-side*0.155),v(0.191,5.54,0.224))
+            box(mut w,room,ALLOY,GRAY,v(x,2.774,z-side*0.28),v(0.286,5.54,0.031))
+            box(mut w,room,ACCENT,WHITE,v(x,0.692,z-side*0.16),v(0.311,1.382,0.307))
+            if side<0.0 && i<6 {
+                label(mut w,room,OUTDOOR,v(x+1.521,3.931,z+0.033),2.745,1.56)
+                box(mut w,room,LENS,WHITE,v(x+1.521,3.931,z+0.046),v(2.747,1.57,0.011))
+                for k in 0..6u64 {
+                    box(mut w,room,ALLOY,BLACK,v(x+0.156+k.to_f32()*0.55,3.931,z+0.092),v(0.043,1.657,0.091))
+                }
+                for k in 0..4u64 {
+                    box(mut w,room,ALLOY,BLACK,v(x+1.521,3.154+k.to_f32()*0.519,z+0.092),v(2.88,0.052,0.088))
+                }
+            }
+        }
+        for z1 in [-5.9f32,-3.0,0.0,3.0,5.9] {
+            let x=side*6.58
+            box(mut w,room,ALLOY,GRAPHITE,v(x,2.78,z1),v(0.238,5.5,0.192))
+            box(mut w,room,ACCENT,WHITE,v(x,1.26,z1),v(0.312,2.514,0.225))
+        }
+        for i in 0..2u64 {
+            let x=side*(1.39+i.to_f32()*2.52)
+            for z1 in [-3.64f32,0.0,3.64] {
+                let at=v(x,4.417,z1)
+                box(mut w,room,SATIN,BLACK,at,v(0.326,0.157,2.48))
+                for off in [-0.088f32,0.088] {
+                    box(mut w,room,GLOW,0xdceeff,at.add(v(off,-0.078,0.0)),v(0.077,0.034,2.369))
+                    rod(mut w,room,ALLOY,GRAY,at.add(v(0.0,0.06,off*11.0)),at.add(v(0.0,0.976,off*11.0)),0.009)
+                }
+            }
+        }
+        for i in 0..3u64 {
+            rod(mut w,room,if i==1 { ACCENT } else { ALLOY },if i==1 { WHITE } else { 0x666775 },v(-7.016,4.916+0.106*i.to_f32(),side*5.937),v(12.16,4.916+0.106*i.to_f32(),side*5.937),0.044)
+        }
+    }
+    for z in [-5.54f32,-3.03,0.0,3.03,5.54] {
+        for y in [4.736f32,5.358] { box(mut w,room,ALLOY,0x272933,v(1.44,y,z),v(18.72,0.124,0.17)) }
+        for j in 0..16u64 {
+            let x=-6.94+j.to_f32()*1.102
+            let y=if j%2==1 { 4.745f32 } else { 5.331f32 }
+            bar(mut w,room,ALLOY,0x333742,v(x,y,z),v(x+1.102,10.076-y,z),0.068,0.079)
+        }
+    }
+    cabinet(mut w,room,v(-4.989,0.0,-6.125),0.0)
+    cabinet(mut w,room,v(4.129,0.0,-6.125),0.0)
+    cabinet(mut w,room,v(-6.514,0.0,1.435),HALF)
+    cabinet(mut w,room,v(-6.514,0.0,-1.529),HALF)
+    shelf(mut w,room,v(-6.52,0.0,4.55),HALF)
+    shelf(mut w,room,v(5.998,0.0,-4.43),-HALF)
+    shelf(mut w,room,v(5.888,0.0,4.532),-HALF)
+    let sign=v(-0.429,2.039,-6.242)
+    soft(mut w,room,SATIN,BLACK,sign,v(5.88,1.842,0.118))
+    label(mut w,room,SIGN,sign.add(v(0.0,0.0,0.062)),5.68,1.684)
+    beam_light(mut w,room,sign.add(v(0.0,0.917,0.041)),v(5.84,0.031,0.086),0xff1c34)
+    let _=rack(mut w,room,v(-1.985,0.0,-6.003),0.0,2.855)
+    let _=rack(mut w,room,v(1.062,0.0,-6.003),0.0,2.872)
+    showroom(mut w,bay)
+    equipment(mut w,bay)
+    bay
+}

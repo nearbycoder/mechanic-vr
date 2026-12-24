@@ -1,0 +1,291 @@
+import * as a from '../vendor/blood-xr/host/abi.js';
+import { createGLRenderer } from '../vendor/blood-xr/host/gl/renderer.js';
+
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export class Camera {
+  constructor() {
+    this.yaw = -0.82;
+    this.pitch = 0.21;
+    this.range = 5.8;
+    this.at = [0, 0.72, 0];
+    this.fov = 0.714;
+    this.shift = 0;
+    this.lift = 0;
+    this.eye = new Float32Array(3);
+    this.axes = new Float32Array(9);
+    this.pointerX = 0;
+    this.pointerY = 0;
+    this.f = 1;
+    this.indoor = true;
+    this.aspect = 1;
+    this.button = 0;
+    this.ray = new Float32Array(3);
+  }
+  aim(nx, ny) {
+    const axes = this.axes;
+    const u = ((nx - this.shift) * this.aspect) / this.f,
+      v = (ny - this.lift) / this.f;
+    const inv = 1 / Math.hypot(u, v, 1);
+    for (let k = 0; k < 3; k++) this.ray[k] = (axes[k] * u + axes[3 + k] * v - axes[6 + k]) * inv;
+    return this.ray;
+  }
+  project(p) {
+    let u = 0,
+      v = 0,
+      d = 0;
+    for (let k = 0; k < 3; k++) {
+      const x = p[k] - this.eye[k];
+      u += x * this.axes[k];
+      v += x * this.axes[k + 3];
+      d -= x * this.axes[k + 6];
+    }
+    return [
+      (1 + this.shift + (u * this.f) / d / this.aspect) * 0.5,
+      (1 - this.lift - (v * this.f) / d) * 0.5,
+      d,
+    ];
+  }
+  distance(range = this.range) {
+    if (!this.indoor) return range;
+    const limit = (p, d, wall) => Math.max(0.1, (wall - Math.sign(d) * p) / Math.max(0.0001, Math.abs(d)));
+    const c = Math.cos(this.pitch);
+    return Math.min(
+      range,
+      limit(this.at[0], c * Math.sin(this.yaw), 4.82),
+      limit(this.at[2], c * Math.cos(this.yaw), 5.14),
+    );
+  }
+  write(buf, aspect, time, dt) {
+    const { yaw, pitch, eye, axes, at } = this;
+    const sx = Math.sin(pitch),
+      cx = Math.cos(pitch),
+      sy = Math.sin(yaw),
+      cy = Math.cos(yaw);
+    // A dolly zoom keeps orbit and exploded views inside the furnished bay.
+    // Use the actual projection in aim/project as well as in the view matrix.
+    const range = this.distance();
+    const f = (this.f = range / (this.range * Math.tan(this.fov * 0.5)));
+    this.aspect = aspect;
+    buf[a.IN_DT] = dt;
+    buf[a.IN_TIME] = time;
+    buf[a.IN_VIEW_COUNT] = 1;
+    buf[a.IN_MODE] = a.MODE_FLAT;
+    buf[a.IN_BEAT] = a.NO_BEAT;
+    axes[0] = cy;
+    axes[1] = 0;
+    axes[2] = -sy;
+    axes[3] = -sx * sy;
+    axes[4] = cx;
+    axes[5] = -sx * cy;
+    axes[6] = cx * sy;
+    axes[7] = sx;
+    axes[8] = cx * cy;
+    const h = a.IN_HEAD,
+      m = a.IN_VIEWS;
+    const sh = Math.sin(yaw / 2),
+      ch = Math.cos(yaw / 2),
+      sp = -Math.sin(pitch / 2),
+      cp = Math.cos(pitch / 2);
+    buf[h + 3] = ch * sp;
+    buf[h + 4] = sh * cp;
+    buf[h + 5] = -sh * sp;
+    buf[h + 6] = ch * cp;
+    buf.fill(0, m, m + 64);
+    for (let k = 0; k < 3; k++) buf[h + k] = eye[k] = at[k] + axes[6 + k] * range;
+    for (let j = 0; j < 3; j++) {
+      let offset = 0;
+      for (let k = 0; k < 3; k++) {
+        buf[m + 4 * k + j] = axes[3 * j + k];
+        offset -= axes[3 * j + k] * eye[k];
+      }
+      buf[m + 12 + j] = offset;
+    }
+    buf[m + 15] = 1;
+    buf[m + 16] = f / aspect;
+    buf[m + 21] = f;
+    buf[m + 24] = -this.shift;
+    buf[m + 25] = -this.lift;
+    buf[m + 26] = -1.00045;
+    buf[m + 27] = -1;
+    buf[m + 30] = -0.050011;
+    const atHand = a.IN_HANDS + a.HAND_STRIDE;
+    const d = this.aim(this.pointerX, this.pointerY);
+    const y = Math.atan2(-d[0], -d[2]) * 0.5,
+      x = Math.asin(d[1]) * 0.5;
+    const c1 = Math.cos(y),
+      s1 = Math.sin(y),
+      c2 = Math.cos(x),
+      s2 = Math.sin(x);
+    buf[atHand + a.HAND_KIND] = a.HAND_CONTROLLER;
+    buf[atHand + a.HAND_TRACKED] = a.TRACKED_AIM | a.TRACKED_GRIP;
+    buf[atHand + a.HAND_TRIGGER] = this.button;
+    for (let j = 0; j < 2; j++) {
+      const off = atHand + (j ? a.HAND_AIM : a.HAND_GRIP);
+      for (let k = 0; k < 3; k++) buf[off + k] = eye[k] + (j ? 0 : 0.25) * d[k];
+      buf[off + 3] = c1 * s2;
+      buf[off + 4] = s1 * c2;
+      buf[off + 5] = -s1 * s2;
+      buf[off + 6] = c1 * c2;
+    }
+  }
+}
+export function texture(size, draw, h = size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(0, h);
+  ctx.scale(1, -1);
+  draw(ctx, size, h);
+  return canvas;
+}
+function spot(halo) {
+  return texture(128, (ctx, w) => {
+    const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    const c = halo ? '255,255,255' : '0,0,0';
+    for (const [k, alpha] of halo
+      ? [
+          [0, 1],
+          [0.18, 0.7],
+          [0.48, 0.14],
+          [1, 0],
+        ]
+      : [
+          [0, 0.97],
+          [0.42, 0.78],
+          [0.68, 0.38],
+          [1, 0],
+        ])
+      g.addColorStop(k, 'rgba(' + c + ',' + alpha + ')');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, w);
+  });
+}
+export async function rendererFor(canvas) {
+  const r = await createGLRenderer(canvas);
+  if (!r) throw Error('WebGL 2 is unavailable. Enable graphics acceleration or try a different browser.');
+  r.setTexture(2, spot(false));
+  r.setTexture(5, spot(true));
+  await Promise.all(
+    ['reflection', 'grit', 'toolboard', 'yard'].map(async (name, i) => {
+      const img = new Image();
+      img.src = new URL('../art/' + name + '.webp', import.meta.url).href;
+      await img.decode();
+      r.setTexture(7 + i, i < 2 ? img : await createImageBitmap(img, { imageOrientation: 'flipY' }));
+    }),
+  );
+  shopDecals(r);
+  return r;
+}
+export function filmFrame(sim, r, cam, time = 0, dt = 0) {
+  const { width, height } = r.gl.canvas;
+  cam.write(sim.x.input, width / height, time, dt);
+  sim.x.frame();
+  sim.x.sync(r);
+  r.begin(sim.x);
+  r.drawFlat(sim.x);
+}
+function shopDecals(r) {
+  r.setTexture(
+    12,
+    texture(
+      512,
+      (ctx) => {
+        ctx.fillStyle = '#080d14';
+        ctx.fillRect(0, 0, 512, 288);
+        ctx.font = 'bold 37px monospace';
+        ctx.fillStyle = '#edf0f5';
+        ctx.fillText('BXR  /  SERVICE', 22, 49);
+        ctx.fillStyle = '#ef2441';
+        ctx.fillRect(21, 63, 466, 4);
+        ctx.strokeStyle = '#1c3142';
+        for (let i = 0; i < 10; i++) {
+          ctx.beginPath();
+          ctx.moveTo(22, 84 + i * 16);
+          ctx.lineTo(490, 84 + i * 16);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#68ddf6';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let i = 0; i < 460; i++)
+          ctx.lineTo(i + 24, 192 - 72 * Math.sin(i * 0.007) - Math.sin(i * 0.307) * 12);
+        ctx.stroke();
+        ctx.font = 'bold 21px monospace';
+        ctx.fillStyle = '#53de98';
+        ctx.fillText('SYSTEM ONLINE', 23, 266);
+      },
+      288,
+    ),
+  );
+  r.setTexture(
+    3,
+    texture(
+      1024,
+      (ctx, w, h) => {
+        ctx.fillStyle = '#111319';
+        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        ctx.translate(58, 53);
+        ctx.transform(1, 0, -0.155, 1, 0, 0);
+        ctx.font = '1000 157px Arial, sans-serif';
+        ctx.fillStyle = '#ebedef';
+        ctx.fillText('MECHANIC', 21, 140, 753);
+        ctx.fillStyle = '#ed1832';
+        ctx.fillText('VR', 781, 140, 167);
+        ctx.restore();
+        ctx.strokeStyle = '#5e6469';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(56, 242);
+        ctx.lineTo(260, 242);
+        ctx.moveTo(773, 242);
+        ctx.lineTo(977, 242);
+        ctx.stroke();
+        ctx.fillStyle = '#a7a8ab';
+        ctx.font = 'bold 28px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('B L O O D    /    W O R K S', 512, 253);
+      },
+      304,
+    ),
+  );
+  r.setTexture(
+    6,
+    texture(
+      512,
+      (ctx) => {
+        ctx.fillStyle = '#13161d';
+        ctx.fillRect(0, 0, 512, 192);
+        ctx.font = 'italic 900 78px Arial, sans-serif';
+        ctx.fillStyle = '#ef2431';
+        ctx.fillText('BXR', 24, 90);
+        ctx.fillStyle = '#edeff3';
+        ctx.fillText('12 V', 313, 90);
+        ctx.fillStyle = '#8f949e';
+        ctx.fillRect(24, 118, 460, 5);
+        ctx.font = 'bold 34px monospace';
+        ctx.fillText('760 A  /  SEALED', 30, 166);
+      },
+      192,
+    ),
+  );
+  r.setTexture(
+    11,
+    texture(
+      256,
+      (ctx) => {
+        ctx.fillStyle = '#202328';
+        ctx.fillRect(0, 0, 256, 320);
+        ctx.fillStyle = '#ed2539';
+        ctx.fillRect(10, 12, 236, 12);
+        ctx.font = 'bold 55px monospace';
+        ctx.fillStyle = 'white';
+        ctx.fillText('B A Y', 50, 104);
+        ctx.font = 'italic 900 162px Arial';
+        ctx.fillText('01', 26, 263);
+      },
+      320,
+    ),
+  );
+}

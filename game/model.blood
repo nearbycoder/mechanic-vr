@@ -1,0 +1,237 @@
+/// A small shared mesh library. Tooling is instanced, the body press replaces
+/// its own mesh slots as we load a new model, and old models leave no GPU cache.
+namespace mechanic
+
+const EMPTY: u64=0
+const BOX: u64=1
+const SOFT: u64=2
+const CYL: u64=3
+const HEX: u64=4
+const RING: u64=5
+const LOOP: u64=6
+const ORB: u64=7
+const QUAD: u64=8
+const TIRE: u64=9
+const RIM: u64=10
+const HELIX: u64=11
+const GEAR: u64=12
+const HOLLOW: u64=13
+const LINE: u64=14
+const DISC: u64=15
+const CONE: u64=16
+const PRESS: u64=17
+const PANELS: u64=24
+
+const LACQUER: u64=0
+const ALLOY: u64=1
+const MIRROR: u64=2
+const ROUGH: u64=3
+const RUBBER: u64=4
+const WINDOW: u64=5
+const GLOW: u64=6
+const SATIN: u64=7
+const FLOOR: u64=8
+const WALL: u64=9
+const ENAMEL: u64=10
+const SHADOW: u64=11
+const SIGN: u64=12
+const TABLET: u64=13
+const STRIPE: u64=14
+const ACTIVE: u64=15
+const HALO: u64=16
+const ROAD: u64=17
+const ACCENT: u64=18
+const GLASS: u64=19
+const MARK: u64=20
+const TRIM: u64=21
+const HUBCAP: u64=22
+const STICKER: u64=23
+const STEEL: u64=0x9ea6b3
+const LIGHT: u64=0xe5e9ed
+const BLACK: u64=0x101319
+const GRAY: u64=0x383e48
+const GRAPHITE: u64=0x1d2027
+const BRASS: u64=0xde9844
+const RED: u64=0xd92128
+const AMBER: u64=0xffad26
+const WHITE: u64=0xffffff
+const HALF: f32=1.570796327
+const TAU: f32=6.283185307
+
+@inline
+fn v(x: f32,y: f32,z: f32) -> math.Vec3 { math.Vec3.new(x,y,z) }
+@inline
+fn xy(x: f32,y: f32) -> math.Vec2 { math.Vec2.new(x,y) }
+fn rx(t: f32) -> math.Quat { math.Quat.from_rotation_x(t) }
+fn ry(t: f32) -> math.Quat { math.Quat.from_rotation_y(t) }
+fn rz(t: f32) -> math.Quat { math.Quat.from_rotation_z(t) }
+fn q0() -> math.Quat { math.Quat.IDENTITY }
+fn zero() -> math.Vec3 { math.Vec3.ZERO }
+fn scale(t: f32) -> math.Vec3 { math.Vec3.splat(t) }
+fn sn(t: f32) -> f32 { std.f32.sin(t) }
+fn cs(t: f32) -> f32 { std.f32.cos(t) }
+fn minf(a: f32,b: f32) -> f32 { std.f32.min(a,b) }
+fn maxf(a: f32,b: f32) -> f32 { std.f32.max(a,b) }
+fn clamp(x: f32,lo: f32,hi: f32) -> f32 { std.f32.clamp(x,lo,hi) }
+fn smooth(t: f32) -> f32 { let x=clamp(t,0.0,1.0); x*x*(3.0-2.0*x) }
+fn blend(a: f32,b: f32,t: f32) -> f32 { a+(b-a)*t }
+fn rot_axis(dir: math.Vec3) -> math.Quat { math.Quat.from_rotation_arc(math.Vec3.Y,dir.try_normalize() ?? math.Vec3.Y) }
+fn mesh(id: u64) -> bxr.MeshId { bxr.MeshId { raw:id.to_u32() } }
+fn mat(id: u64) -> bxr.MaterialId { bxr.MaterialId { raw:id.to_u32() } }
+
+fn rgb(hex: u64) -> math.Vec3 {
+    let c=v(((hex>>16)&255).to_f32(),((hex>>8)&255).to_f32(),(hex&255).to_f32()).scale(1.0/255.0)
+    c.mul(c)
+}
+fn tint(hex: u64) -> u32 {
+    let c=rgb(hex)
+    bxr.rgba(c.x,c.y,c.z,1.0)
+}
+
+fn tire_mesh() -> bxr.geo.Mesh {
+    bxr.geo.lathe([xy(0.64,-0.30),xy(0.71,-0.336),xy(0.86,-0.35),xy(0.937,-0.33),xy(0.982,-0.286),xy(1.0,-0.237),
+        xy(1.0,-0.158),xy(0.978,-0.148),xy(0.978,-0.126),xy(1.0,-0.117),xy(1.0,-0.016),xy(0.978,-0.01),
+        xy(0.978,0.01),xy(1.0,0.016),xy(1.0,0.117),xy(0.978,0.126),xy(0.978,0.148),xy(1.0,0.158),
+        xy(1.0,0.237),xy(0.982,0.286),xy(0.937,0.33),xy(0.86,0.35),xy(0.71,0.336),xy(0.64,0.30),xy(0.64,-0.30)],48,0.89)
+}
+fn coil_mesh() -> bxr.geo.Mesh {
+    let path: Vec<math.Vec3>=[]
+    for i in 0..97u64 {
+        let t=i.to_f32()/96.0
+        path.push(v(0.83*cs(6.0*TAU*t),6.0*t-3.0,0.83*sn(6.0*TAU*t)))
+    }
+    bxr.geo.tube(path,0.14,6)
+}
+fn gear_mesh() -> bxr.geo.Mesh {
+    let outline: Vec<math.Vec2>=[]
+    for i in 0..72u64 {
+        let a=i.to_f32()*TAU/72.0
+        let r=if i%4<2 { 1.0f32 } else { 0.86f32 }
+        outline.push(xy(r*cs(a),r*sn(a)))
+    }
+    bxr.geo.extrude(outline,1.0)
+}
+
+fn mesh_stock(mut w: bxr.World) {
+    let _=w.mesh(bxr.geo.Mesh.new())
+    let _=w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+    let _=w.mesh(bxr.geo.rounded_box(math.Vec3.ONE,0.12,1))
+    let _=w.mesh(bxr.geo.cylinder(1.0,1.0,20))
+    let _=w.mesh(bxr.geo.cylinder(1.0,1.0,6))
+    let _=w.mesh(bxr.geo.torus(0.96,0.04,36,6))
+    let _=w.mesh(bxr.geo.torus(0.88,0.12,24,6))
+    let _=w.mesh(bxr.geo.sphere(1.0,16,8))
+    let _=w.mesh(bxr.geo.quad(1.0,1.0))
+    let _=w.mesh(tire_mesh())
+    let _=w.mesh(bxr.geo.lathe([xy(0.88,-0.5),xy(1.0,-0.5),xy(1.0,-0.46),xy(0.96,-0.44),xy(0.96,0.44),xy(1.0,0.46),
+        xy(1.0,0.5),xy(0.953,0.5),xy(0.88,0.34),xy(0.88,-0.5)],40))
+    let _=w.mesh(coil_mesh())
+    let _=w.mesh(gear_mesh())
+    let _=w.mesh(bxr.geo.lathe([xy(0.73,-0.5),xy(1.0,-0.5),xy(1.0,0.5),xy(0.73,0.5),xy(0.73,-0.5)],24))
+    let _=w.mesh(bxr.geo.cylinder(1.0,1.0,8))
+    let _=w.mesh(bxr.geo.cylinder(1.0,1.0,44))
+    let _=w.mesh(bxr.geo.cone(1.0,1.0,16))
+    assert w.mesh_count()==PRESS
+    for _ in 0..PANELS { let _=w.mesh(bxr.geo.Mesh.new()) }
+}
+
+fn finish(color: math.Vec3,metal: f32,rough: f32,kind: f32,wear: f32=0.0) -> bxr.Material {
+    bxr.Material { color,metallic:metal,roughness:rough,params:math.Vec4.new(wear,0.0,0.0,kind),flags:bxr.abi.MATF_TWO_SIDED }
+}
+fn surface(kind: f32,metal: f32,rough: f32) -> bxr.Material { finish(math.Vec3.ONE,metal,rough,kind) }
+fn decal(slot: u32,opacity: f32,flags: u32) -> bxr.Material {
+    bxr.Material { shade:0,texture:slot,opacity,flags,params:math.Vec4.new(1.0,0.0,0.0,0.0) }
+}
+
+fn material_stock(mut w: bxr.World) {
+    let _=w.material(surface(1.0,0.42,0.19))
+    let _=w.material(surface(2.0,0.79,0.36))
+    let _=w.material(surface(3.0,0.94,0.14))
+    let _=w.material(surface(4.0,0.26,0.72))
+    let _=w.material(surface(5.0,0.03,0.86))
+    let _=w.material(surface(6.0,0.72,0.12))
+    let _=w.material(bxr.Material { shade:0,color:scale(4.3) })
+    let _=w.material(surface(7.0,0.54,0.46))
+    let _=w.material(surface(8.0,0.08,0.69))
+    let _=w.material(surface(9.0,0.1,0.86))
+    let _=w.material(surface(10.0,0.2,0.4))
+    let _=w.material(decal(2,0.94,bxr.abi.MATF_BLEND|bxr.abi.MATF_NO_DEPTH_WRITE))
+    let _=w.material(decal(3,1.0,0))
+    let _=w.material(decal(4,1.0,0))
+    let _=w.material(surface(1.0,0.3,0.3))
+    let _=w.material(bxr.Material { color:v(0.4,0.96,1.0),emissive:v(0.02,0.66,0.76),roughness:0.24,metallic:0.34 })
+    let _=w.material(decal(5,0.3,bxr.abi.MATF_ADDITIVE|bxr.abi.MATF_NO_DEPTH_WRITE))
+    let _=w.material(surface(11.0,0.0,0.85))
+    let _=w.material(surface(10.0,0.35,0.4))
+    let _=w.material(bxr.Material { color:v(0.15,0.25,0.32),roughness:0.17,opacity:0.51,flags:bxr.abi.MATF_BLEND|bxr.abi.MATF_NO_DEPTH_WRITE|bxr.abi.MATF_TWO_SIDED,params:math.Vec4.new(0.0,0.0,0.0,6.0) })
+    let _=w.material(bxr.Material { shade:0,color:scale(1.2) })
+    let _=w.material(surface(3.0,0.82,0.18))
+    let _=w.material(surface(2.0,0.7,0.28))
+    let _=w.material(decal(6,1.0,0))
+    assert w.material_count()==STICKER+1
+    let _=w.material(bxr.Material { shade:0,texture:9,color:scale(0.62) })
+    let _=w.material(bxr.Material { shade:0,texture:10,flags:bxr.abi.MATF_TWO_SIDED,color:scale(2.7) })
+    let _=w.material(decal(11,1.0,0))
+    let _=w.material(decal(12,1.0,0))
+    let _=w.material(surface(9.0,0.0,0.91))
+    let _=w.material(bxr.Material { shade:0,color:v(1.4,1.9,2.95),opacity:0.23,flags:bxr.abi.MATF_BLEND|bxr.abi.MATF_TWO_SIDED })
+}
+
+fn root(mut w: bxr.World) -> bxr.Entity { w.spawn(mesh(EMPTY),mat(ROUGH),zero()) }
+fn branch(mut w: bxr.World, parent: bxr.Entity) -> bxr.Entity {
+    let e=root(mut w)
+    w.set_parent(e,.Some(parent))
+    e
+}
+fn piece(mut w: bxr.World,parent: bxr.Entity,shape: u64,metal: u64,hex: u64,at: math.Vec3,size: math.Vec3,r: math.Quat=math.Quat.IDENTITY) -> bxr.Entity {
+    let e=w.spawn(mesh(shape),mat(metal),at)
+    w.set_scale(e,size)
+    if r!=math.Quat.IDENTITY { w.set_rot(e,r) }
+    if hex!=WHITE { w.set_color(e,tint(hex)) }
+    w.set_parent(e,.Some(parent))
+    e
+}
+fn form(mut w: bxr.World,parent: bxr.Entity,shape: u64,metal: u64,hex: u64,at: math.Vec3,size: math.Vec3,r: math.Quat=math.Quat.IDENTITY) {
+    let _=piece(mut w,parent,shape,metal,hex,at,size,r)
+}
+fn box(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,at: math.Vec3,size: math.Vec3,r: math.Quat=math.Quat.IDENTITY) {
+    form(mut w,parent,BOX,metal,hex,at,size,r)
+}
+fn soft(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,at: math.Vec3,size: math.Vec3,r: math.Quat=math.Quat.IDENTITY) {
+    form(mut w,parent,SOFT,metal,hex,at,size,r)
+}
+fn cylinder(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,at: math.Vec3,rad: f32,h: f32,r: math.Quat=math.Quat.IDENTITY) {
+    form(mut w,parent,CYL,metal,hex,at,v(rad,h,rad),r)
+}
+fn rod(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,a: math.Vec3,b: math.Vec3,rad: f32) {
+    let d=b.sub(a)
+    form(mut w,parent,LINE,metal,hex,a.lerp(b,0.5),v(rad,d.length(),rad),rot_axis(d))
+}
+fn bar(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,a: math.Vec3,b: math.Vec3,width: f32,depth: f32) {
+    let d=b.sub(a)
+    box(mut w,parent,metal,hex,a.lerp(b,0.5),v(width,d.length(),depth),rot_axis(d))
+}
+fn wire(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,a: math.Vec3,control: math.Vec3,b: math.Vec3,rad: f32) {
+    let prev=a
+    for i in 1..=6u64 {
+        let t=i.to_f32()/6.0
+        let p=a.lerp(control,t).lerp(control.lerp(b,t),t)
+        let d=p.sub(prev).normalize_or_zero().scale(rad*0.19)
+        rod(mut w,parent,metal,hex,prev.sub(d),p.add(d),rad)
+        prev=p
+    }
+}
+fn band(mut w: bxr.World,parent: bxr.Entity,metal: u64,hex: u64,at: math.Vec3,r: f32,rot: math.Quat=math.Quat.IDENTITY) {
+    form(mut w,parent,RING,metal,hex,at,scale(r),rot)
+}
+fn shadow(mut w: bxr.World,parent: bxr.Entity,at: math.Vec3,x: f32,z: f32) {
+    let e=piece(mut w,parent,QUAD,SHADOW,WHITE,at,v(x,z,1.0),rx(-HALF))
+    w.set_pickable(e,false)
+}
+
+const BOARD: u64=24
+const OUTDOOR: u64=25
+const LABEL: u64=26
+const MONITOR: u64=27
+const PLASTER: u64=28
+const LENS: u64=29

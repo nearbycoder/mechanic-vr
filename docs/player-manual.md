@@ -1,0 +1,58 @@
+# Player manual
+
+[Open the game](https://nearbycoder.github.io/mechanic-vr/play.html) · [Open an unrestricted build](https://nearbycoder.github.io/mechanic-vr/play.html?mode=1&vehicle=0)
+
+Choose **Work order** to see what the driver reported. **Parts** is the service catalog. **Tools** opens the tool chest and socket settings. **Build** changes the vehicle. **Jobs** selects contracts and **Shop** manages the business.
+
+## First repair
+
+1. Start a new career. Read the Raven owner's complaint. The starting balance is $850.
+2. Run the diagnostic scan. The code gives you a lead. Raise the hood and test the 12 V battery. A low reading confirms the fault.
+3. Follow the marked bolts. With guidance on, the correct ratchet and socket are selected for you. Turn on the bolt or use the work button. Both fasteners must be loose.
+4. Pull the battery to the bench. Spend $95 on a new one or follow the refurbishment procedure. Parts in stock are consumed before a purchase.
+5. Return the battery to its mount. Torque both terminals. Close the hood.
+6. Start the dynamometer and choose **75%** throttle. Watch the RPM marker. Keep it in the green band long enough for the run to be verified.
+7. Return to the order and finish it. The receipt shows revenue, expenses, net income and experience. Choose another job or improve the shop.
+
+If you already have a contract, the game resumes it. Starting a different contract can forfeit your current one. Check the warning on the offer and finish valuable jobs before switching. Sandbox lives in a separate slot.
+
+## Reach every part
+
+| Action | Mouse, keyboard or touch | WebXR |
+| --- | --- | --- |
+| Select | Click or tap the part, a marker or a tablet row | Aim and use the trigger or pinch. Point at a row on the tablet or touch it with a tracked fingertip. |
+| Orbit and inspect | Drag empty space. Scroll or pinch to zoom. Press F to focus. | Turn or move the vehicle from the view controls. Grip away from a part with empty hands to move the chassis. |
+| Operate | Turn a highlighted bolt in an arc. Hold Space or use the named tablet action. | Hold a trigger on the target and turn your wrist. Grip a released part and pull. The work button offers a seated alternative. |
+| Change station | Choose Bay, Engine, Wheels, Underside, Exploded or Bench. Press V to change the view. | Use the tablet's Views controls to move directly to a station or bring the current part close. |
+| Move around | Use the walk view and movement keys or position the vehicle from Views. | Push the right stick forward to aim a teleport. Tilt sideways to turn. Smooth movement and turning can be enabled separately. |
+| Recover the tablet | Use the minimize and recall buttons. Expand it on a small phone. | Grip the rim to pin it. Use A to toggle, B or Y to recall, or the recall action on the tablet. |
+| Accelerate and steer | W/S or up/down for throttle and brake. A/D or left/right for steering. The on-screen pedals support multitouch. | Right trigger for throttle, left trigger for brake, stick for steering. Move the pointers off the tablet. The road panel also provides on-screen controls. |
+| Stop driving | End drive or Esc | End drive on the road panel |
+
+Headset controls depend on the input profiles the browser exposes. With tracked hands, use a pinch to select. Make an L and close your hand to teleport. Use **Settings → Headset & comfort** to set the tablet side, reach, height, snap or smooth turn, and movement vignette. For driving, enable **Tabletop road test** before starting. The car then moves across a miniature track on a stationary bench.
+
+## How an assembly works
+
+Each part can be seated, removed or awaiting torque. The list of prerequisites changes with the vehicle. To get to the front pads, raise the vehicle, remove the front wheel and remove the caliper. To put everything back, finish the deeper parts first. A loose cover can still block access. The exploded view is useful for finding parts, and the Parts list is useful when a component is behind another one.
+
+Turn guidance off in Settings to select tools yourself. Match the socket size and torque shown by the service tablet. Strict mode enforces tightening order. A failed action shows the reason and leaves the assembly intact. A rating below 55% needs attention. A wheel may also need balancing.
+
+- **Electrical** — Probe terminals with the multimeter. Follow the voltage, ground and signal readings to match the three wires. A wrong match leaves the other correct pins connected.
+- **Wheels** — Use the tire changer to release a tire. Put the specified mass half a turn from the heavy point on the balancer. Fit the tire before reinstalling the assembly.
+- **Engine and transmission** — Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.
+- **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
+- **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures.
+
+Recheck the dyno after changing anything that affects performance. On a road contract, pass through at least four of the six gates and finish the 360 m course. The white mark is your position and the colored zone is the next gate. The two routes differ in grip and gate positions.
+
+## Keep the business running
+
+Start small. A wash or refurbishment takes more steps but saves parts money. Upgrade the air supply for an impact wrench, improve the cleaning bath, open a second bay and add an engine lab. The buyer reduces parts costs. Hired mechanics help with labor and throughput. Electrical, competition and coachbuilding qualifications open more contracts.
+
+Visit the auction between jobs. A bid below the reserve fails without charging your balance. Search each salvage spot once per shop day. The first three searches are free, subsequent ones cost $18 each. A project can be kept or sold after verification. Use your collection to revisit owned vehicles. Shop days advance as you complete work. The daily ticket follows the UTC calendar independently.
+
+## Backups and recovery
+
+Use **Settings → Export save** for both game slots and preferences. Use **Import save** to restore the backup. Keep a copy before overwriting progress. Data lives in this browser profile on this origin. Private browsing, clearing site data and storage pressure can remove it. If storage fails, export before leaving. The game has no cloud sync or player account.
+
+If Enter VR is unavailable, open the game in the headset's WebXR browser over HTTPS. In desktop or phone mode enable hardware acceleration and WebGL 2. For a slower device, try the Smooth graphics preset and turn on the performance overlay. If a tool appears blocked, check the prerequisite list, lift height, socket, workbench state and torque pattern in that order.

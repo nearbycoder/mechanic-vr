@@ -1,0 +1,190 @@
+/// Coordinate convention: +Z is the nose, +Y is up. Every subassembly has
+/// a service face and a pivot in the same datum as the chassis.
+namespace mechanic
+
+const VOID: bxr.Entity=bxr.Entity { slot:0,gen:0 }
+
+@derive(Copy)
+struct Mount {
+    node: bxr.Entity=VOID
+    center: math.Vec3=math.Vec3.ZERO
+    pivot: math.Vec3=math.Vec3.ZERO
+    home: math.Quat=math.Quat.IDENTITY
+    factor: f32=1.0
+    normal: math.Vec3=math.Vec3.Y
+    size: f32=0.12
+    depth: f32=0.05
+    face: math.Vec3=math.Vec3.ZERO
+    rotation: math.Quat=math.Quat.IDENTITY
+    placed: math.Vec3=math.Vec3.ZERO
+    visible: bool=false
+    set: bool=false
+    motion: f32=0.0
+    wear: f32=-1.0
+    magnify: f32=1.0
+    loose: u64=0
+    state: u64=0
+}
+
+@derive(Copy)
+struct Body {
+    id: u64
+    style: u64
+    wide: f32
+    long: f32
+    high: f32
+    axle: f32
+    tire: f32
+    sill: f32
+    deck: f32
+    glass: f32
+    front: f32
+    back: f32
+    roof_a: f32
+    roof_b: f32
+    arch: f32
+    nose: f32
+    mid: bool
+    bike: bool
+    tall: bool
+    truck: bool
+    retro: bool
+    exotic: bool
+    sport: bool
+    hinge: f32
+    power: f32
+}
+
+fn profile(id: u64) -> Body {
+    let style=CAR_SHAPE[id]
+    let wide=CAR_WIDTH[id].to_f32()*0.0005
+    let long=CAR_LENGTH[id].to_f32()*0.0005
+    let high=CAR_HEIGHT[id].to_f32()*0.001
+    let axle=CAR_BASE[id].to_f32()*0.0005
+    let tire=CAR_RADIUS[id].to_f32()*0.001
+    let truck=style==SH_PICKUP
+    let trail=style==SH_TRAIL
+    let tall=truck || trail || style==SH_BARN
+    let hatch=style==SH_COMPACT
+    let bike=style==SH_BIKE
+    let exotic=style==SH_EXOTIC
+    let sport=exotic || style==SH_SPORT || style==SH_ELECTRIC
+    let mid=CAR_LAYOUT[id]==2
+    let retro=CAR_YEAR[id]<1960
+    let deck=if tall { high*0.66 } else if hatch { high*0.625 } else if exotic { high*0.75 } else { high*0.69 }
+    let sill=if trail { 0.37f32 } else if tall { 0.31f32 } else if sport { 0.145f32 } else { 0.20f32 }
+    let front=long*(if truck { 0.37f32 } else if exotic { 0.58f32 } else if hatch { 0.54f32 } else if sport { 0.46f32 } else { 0.30f32 })
+    let back=long*(if truck { -0.18f32 } else if trail || hatch { -0.9f32 } else if exotic { -0.39f32 } else if sport { -0.79f32 } else if retro { -0.6f32 } else { -0.73f32 })
+    let roof_a=front-long*(if tall { 0.115f32 } else if exotic { 0.49f32 } else if sport { 0.377f32 } else { 0.263f32 })
+    let roof_b=back+long*(if truck { 0.036f32 } else if tall || hatch { 0.082f32 } else if exotic { 0.16f32 } else if sport { 0.36f32 } else { 0.285f32 })
+    let glass=wide*(if tall { 0.84f32 } else { 0.776f32 })
+    let arch=tire+(if trail { 0.116f32 } else { 0.053f32 })
+    let nose=if exotic { 0.36f32 } else if sport { 0.22f32 } else if hatch { 0.14f32 } else { 0.04f32 }
+    Body { id,style,wide,long,high,axle,tire,sill,deck,glass,front,back,roof_a,roof_b,arch,nose,mid,bike,tall,truck,retro,exotic,sport,
+        hinge:if mid { back } else { front },power:if mid { -axle*0.975 } else if bike { 0.04 } else { (front+long)*0.495 } }
+}
+
+struct Automobile {
+    base: bxr.Entity=VOID
+    shell: bxr.Entity=VOID
+    cabin: bxr.Entity=VOID
+    motor: bxr.Entity=VOID
+    spoiler: bxr.Entity=VOID
+    graphics: bxr.Entity=VOID
+    extra: bxr.Entity=VOID
+    shadows: bxr.Entity=VOID
+    origin: math.Vec3=math.Vec3.ZERO
+    facing: math.Quat=math.Quat.IDENTITY
+    parts: Vec<Mount>=[]
+    screws: Vec<bxr.Entity>=[]
+    studs: Vec<bxr.Entity>=[]
+    lugs: [bxr.Entity;24]=[VOID;24]
+    model: u64=NO_PART
+    style: u64=0
+    turn: f32=0.0
+    hood: f32=0.0
+    elevation: f32=0.0
+    seen: u64=0
+    chosen: u64=NO_PART
+    lastView: u64=0
+    small: f32=1.0
+    explode: f32=0.0
+    engineOff: bool=false
+    marks: [math.Vec3;6]=[math.Vec3.ZERO;6]
+    fastener: u64=NO_PART
+    focus: math.Vec3=math.Vec3.ZERO
+    aim: math.Vec3=math.Vec3.ZERO
+    fsize: f32=0.28
+    desk: math.Vec3=math.Vec3.ZERO
+    hinge: math.Vec3=math.Vec3.ZERO
+}
+
+fn mount(mut car: Automobile,p: u64,center: math.Vec3,size: f32,depth: f32,normal: math.Vec3=math.Vec3.Y) -> bxr.Entity {
+    let node=car.parts[p].node
+    car.parts[p]=Mount { node,center,pivot:center,size,depth,normal,set:true,face:center.add(normal.scale(depth)),visible:true }
+    node
+}
+
+fn roll_id(p: u64) -> bool {
+    if p<P_WHEEL_FL || p>=P_LEAF { return false }
+    let k=(p-P_WHEEL_FL)%9
+    k==0 || k==1 || k==4 || k==5
+}
+fn is_tire(p: u64) -> bool { p>=P_WHEEL_FL && p<P_LEAF && (p-P_WHEEL_FL)%9==1 }
+fn is_rim(p: u64) -> bool { p>=P_WHEEL_FL && p<P_LEAF && (p-P_WHEEL_FL)%9==0 }
+
+fn build_car(mut w: bxr.World,mut car: Automobile,id: u64,style: u64) {
+    let dir=car.turn
+    if w.alive(car.base) { w.despawn(car.base); w.despawn(car.shadows) }
+    let base=root(mut w)
+    car=Automobile { base, shell:branch(mut w,base),cabin:branch(mut w,base),motor:branch(mut w,base),
+        spoiler:branch(mut w,base),graphics:branch(mut w,base),extra:branch(mut w,base),shadows:root(mut w),model:id,style,turn:dir }
+    for i in 0..PARTS {
+        let node=if fitted(id,i) { branch(mut w,base) } else { VOID }
+        car.parts.push(Mount { node })
+    }
+    let b=profile(id)
+    if b.bike { build_bike(mut w,mut car,b) }
+    else { shell(mut w,mut car,b); greenhouse(mut w,mut car,b); trim(mut w,mut car,b) }
+    running_gear(mut w,mut car,b)
+    powertrain(mut w,mut car,b)
+    accessories(mut w,mut car,b)
+    transmission(mut w,mut car,b)
+    package_driveline(mut w,mut car,b)
+    shadow(mut w,car.shadows,v(0.0,0.012,0.0),b.wide*3.25,b.long*2.85)
+    shadow(mut w,car.shadows,v(0.0,0.013,0.0),b.wide*2.52,b.long*2.32)
+    for _ in 0..6u64 {
+        car.screws.push(piece(mut w,base,HEX,ALLOY,LIGHT,zero(),scale(0.01)))
+        car.studs.push(piece(mut w,base,LOOP,ACTIVE,WHITE,zero(),scale(0.018)))
+    }
+}
+
+fn package_driveline(mut w: bxr.World,mut car: Automobile,b: Body) {
+    let transverse=b.style==SH_COMPACT
+    let inline=CAR_LAYOUT[b.id]==1
+    let center=engine_center(b)
+    for p in 0..PARTS {
+        if !fitted(b.id,p) { continue }
+        let m=car.parts[p]
+        assert m.set && w.alive(m.node)
+        let engine=p>=P_STARTER && p<=P_EXHAUST && p!=P_COOLANT && p!=P_RADIATOR
+        let boxset=p>=P_TRANS_OIL && p<=P_FLYWHEEL
+        if !engine && !boxset { continue }
+        let turn=if transverse { ry(HALF) } else if b.mid { ry(HALF*2.0) } else { q0() }
+        let rotate=if b.mid && boxset { q0() } else { turn }
+        let factor=if transverse { 0.745f32 } else if b.sport && !b.mid { 0.825f32 } else if b.bike && engine { 0.878f32 } else { 1.0f32 }
+        let offset=if transverse { v(0.154,-0.079,-0.068) } else if b.sport && !b.mid { v(0.0,-0.068,-0.093) }
+            else if inline { v(0.0,-0.043,-0.064) } else if b.mid { v(0.0,-0.026,-0.085) } else { zero() }
+        m.center=center.add(offset).add(rotate.mul_vec3(m.pivot.sub(center)).scale(factor))
+        m.normal=rotate.mul_vec3(m.normal)
+        m.home=rotate
+        m.factor=factor
+        m.size*=factor
+        m.depth*=factor
+        m.face=m.center.add(m.normal.scale(m.depth))
+        car.parts[p]=m
+        w.set_pos(m.node,m.center.sub(rotate.mul_vec3(m.pivot).scale(factor)))
+        w.set_rot(m.node,rotate)
+        w.set_scale(m.node,scale(factor))
+    }
+}

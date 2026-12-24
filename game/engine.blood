@@ -1,0 +1,164 @@
+/// A bottom end, a bank for each head and individual reciprocating parts.
+/// All of the cylinder centers come from bore pitch and crank station.
+namespace mechanic
+
+fn engine_center(b: Body) -> math.Vec3 {
+    v(0.0,if b.bike { 0.432 } else { b.deck-0.315 },b.power)
+}
+
+fn powertrain(mut w: bxr.World,mut car: Automobile,b: Body) {
+    if CAR_CYL[b.id]==0 { electric(mut w,mut car,b); return }
+    let c=engine_center(b)
+    let inline=CAR_LAYOUT[b.id]==1
+    let flat=CAR_LAYOUT[b.id]==5
+    let banks=if inline { 1u64 } else { 2u64 }
+    let count=CAR_CYL[b.id]/banks
+    let pitch=if b.bike { 0.141f32 } else if count==6 { 0.115f32 } else { 0.134f32 }
+    let len=count.to_f32()*pitch+0.097
+    let width=if inline { 0.247f32 } else if b.bike { 0.213f32 } else { 0.372f32 }
+    let block=mount(mut car,P_BLOCK,c,0.5*len,0.128)
+    let crank=mount(mut car,P_CRANK,c.sub(v(0.0,0.074,0.0)),len*0.5,0.056,math.Vec3.NEG_Y)
+    let pan=mount(mut car,P_SUMP,c.sub(v(0.0,0.207,0.0)),len*0.46,0.049,math.Vec3.NEG_Y)
+    let color=if b.id%3==0 { 0xbc2a1du64 } else if b.sport { 0x1c242cu64 } else { 0x30435eu64 }
+    let snout=c.add(v(0.0,-0.004,len*0.5))
+    let timing=mount(mut car,P_TIMING,snout,len*0.31,0.044,math.Vec3.Z)
+    let chain=mount(mut car,P_CHAIN_TIME,snout,len*0.28,0.027,math.Vec3.Z)
+    soft(mut w,block,SATIN,color,c.sub(v(0.0,0.035,0.0)),v(width,0.185,len))
+    for j in 0..=count {
+        let z=(j.to_f32()-count.to_f32()*0.5)*pitch
+        box(mut w,block,ALLOY,GRAY,c.add(v(0.0,-0.086,z)),v(width+0.024,0.134,0.016))
+        cylinder(mut w,crank,ALLOY,STEEL,c.add(v(0.0,-0.125,z)),0.055,0.024,rx(HALF))
+    }
+    cylinder(mut w,crank,MIRROR,LIGHT,c.add(v(0.0,-0.117,0.0)),0.029,len+0.115,rx(HALF))
+    soft(mut w,pan,ALLOY,0x777f8a,c.add(v(0.0,-0.207,-0.041)),v(width*0.93,0.105,len*0.847))
+    box(mut w,pan,SATIN,BLACK,c.add(v(0.0,-0.156,0.0)),v(width+0.025,0.019,len+0.041))
+    for j in 0..5u64 {
+        box(mut w,pan,ALLOY,STEEL,c.add(v(width*(j.to_f32()-2.0)*0.14,-0.26,-0.03)),v(0.008,0.012,len*0.69))
+    }
+    let oilAt=c.add(v(0.063,-0.265,-0.044))
+    let oil=mount(mut car,P_OIL,oilAt,0.027,0.014,math.Vec3.NEG_Y)
+    form(mut w,oil,HEX,MIRROR,BRASS,oilAt,v(0.015,0.022,0.015))
+    let filterAt=c.add(v(-width*0.58,-0.167,0.055))
+    let filter=mount(mut car,P_FILTER,filterAt,0.077,0.066,math.Vec3.NEG_Y)
+    cylinder(mut w,filter,ENAMEL,0x172d56,filterAt,0.047,0.128)
+    cylinder(mut w,filter,ALLOY,LIGHT,filterAt,0.0475,0.042)
+    form(mut w,filter,HEX,SATIN,GRAY,filterAt.add(v(0.0,-0.064,0.0)),v(0.024,0.011,0.024))
+    soft(mut w,timing,SATIN,0x575f6b,snout.add(v(0.0,-0.012,0.053)),v(width,0.28,0.039))
+    for i in 0..2u64 {
+        let at=snout.add(v(0.0,-0.117+0.202*i.to_f32(),0.024))
+        form(mut w,chain,GEAR,ALLOY,STEEL,at,v(0.056,0.056,0.024))
+        band(mut w,chain,SATIN,GRAPHITE,at,0.059,rx(HALF))
+        rod(mut w,chain,SATIN,GRAPHITE,snout.add(v(-0.055+0.11*i.to_f32(),-0.119,0.024)),
+            snout.add(v(-0.055+0.11*i.to_f32(),0.088,0.024)),0.007)
+    }
+    let manifold=mount(mut car,P_PLENUM,c.add(v(0.0,0.139,0.0)),len*0.44,0.048)
+    let intake=if fitted(b.id,P_CARB) { P_CARB } else { P_INJECTORS }
+    let feed=mount(mut car,intake,c.add(v(0.0,0.188,0.0)),0.113,0.044)
+    let air=mount(mut car,P_AIR,c.add(v(0.0,0.237,0.0)),0.173,0.063)
+    let coilAt=c.add(v(if inline { -0.147 } else { 0.0 },0.086,-len*0.55))
+    let coil=mount(mut car,P_IGNITION,coilAt,0.077,0.051)
+    let heat=mount(mut car,P_EXHAUST,c.add(v(width*0.77,-0.036,0.0)),len*0.5,0.113,math.Vec3.X)
+    cylinder(mut w,coil,SATIN,BLACK,coilAt,0.068,0.115)
+    cylinder(mut w,coil,ENAMEL,RED,coilAt.add(v(0.0,0.057,0.0)),0.073,0.024)
+    for j in 0..banks {
+        let s=if j==1 { 1.0f32 } else { -1.0f32 }
+        let angle=if inline { 0.0f32 } else if flat { HALF } else if b.bike { 0.44f32 } else { 0.676f32 }
+        let q=rz(-s*angle)
+        let up=q.mul_vec3(math.Vec3.Y)
+        let outer=q.mul_vec3(v(s,0.0,0.0))
+        let start=c.add(v(if inline { 0.0 } else { s*width*0.299 },-0.021,0.0))
+        let mid=start.add(up.scale(0.079))
+        let top=start.add(up.scale(0.231))
+        let tag=P_COVER_L+6*j
+        let cover=mount(mut car,tag,top,len*0.47,0.058,up)
+        let rocker=mount(mut car,tag+1,mid.add(up.scale(0.108)),len*0.47,0.026,up)
+        let cam=mount(mut car,tag+2,mid.add(up.scale(0.081)),len*0.47,0.048,up)
+        let valves=mount(mut car,tag+3,mid.add(up.scale(0.046)),len*0.47,0.027,up)
+        let head=mount(mut car,tag+4,mid.add(up.scale(0.021)),len*0.49,0.04,up)
+        let gasket=mount(mut car,tag+5,mid.sub(up.scale(0.031)),len*0.5,0.007,up)
+        soft(mut w,block,SATIN,color,start,v(0.172,0.097,len),q)
+        soft(mut w,head,ALLOY,0x959ba2,mid.add(up.scale(0.016)),v(0.181,0.088,len),q)
+        box(mut w,gasket,ALLOY,0x664432,mid.sub(up.scale(0.031)),v(0.184,0.009,len+0.006),q)
+        cylinder(mut w,cam,MIRROR,STEEL,mid.add(up.scale(0.081)),0.017,len*0.956,rx(HALF))
+        soft(mut w,cover,if b.retro { ALLOY } else { ENAMEL },if b.retro { STEEL } else { color },top,v(0.177,0.08,len+0.012),q)
+        soft(mut w,cover,SATIN,GRAPHITE,top.sub(up.scale(0.035)),v(0.19,0.016,len+0.023),q)
+        for i in 0..5u64 {
+            box(mut w,cover,TRIM,LIGHT,top.add(outer.scale((i.to_f32()-2.0)*0.023)).add(up.scale(0.042)),
+                v(0.008,0.007,len*0.844),q)
+        }
+        let oilcap=top.add(up.scale(0.051)).add(v(0.0,0.0,len*0.276))
+        cylinder(mut w,cover,RUBBER,GRAPHITE,oilcap,0.039,0.024,q)
+        box(mut w,cover,ENAMEL,AMBER,oilcap.add(up.scale(0.014)),v(0.057,0.018,0.014),q)
+        for i in 0..count {
+            let k=i*banks+j
+            let z=(i.to_f32()+0.5-count.to_f32()*0.5)*pitch
+            let axis=v(0.0,0.0,z)
+            let pad=mid.add(axis)
+            let plugAt=pad.add(outer.scale(0.112)).add(up.scale(0.062))
+            let plug=mount(mut car,P_PLUG1+k,plugAt,0.058,0.035,outer)
+            let pistonAt=start.add(axis).add(up.scale(0.012+0.023*cs(k.to_f32()*2.34)))
+            let bigEnd=c.add(v(0.0,-0.104,z))
+            let piston=mount(mut car,P_PISTON1+2*k,pistonAt,0.061,0.028,up)
+            let rodEnd=mount(mut car,P_ROD1+2*k,bigEnd.lerp(pistonAt,0.5),0.093,0.082,math.Vec3.NEG_Y)
+            cylinder(mut w,piston,ALLOY,STEEL,pistonAt,0.048,0.057,q)
+            for h in [0.011f32,0.019,0.024] {
+                cylinder(mut w,piston,RUBBER,GRAPHITE,pistonAt.add(up.scale(h)),0.0487,0.002,q)
+            }
+            form(mut w,rodEnd,HOLLOW,ALLOY,STEEL,bigEnd,v(0.036,0.026,0.036),rx(HALF))
+            bar(mut w,rodEnd,ALLOY,STEEL,bigEnd,pistonAt,0.024,0.018)
+            cylinder(mut w,cam,SATIN,GRAY,pad.add(up.scale(0.083)),0.029,0.032,rx(HALF))
+            for off in [-0.04f32,0.04] {
+                let at=pad.add(up.scale(0.039)).add(outer.scale(off))
+                cylinder(mut w,valves,MIRROR,LIGHT,at,0.007,0.092,q)
+                cylinder(mut w,valves,SATIN,GRAY,at.sub(up.scale(0.044)),0.022,0.011,q)
+                form(mut w,valves,HELIX,ALLOY,STEEL,at.add(up.scale(0.036)),v(0.015,0.009,0.015),q)
+            }
+            soft(mut w,rocker,ALLOY,STEEL,pad.add(up.scale(0.111)),v(0.139,0.025,0.026),q)
+            cylinder(mut w,plug,ENAMEL,LIGHT,plugAt,0.012,0.058,rot_axis(outer))
+            form(mut w,plug,HEX,MIRROR,STEEL,plugAt.sub(outer.scale(0.016)),v(0.017,0.018,0.017),rot_axis(outer))
+            cylinder(mut w,plug,RUBBER,BLACK,plugAt.add(outer.scale(0.029)),0.016,0.026,rot_axis(outer))
+            let outlet=coilAt.add(v(0.05*cs(k.to_f32()*1.46),0.077,0.05*sn(k.to_f32()*1.46)))
+            wire(mut w,coil,ENAMEL,if b.id%2==0 { RED } else { 0xe0a228 },outlet,
+                v(s*(0.33+i.to_f32()*0.021),c.y+0.31,-len*0.23+c.z),plugAt.add(outer.scale(0.041)),0.0068)
+            let outlet_tube=pad.add(outer.scale(0.085))
+            wire(mut w,heat,ALLOY,0xbfa689,outlet_tube,outlet_tube.add(v(0.205*s,-0.076,0.0)),c.add(v(s*0.244,-0.168,-len*0.54)),0.022)
+            wire(mut w,manifold,ALLOY,LIGHT,c.add(v(0.0,0.135,z*0.38)),c.add(v(s*0.064,0.197,z)),pad.sub(outer.scale(0.076)),0.031)
+            form(mut w,cover,HEX,TRIM,LIGHT,top.add(outer.scale(0.086)).add(axis),v(0.011,0.022,0.011),q)
+        }
+    }
+    soft(mut w,manifold,ALLOY,STEEL,c.add(v(0.0,0.133,0.0)),v(0.142,0.083,len*0.78))
+    if intake==P_CARB {
+        soft(mut w,feed,ALLOY,0xbc9a60,c.add(v(0.0,0.183,0.0)),v(0.174,0.094,0.227))
+        for s in [-1.0f32,1.0] {
+            cylinder(mut w,feed,TRIM,STEEL,c.add(v(0.0,0.214,s*0.052)),0.044,0.077)
+        }
+        let pos=c.add(v(0.0,0.251,0.0))
+        let r=if b.bike { 0.096f32 } else { 0.178f32 }
+        cylinder(mut w,air,RUBBER,BLACK,pos,r,0.077)
+        for i in 0..48u64 {
+            let a=i.to_f32()*TAU/48.0
+            box(mut w,air,ALLOY,0xb4b2a5,pos.add(v(r*cs(a),0.0,r*sn(a))),v(0.005,0.064,0.009),ry(-a))
+        }
+        for side in [-1.0f32,1.0] {
+            form(mut w,air,DISC,MIRROR,LIGHT,pos.add(v(0.0,side*0.038,0.0)),v(r+0.007,0.012,r+0.007))
+        }
+        band(mut w,air,TRIM,STEEL,pos.add(v(0.0,0.047,0.0)),r*0.87)
+        cylinder(mut w,air,ENAMEL,RED,pos.add(v(0.0,0.045,0.0)),r*0.384,0.009)
+    } else {
+        for s in [-1.0f32,1.0] {
+            cylinder(mut w,feed,MIRROR,LIGHT,c.add(v(0.052*s,0.186,0.0)),0.013,len*0.908,rx(HALF))
+        }
+        soft(mut w,air,RUBBER,GRAPHITE,c.add(v(0.0,0.237,0.0)),v(0.211,0.093,len*0.617))
+        for j in 0..8u64 {
+            box(mut w,air,ALLOY,0x737983,c.add(v(0.0,0.286,(j.to_f32()-3.5)*len*0.064)),v(0.177,0.012,0.009))
+        }
+    }
+    if fitted(b.id,P_TURBO) {
+        let pos=c.add(v(0.41,0.034,0.08))
+        let turbo=mount(mut car,P_TURBO,pos,0.144,0.078)
+        form(mut w,turbo,LOOP,ALLOY,STEEL,pos,v(0.093,0.27,0.093),rx(HALF))
+        cylinder(mut w,turbo,RUBBER,BLACK,pos,0.06,0.125,rx(HALF))
+        band(mut w,turbo,TRIM,LIGHT,pos.add(v(0.0,0.0,0.062)),0.06,rx(HALF))
+        wire(mut w,turbo,MIRROR,STEEL,pos.add(v(0.0,0.086,0.0)),c.add(v(0.5,0.25,0.03)),c.add(v(0.063,0.21,0.0)),0.037)
+    }
+}

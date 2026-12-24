@@ -1,0 +1,124 @@
+/// Parallel shafts, meshing gear sets, selector forks, clutch and final drive.
+namespace mechanic
+
+fn transmission(mut w: bxr.World,mut car: Automobile,b: Body) {
+    let ice=CAR_CYL[b.id]>0
+    let axis=rx(HALF)
+    let d=if b.mid { 1.0f32 } else { -1.0f32 }
+    let h=if b.bike { 0.318f32 } else { b.sill+0.188 }
+    let mountAt=v(0.0,h,if b.bike { -0.074 } else if !ice { -b.axle } else { b.power+d*0.345 })
+    let along=v(0.0,0.0,d)
+    let z=mountAt.z+d*(if b.bike { 0.153 } else { 0.362 })
+    let c=v(0.0,h,z)
+    let down=math.Vec3.NEG_Y
+    let r=if b.bike { 0.56f32 } else { 1.0f32 }
+    let out=c.add(along.scale(0.249*r))
+    if ice {
+        let fly=mount(mut car,P_FLYWHEEL,mountAt,0.17*r,0.022*r,along)
+        form(mut w,fly,GEAR,ALLOY,GRAY,mountAt,v(0.17,0.17,0.031).scale(r))
+        cylinder(mut w,fly,MIRROR,STEEL,mountAt,0.147*r,0.041*r,axis)
+        let contact=mountAt.add(along.scale(0.056*r))
+        let clutch=mount(mut car,P_CLUTCH,contact,0.143*r,0.032*r,along)
+        cylinder(mut w,clutch,ROUGH,0x604636,contact,0.146*r,0.042*r,axis)
+        cylinder(mut w,clutch,ALLOY,STEEL,contact.add(along.scale(0.029*r)),0.139*r,0.021*r,axis)
+        for i in 0..12u64 {
+            let t=TAU*i.to_f32()/12.0
+            box(mut w,clutch,SATIN,GRAY,contact.add(v(cs(t)*0.069,sn(t)*0.069,d*0.047).scale(r)),v(0.083,0.019,0.011).scale(r),rz(t))
+        }
+        let case=mount(mut car,P_GEARBOX,c,0.332*r,0.157*r,down)
+        form(mut w,case,HOLLOW,ALLOY,STEEL,contact.add(along.scale(0.019*r)),v(0.195,0.158,0.195).scale(r),axis)
+        soft(mut w,case,SATIN,0x68717b,c,v(0.323,0.279,0.535).scale(r))
+        for j in 0..7u64 {
+            let at=c.add(along.scale((j.to_f32()-3.0)*0.079*r))
+            soft(mut w,case,ALLOY,STEEL,at,v(0.354,0.301,0.014).scale(r))
+            for k in [-1.0f32,1.0] {
+                form(mut w,case,HEX,ALLOY,GRAY,at.add(v(k*0.135,-0.155,0.0).scale(r)),v(0.012,0.017,0.012).scale(r))
+            }
+        }
+        let shaft=mount(mut car,P_INPUT,c,0.259*r,0.031*r,down)
+        let selectorAt=c.add(v(0.0,0.093*r,0.0))
+        let forks=mount(mut car,P_SELECTOR,selectorAt,0.23*r,0.034*r)
+        let sync=mount(mut car,P_SYNC,c,0.231*r,0.065*r,down)
+        for sign in [-1.0f32,1.0] {
+            let line=c.add(v(sign*0.07*r,0.0,0.0))
+            cylinder(mut w,shaft,MIRROR,LIGHT,line,0.022*r,0.623*r,axis)
+            cylinder(mut w,forks,MIRROR,STEEL,selectorAt.add(v(sign*0.07*r,0.0,0.0)),0.014*r,0.481*r,axis)
+            for j in [-1.0f32,0.0,1.0] {
+                let at=line.add(along.scale(j*0.143*r))
+                form(mut w,sync,HOLLOW,ALLOY,BRASS,at,v(0.053,0.027,0.053).scale(r),axis)
+                band(mut w,forks,ALLOY,GRAY,at,0.062*r,axis)
+                rod(mut w,forks,ALLOY,GRAY,at.add(v(0.0,0.06*r,0.0)),at.add(v(0.0,0.10*r,0.0)),0.011*r)
+            }
+        }
+        let n=CAR_GEARS[b.id]
+        for i in 0..n {
+            let p=(i.to_f32()+0.5)/n.to_f32()
+            let at=c.add(along.scale((p-0.5)*0.47*r))
+            let gear=mount(mut car,P_GEAR1+i,at,0.158*r,0.079*r,down)
+            for side in [-1.0f32,1.0] {
+                let center=at.add(v(side*0.07*r,0.0,0.0))
+                let rad=(0.075+side*(p-0.5)*0.059)*r
+                form(mut w,gear,GEAR,ALLOY,LIGHT,center,v(rad,rad,0.039*r),rz(side*0.045))
+                cylinder(mut w,gear,SATIN,GRAY,center,rad*0.67,0.041*r,axis)
+                form(mut w,gear,HOLLOW,MIRROR,BRASS,center,v(0.029,0.052,0.029).scale(r),axis)
+            }
+        }
+        let x=if b.bike { 0.203f32 } else { b.wide*0.345 }
+        let start=engine_center(b).add(v(x,0.0,-0.059))
+        let bend=v(x,if b.bike { 0.174 } else { b.sill+0.012 },start.z-0.197)
+        let tip=v(x,if b.bike { 0.342 } else { b.sill+0.051 },-b.long+0.09)
+        let end=tip.add(v(0.0,if b.bike { -0.132 } else { 0.0 },if b.bike { 0.416 } else { 0.519 }))
+        let pipe=mount(mut car,P_PIPE,bend.lerp(end,0.5),0.477,0.036,down)
+        wire(mut w,pipe,ALLOY,0xb9a281,start,v(x,bend.y,start.z),bend,0.032)
+        rod(mut w,pipe,ALLOY,0xc1b196,bend,end,0.032)
+        let middle=tip.lerp(end,0.5)
+        let rear=mount(mut car,P_MUFFLER,middle,0.237,0.076,down)
+        let rot=rot_axis(tip.sub(end))
+        let tube=if b.bike { 0.074f32 } else { 0.099f32 }
+        cylinder(mut w,rear,ALLOY,STEEL,middle,tube,0.41,rot)
+        for f in [0.154f32,0.846] {
+            band(mut w,rear,MIRROR,LIGHT,end.lerp(tip,f),tube,rot)
+        }
+        form(mut w,rear,HOLLOW,TRIM,LIGHT,tip,v(0.052,0.187,0.052),rot)
+    }
+    if b.bike {
+        let rear=v(-0.101,b.tire,-b.axle)
+        let front=v(rear.x,h,out.z)
+        let chain=mount(mut car,P_CHAIN,front.lerp(rear,0.5),0.246,0.021,math.Vec3.NEG_X)
+        for i in 0..2u64 {
+            let at=if i==0 { rear } else { front }
+            let radius=if i==0 { 0.111f32 } else { 0.068f32 }
+            form(mut w,chain,GEAR,SATIN,BRASS,at,v(radius,radius,0.014),ry(HALF))
+            cylinder(mut w,chain,ALLOY,GRAY,at,0.72*radius,0.018,rz(HALF))
+        }
+        for k in [-1.0f32,1.0] {
+            let a=front.add(v(0.0,k*0.064,0.0))
+            let z0=rear.add(v(0.0,k*0.104,0.0))
+            rod(mut w,chain,ROUGH,BLACK,a,z0,0.009)
+            for j in 0..16u64 {
+                cylinder(mut w,chain,ALLOY,STEEL,a.lerp(z0,j.to_f32()/16.0),0.007,0.022,rz(HALF))
+            }
+        }
+        return
+    }
+    let plugAt=c.add(v(0.101,-0.156,0.125))
+    let oil=mount(mut car,P_TRANS_OIL,plugAt,0.032,0.015,down)
+    form(mut w,oil,HEX,MIRROR,BRASS,plugAt,v(0.022,0.024,0.022))
+    let diffAt=v(0.0,b.tire,if b.style==SH_COMPACT { b.axle } else { -b.axle })
+    let diff=mount(mut car,P_DIFF,diffAt,0.273,0.139,down)
+    form(mut w,diff,ORB,ALLOY,GRAY,diffAt,v(0.183,0.137,0.172))
+    cylinder(mut w,diff,SATIN,GRAPHITE,diffAt,0.046,2.0*b.wide-0.251,rz(HALF))
+    if fitted(b.id,P_SHAFT) {
+        let shaft=mount(mut car,P_SHAFT,out.lerp(diffAt,0.5),0.58,0.061,down)
+        rod(mut w,shaft,ALLOY,0x737780,out,diffAt,0.057)
+        for t in [0.04f32,0.17,0.87,0.96] {
+            cylinder(mut w,shaft,ALLOY,STEEL,out.lerp(diffAt,t),0.069,0.071,axis)
+        }
+    }
+    if fitted(b.id,P_TRANSFER) {
+        let at=out.add(v(-0.106,0.0,0.0))
+        let tr=mount(mut car,P_TRANSFER,at,0.267,0.145,down)
+        soft(mut w,tr,ALLOY,STEEL,at,v(0.427,0.282,0.286))
+        rod(mut w,tr,SATIN,GRAY,at,at.add(v(-0.128,0.0,b.axle-at.z)),0.051)
+    }
+}

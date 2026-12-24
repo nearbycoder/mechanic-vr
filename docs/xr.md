@@ -1,0 +1,66 @@
+# Quest and Android XR
+
+## What ships
+
+The public build runs over HTTPS. Open [Mechanic VR](https://nearbycoder.github.io/mechanic-vr/play.html) in a WebXR browser and press **Enter VR**. Desktop and touchscreen play use the same save schema and Blood simulation. The manifest and service worker allow supported browsers to install the site or load the game from cache.
+
+| Target | Runtime | Verification so far |
+| --- | --- | --- |
+| Meta Quest 3 | WebXR immersive VR, Touch controllers, optional hands | Quest 3 input profile emulated in Chromium, including a paid repair |
+| Meta Quest 3S | Same browser path, runtime capability detection | Shares the Quest code path. A device session is still needed. |
+| Android XR | Chrome WebXR, tracked hands or supported gamepads | Emulated hand-only profile, pinch on the tablet, fallback stereo and return to flat mode |
+| Desktop and mobile browsers | Wasm and WebGL 2 | Chromium keyboard, mouse, touch emulation, portrait and landscape |
+| Native ARM64 | Blood dynamic library and replay runner | NDK build and ELF inspection. Execution parity tested on the development host. |
+
+The browser probes the WebXR session features at runtime. No headset has been connected for hardware validation. The project makes no store approval or physical frame-rate claim.
+
+## Seated design
+
+A tracked head is independent of the car. The rig can move to the hood, a wheel, underneath, the workbench or the selected component while the player stays in place. Use **Settings → Headset & comfort** to adjust reach and seat height. The player can pin the tablet by its rim, recall it, move it to the other side and work through the same controls from a chair. Toggle the tabletop road test to keep the workshop in view, shrink the car to 7.1% scale and move it laterally over a stationary track. The same speed, gate and steering calculations feed both presentations.
+
+The default is teleportation and snap turning. Smooth movement, smooth turn and a comfort vignette are configurable. Station changes move the rig while keeping tracked head orientation. To test, start in a clear seated area inside the configured boundary.
+
+## Performance targets
+
+`bxr_boot` requests 90 Hz. That is roughly 11.1 ms per frame including compositor overhead. The browser decides the available refresh rates. [Blood XR adaptive quality](../vendor/blood-xr/host/xr/adapt.js) adjusts render quality to the session. [The WebGL backend](../vendor/blood-xr/host/gl/renderer.js) supports multiple views and can render each eye separately if the layer or multiview path is unavailable.
+
+The workshop instances repeated geometry, reuses the same mesh slots on a vehicle change, hides unexposed internals, computes service targets in the simulation and shares a reflection probe and grime map across the vehicles. Flat rendering caps the pixel count and can reduce resolution under load. Gameplay does not load the site film or galleries. The site preview stops rendering when off screen.
+
+To take a headset measurement, record the device, OS, browser version, input type, actual negotiated refresh rate, quality setting and session length. Enable the performance overlay and check the GPU compositor with the vendor's device tools. Test separately for at least ten minutes each in the opening bay, an exposed V12, the expanded workshop and a moving road course. Record frame-time percentiles, dropped frames, thermal changes and legibility of the in-world tablet. A replay hash or a desktop frame count says nothing about headset thermals.
+
+## Native investigation
+
+The same game compiles to `android-arm64` using Blood and an Android NDK. Run the following after the web build on Linux.
+
+```sh
+export ANDROID_NDK_HOME=/path/to/android-ndk-r28c
+npm run test:android
+```
+
+The runner builds the host shared library, generates a C ABI header, writes 300 two-eye input frames, executes them in Wasm and the native host, compares mesh and frame checksums, then cross-compiles the library and replay executable. The NDK wrapper handles undeclared LLVM rotate intrinsics in the pinned compiler's output. [Android's page-size guidance](https://developer.android.com/guide/practices/page-sizes) explains the 16 KiB alignment requirement. Use `llvm-readelf -lW` on both ELF files.
+
+To replay on a connected developer device with an authorized adb shell, copy just the generated runner, library and input recording into a temporary directory.
+
+```sh
+adb shell mkdir -p /data/local/tmp/mechanic-vr
+adb push .work/native/host.arm64 .work/native/libshop.arm64.so .work/native/input.bin /data/local/tmp/mechanic-vr/
+adb shell 'cd /data/local/tmp/mechanic-vr && chmod 755 host.arm64 && ./host.arm64 ./libshop.arm64.so input.bin'
+```
+
+Compare the JSON with the host run for the same commit. The command executes a replay without opening a display.
+
+### Shipping paths
+
+- **Quest web app.** Meta documents [launching immersive WebXR PWAs](https://developers.meta.com/horizon/documentation/web/pwa-webxr/) and [packaging a PWA](https://developers.meta.com/horizon/documentation/web/pwa-packaging/). A packaged build needs a dedicated immersive start flow, an Android application ID, a signing identity and host ownership verification. The project Pages path cannot provide a signing association at the origin root by itself. The website deliberately uses an explicit entry button.
+- **Android XR web app.** [Chrome on Android XR supports WebXR](https://developer.android.com/develop/xr/web). Test session entry, hand input, controller profiles, audio unlock and resume in the device browser. Packaging as an Android activity requires a separate integration test.
+- **Native app.** Both [Meta's OpenXR documentation](https://developers.meta.com/horizon/documentation/native/android/mobile-openxr) and [Google's Android XR setup](https://developer.android.com/develop/xr/openxr/get-started) describe an OpenXR path. The arm64 library is the simulation half. A shipping app also needs an Activity, OpenXR loader and session lifecycle, reference spaces, actions and tracked joints, swapchains, a renderer for the Blood XR draw and material ABI, the tablet host, audio, haptics, local files, suspension and platform-specific manifests. There is no signed native game APK in this release.
+
+## Device checklist
+
+- [ ] Enter, exit, re-enter, take the headset off and resume. Verify both views and audio position.
+- [ ] Finish a career ticket entirely seated with controllers. Repeat with hands where available.
+- [ ] Move the tablet left and right, pin it, recenter it, grip and rotate an object and release a tool.
+- [ ] Verify the underside, each wheel, engine, close focus and bench stations on both short and long vehicles.
+- [ ] Turn, teleport and move smoothly, with and without the vignette. Check seated height and reach at their limits.
+- [ ] Complete both road surfaces and a tabletop road test. Confirm input stops when tracking is lost.
+- [ ] Export, reload and import a shop. Record performance and comfort observations separately for every device.

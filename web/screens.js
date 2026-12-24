@@ -1,0 +1,1212 @@
+// Both displays are drawn from these records. An action is a stable command,
+// not a DOM callback, so the same work order can be operated in a headset.
+import {
+  parts,
+  partId,
+  partName,
+  tools,
+  toolId,
+  systems,
+  ranks,
+  upgradeList,
+  modes,
+  vehicles,
+  paints,
+  money,
+  duration,
+  carName,
+  jobName,
+  label,
+  guided,
+  strict,
+  has,
+  caseId,
+  bad,
+  isOpen,
+  fasteners,
+  loose,
+  boltCount,
+  keys,
+  leads,
+  signal,
+  sockets,
+  styles,
+  stripes,
+  spoilers,
+  accents,
+  hexes,
+  viewList,
+  classIcon,
+  toolIcon,
+  nameStep,
+  serviceLabel,
+  hint,
+  stateOf,
+  complaint,
+  reading,
+  viewFor,
+  describeLock,
+  prerequisites,
+} from './jobs.js';
+
+export const tabs = [
+  ['service', 'work', 'Work order'],
+  ['catalog', 'parts', 'Parts'],
+  ['tools', 'wrench', 'Tools'],
+  ['build', 'tune', 'Build'],
+  ['board', 'car', 'Jobs'],
+  ['business', 'garage', 'Shop'],
+];
+export const getTab = (page) =>
+  ({
+    part: 'catalog',
+    systems: 'catalog',
+    wiring: 'catalog',
+    balance: 'catalog',
+    stock: 'catalog',
+    gear: 'tools',
+    paint: 'build',
+    dyno: 'service',
+    track: 'service',
+    report: 'service',
+    invoice: 'service',
+    tune: 'build',
+    auction: 'business',
+    fleet: 'business',
+    upgrade: 'business',
+    garage: 'business',
+    lot: 'board',
+    contracts: 'board',
+    offer: 'board',
+    confirm: 'board',
+    bids: 'business',
+    sale: 'business',
+  })[page] || page;
+const note = (text, mood = '') => ({ kind: 'note', text, mood });
+const cue = (text) => ({ kind: 'cue', text });
+const title = (text, right = '') => ({ kind: 'title', text, right });
+const bar = (text, value, right, mood = '') => ({ kind: 'bar', text, value, right, mood });
+const row = (text, right, mood = '') => ({ kind: 'row', text, right: String(right), mood });
+const btn = (text, cmd, icon = '', right = '', mood = '', sub = '') => ({
+  kind: 'button',
+  text,
+  cmd,
+  icon,
+  right,
+  mood,
+  sub,
+});
+const primary = (text, cmd, icon = 'next', sub = '') => btn(text, cmd, icon, '', 'primary', sub);
+const link = (text, cmd, icon = 'right') => btn(text, cmd, icon, '', 'link');
+const control = (text, value, less, more) => ({ kind: 'control', text, value: String(value), less, more });
+const option = (text, cmd, value, on = 'On', off = 'Off') =>
+  btn(text, cmd, '', value ? on : off, value ? 'enabled' : '');
+const tokens = (items) => ({ kind: 'tokens', items });
+const swatches = (items) => ({ kind: 'swatches', items });
+const meter = (type) => ({ kind: 'meter', type });
+const card = (kicker, name, items, back = '', icon = 'work') => ({
+  kicker,
+  name,
+  items: items.flat().filter(Boolean),
+  back,
+  icon,
+});
+const pad = (n) => String(n).padStart(2, '0');
+const paintRows = (s) =>
+  swatches(paints.map(([name, hex], i) => ({ name, hex, cmd: 'paint:' + i, selected: s.colorPick === i })));
+function head(s) {
+  return s.active ? jobName(s) + '   /   ' + caseId(s) : 'BLOOD WORKS';
+}
+const tagMoney = (s, amount) => (s.mode === 1 ? 'Free' : money(amount));
+const nextTitle = (s) =>
+  s.mode === 1
+    ? 'Open workshop'
+    : s.mode === 8
+      ? 'Personal build'
+      : s.mode === 5
+        ? 'Power commission'
+        : s.mode === 7
+          ? 'Salvage project'
+          : s.mode === 2
+            ? 'Full restoration'
+            : s.nextStep === 'FINISH'
+              ? 'Ready to deliver'
+              : s.fresh && s.mode === 0 && s.offer === 0
+                ? 'No-start diagnosis'
+                : 'Repair order';
+function partList(s, i) {
+  const d = s.parts[i];
+  return btn(
+    label(s, i),
+    'part:' + i,
+    '',
+    stateOf(s, i),
+    (d.known === 1 && bad(d)) || d.known === 2
+      ? 'fault'
+      : d.state === 1 || d.loose
+        ? 'working'
+        : d.known === 1
+          ? 'ok'
+          : '',
+  );
+}
+function workRows(a, manual = false) {
+  const { s } = a;
+  const rows = [];
+  const plan = !manual && guided(s);
+  const step = manual ? s.manualStep : s.nextStep;
+  const p = manual ? s.selected : s.targetPart;
+  const part = parts[p],
+    d = s.parts[p];
+  const bolt = manual ? s.selectedBolt : s.nextBolt;
+  const id = manual ? s.selectedTool : s.nextTool;
+  if (!manual && !plan && s.mode !== 1 && step !== 'FINISH' && step !== 'DYNO' && step !== 'DRIVE') {
+    if (step === 'SCAN') rows.push(primary('Connect scanner', 'scan', 'diag'));
+    if (s.scanned)
+      rows.push(
+        title('Fault memory', s.found + ' confirmed'),
+        ...s.parts.flatMap((d, i) => (d.health && bad(d) && d.known ? [partList(s, i)] : [])),
+      );
+    if (s.mode === 5) rows.push(btn('Performance target', 'page:tune', 'test', s.powerGoal + ' hp'));
+    rows.push(
+      btn('Choose a component', 'page:catalog', 'parts'),
+      btn('Work on ' + label(s), 'page:part', 'wrench'),
+      btn('Guided repairs', 'toggle:0', 'help', 'Off'),
+    );
+    return rows;
+  }
+  if (step === 'SELECT')
+    return [
+      title('Investigation', '+' + money(Math.max(0, 240 - 15 * s.tests))),
+      note(hint(s, step)),
+      primary('Inspect components', 'page:catalog', 'search'),
+      row('Tests performed', s.tests),
+      ...s.parts.flatMap((x, i) => (x.known === 1 && x.health ? [partList(s, i)] : [])),
+    ];
+  if (step === 'TUNE')
+    return [
+      title('Output target', s.powerGoal + ' hp'),
+      bar('Power', s.hp / s.powerGoal, s.hp + ' hp'),
+      note(hint(s, step)),
+      primary('Open performance lab', 'page:tune', 'test'),
+    ];
+  if (step === 'DYNO' || step === 'DRIVE') {
+    const dyno = step === 'DYNO';
+    rows.push(
+      title(dyno ? 'Verification' : 'Road test', s.hp + ' hp'),
+      note(hint(s, step)),
+      primary(
+        dyno ? 'Start dynamometer' : 'Choose a course',
+        dyno ? 'dyno' : 'page:course',
+        dyno ? 'test' : 'car',
+      ),
+    );
+    if (s.mode === 1)
+      rows.push(
+        btn('Explore components', 'page:catalog', 'parts', s.count + ' parts'),
+        btn('Customize vehicle', 'page:build', 'tune'),
+        btn('Introduce a fault', 'page:fault', 'diag'),
+        btn('Change vehicle', 'mode:1', 'car'),
+      );
+    return rows;
+  }
+  if (step === 'FINISH') {
+    const personal = s.mode === 7 || s.mode === 8;
+    rows.push(
+      title('Verification', 'Passed'),
+      row('Measured power', s.hp + ' hp', 'ok'),
+      s.road > 0 ? row('Road test', 'Passed', 'ok') : btn('Optional road test', 'page:course', 'car'),
+      primary(serviceLabel(s, step), 'finish:1', 'check'),
+    );
+    if (personal) rows.push(btn('Sell vehicle', 'finish:0', 'cash'));
+    return rows;
+  }
+  if (!manual && p !== s.selected) return [primary('Locate ' + label(s, p), 'guide', 'focus')];
+  const moving = step === 'TIGHTEN' || step === 'REMOVE',
+    test = step === 'TEST',
+    wire = step === 'PIN',
+    tire = step === 'BALANCE';
+  const equip = id !== s.tool && !(step === 'REMOVE' && s.tool === toolId.impact && id === toolId.ratchet);
+  const reserve = step === 'REPLACE' && !d.stock && s.mode !== 1;
+  if (!manual && step !== 'SCAN')
+    rows.push(
+      title('Next operation', part?.code && d.known === 2 ? part.code : systems[part.system]),
+      btn(
+        label(s, p),
+        'part:' + p,
+        classIcon(part.system),
+        stateOf(s, p),
+        d.known === 1 && bad(d) ? 'fault' : '',
+      ),
+    );
+  if (manual && (step === 'REMOVE' || step === 'PULL') && s.blocked < parts.length) {
+    rows.push(
+      note('Remove ' + label(s, s.blocked).toLowerCase() + ' first.', 'warn'),
+      primary('Show ' + label(s, s.blocked), 'part:' + s.blocked, 'focus'),
+    );
+    return rows;
+  }
+  if (manual && (step === 'SEAT' || step === 'TIGHTEN') && s.under < parts.length) {
+    rows.push(
+      note('Install and secure ' + label(s, s.under).toLowerCase() + ' first.', 'warn'),
+      primary('Show ' + label(s, s.under), 'part:' + s.under, 'focus'),
+    );
+    return rows;
+  }
+  if (moving) {
+    rows.push(
+      title(
+        step === 'REMOVE' ? 'Release' : 'Tighten',
+        (step === 'REMOVE' ? boltCount(s) : s.station - boltCount(s)) + ' / ' + s.station,
+      ),
+      tokens(
+        fasteners(s).map((i) => ({
+          text: String(i + 1),
+          cmd: 'bolt:' + i,
+          selected: i === bolt,
+          done: step === 'REMOVE' ? loose(s, i) : !loose(s, i),
+        })),
+      ),
+    );
+  }
+  if (step === 'SPRAY') rows.push(title('Paint', paints[s.colorPick][0]), paintRows(s));
+  if (step === 'SCAN')
+    rows.push(title('Diagnosis', '01'), note('Read the vehicle’s fault memory to find where to start.'));
+  else rows.push(note(hint(s, step)));
+  if (wire || tire) {
+    rows.push(primary(nameStep[step], wire ? 'page:wiring' : 'page:balance', wire ? 'diag' : 'wheel'));
+    return rows;
+  }
+  if (step === 'REPLACE') {
+    rows.push(
+      primary(serviceLabel(s, step), 'service:' + step, 'cube'),
+      btn('Refurbish instead', 'restore', 'wrench', 'No cost'),
+    );
+    if (reserve) rows.push(row('Cash after order', money(s.cash - s.price)));
+    return rows;
+  }
+  if (equip) rows.push(primary('Equip ' + tools[id].name, 'equip:' + (manual ? 1 : 0), toolIcon(id)));
+  else
+    rows.push(
+      primary(
+        serviceLabel(s, step, p, bolt),
+        'service:' + step,
+        step === 'SCAN'
+          ? 'diag'
+          : moving
+            ? 'wrench'
+            : step === 'TEST'
+              ? 'search'
+              : step === 'LIFT'
+                ? 'lift'
+                : 'next',
+      ),
+    );
+  if (step !== 'SCAN' && step !== 'LIFT' && !equip)
+    rows.push(
+      btn(
+        tools[s.tool].name,
+        'page:tools',
+        toolIcon(s.tool),
+        moving && part.socket
+          ? s.socket + ' mm' + (step === 'TIGHTEN' ? ' · ' + s.torque + ' Nm' : '')
+          : 'Equipped',
+        'subtle',
+      ),
+    );
+  if (test) rows.push(link('View test procedure', 'page:method', 'help'));
+  if (['FIX', 'WASH', 'WELD', 'FILL', 'PIN', 'BALANCE'].includes(step) && p < partId.rail && part.fault)
+    rows.push(btn('Replace part', 'replace', 'cube', d.stock ? d.stock + ' in stock' : tagMoney(s, s.price)));
+  if (
+    !manual &&
+    !test &&
+    step !== 'SCAN' &&
+    step !== 'LIFT' &&
+    step !== 'TIGHTEN' &&
+    s.current.known === 1 &&
+    bad(s.current)
+  )
+    rows.push(note(reading(s), 'warn'));
+  return rows;
+}
+
+export function screen(a) {
+  const { s, page, sim } = a;
+  const p = s.part,
+    d = s.current;
+  const v = s.car;
+  const free = s.active && s.mode === 1;
+  const back = s.active ? 'service' : 'board';
+  const cases = [
+    s.reward && row('Contract value', money(s.reward), 'ok'),
+    row('Parts & fees', money(s.costs)),
+    row('Confirmed faults', s.found + (s.mode === 3 ? '' : ' / ' + s.faults)),
+    row('Off car or loose', s.missing),
+  ];
+  if (s.limit > 0 && s.seconds >= s.limit && s.active && page !== 'options')
+    return card(head(s), 'Time expired', [
+      note('The service deadline passed. Try the same repair again or choose a different job.'),
+      primary('Try again', 'retry', 'rotate'),
+      btn('Return to board', 'cancel', 'car'),
+    ]);
+  if (s.active && s.view === 6 && page !== 'options') {
+    const passed = s.verified && sim.meter[13] === 1;
+    return card(
+      'Dynamometer   /   Bay 01',
+      passed ? 'Run verified' : 'Power run',
+      [
+        meter('dyno'),
+        passed
+          ? row('Peak output', Math.round(sim.meter[8]) + ' hp', 'ok')
+          : note('Hold engine speed in the green band for 2.4 seconds. Ease off if the needle turns red.'),
+        passed
+          ? primary('Back to work order', 'park', 'check')
+          : control('Throttle', a.throttle + '%', 'gas:-5', 'gas:5'),
+        !passed &&
+          tokens(
+            [0, 25, 50, 75, 100].map((x) => ({
+              text: x + '%',
+              cmd: 'throttle:' + x,
+              selected: a.throttle === x,
+            })),
+          ),
+        !passed && btn('End test', 'park', 'close'),
+        note(
+          a.xr
+            ? 'Right trigger controls the throttle. You can also tap a preset.'
+            : 'Use W and S or tap a throttle setting.',
+        ),
+      ],
+      '',
+      'test',
+    );
+  }
+  if (s.active && s.view === 7 && page !== 'options') {
+    const done = sim.meter[13];
+    return card(
+      'Road test   /   ' + (a.course ? 'Gravel' : 'Tarmac'),
+      done === 1 ? 'Road certified' : done ? 'Missed gates' : 'Slalom',
+      [
+        meter('drive'),
+        done
+          ? row('Gates passed', sim.meter[10] + ' / 6', done === 1 ? 'ok' : 'warn')
+          : note('Pass at least four gates. Keep the center of your vehicle inside the markers.'),
+        done && primary('Return to bay', 'park', 'check'),
+        done && btn('Run again', 'drive:' + a.course, 'rotate'),
+        !done && btn('End drive', 'park', 'close'),
+        !done &&
+          note(
+            a.xr
+              ? 'Right trigger for gas. Left trigger brakes. Steer with either stick or the tablet arrows.'
+              : 'W accelerates. S brakes. A and D steer. Touch the pedals and arrows on a phone.',
+          ),
+      ],
+      '',
+      'car',
+    );
+  }
+  if (page === 'service' && s.active) {
+    return card(head(s), nextTitle(s), [
+      s.mode === 4 && bar('Time left', 1 - s.seconds / s.limit, duration(s.limit - s.seconds), 'time'),
+      (!s.scanned || s.mode === 3 || s.mode === 5) && cue(complaint(s)),
+      s.scanned &&
+        s.mode !== 3 &&
+        s.mode !== 5 &&
+        s.mode !== 1 &&
+        bar('Condition', s.condition / 100, s.condition + '%'),
+      ...workRows(a),
+      s.mode !== 1 && link('Order details', 'page:report', 'work'),
+    ]);
+  }
+  if (page === 'report')
+    return card(
+      caseId(s),
+      carName(v),
+      [
+        cue(complaint(s)),
+        ...cases,
+        row('Time in bay', duration(s.seconds)),
+        row('Current output', s.hp + ' hp'),
+        title('Fault memory', s.scanned ? 'Read' : 'Offline'),
+        ...s.parts.flatMap((d, i) => (d.health && bad(d) && d.known ? [partList(s, i)] : [])),
+        !s.faults && note('No active faults.', 'ok'),
+        s.mode !== 3 && btn('Rescan systems', 'scan', 'diag'),
+        btn('Dyno test', 'dyno', 'test', s.verified ? 'Passed' : 'Pending'),
+        s.verified && btn('Road test', 'page:course', 'car', s.road ? 'Passed' : 'Pending'),
+        btn('Return contract', 'page:return', 'close'),
+      ],
+      'service',
+    );
+  if (page === 'method')
+    return card(
+      'Field manual',
+      tools[p.test].name,
+      [
+        cue(label(s)),
+        note(tools[p.test].help),
+        note(
+          p.test === toolId.meter
+            ? 'Inspect the supply and return. Look for low battery voltage or an open circuit.'
+            : p.test === toolId.gauge
+              ? 'Compare cylinder pressure with the rest of the bank. The gauge will flag a weak cylinder.'
+              : 'Inspect the surface for wear, corrosion, leaks or play. Parts below 55% condition need service.',
+        ),
+        p.clue && note('Typical symptom — ' + p.clue),
+        primary('Return to part', 'part:' + p.id, 'focus'),
+      ],
+      'part',
+      'help',
+    );
+  if (page === 'part') {
+    const deps = prerequisites(p, v);
+    return card(
+      systems[p.system] + '   /   ' + p.code,
+      label(s),
+      [
+        d.known === 1
+          ? bar('Condition', d.health / 100, d.health + '%', bad(d) ? 'warn' : '')
+          : row('Status', stateOf(s, p.id)),
+        d.known === 1 && note(reading(s), bad(d) ? 'warn' : 'ok'),
+        ...workRows(a, true),
+        title('Service options'),
+        (s.manualStep !== 'TEST' || !guided(s)) && btn('Test with ' + tools[p.test].name, 'inspect', 'diag'),
+        isOpen(d) && p.id !== 0 && btn('Inspect on bench', 'view:5', 'bench'),
+        isOpen(d) &&
+          p.id < 138 &&
+          p.fault &&
+          btn('Use replacement', 'replace', 'cube', d.stock ? d.stock + ' in stock' : tagMoney(s, s.price)),
+        isOpen(d) &&
+          !bad(d) &&
+          p.fault &&
+          p.repair === toolId.washer &&
+          btn('Refurbish', 'restore', 'wrench'),
+        s.station > 0 && row('Fasteners', s.station + (p.socket ? ' × ' + p.socket + ' mm' : '')),
+        p.nm > 0 && row('Torque spec', p.nm + ' Nm'),
+        p.fault && p.id < 138 && btn('Order spare', 'buy:' + p.id, 'plus', tagMoney(s, s.price)),
+        p.fault && free && btn('Simulate fault', 'fault:' + p.id, 'diag'),
+        deps.length > 0 && title('Remove first'),
+        ...deps.map((i) => partList(s, i)),
+        link('Component list', 'page:catalog', 'parts'),
+      ],
+      'catalog',
+      'parts',
+    );
+  }
+  if (page === 'fault' || page === 'catalog' || page === 'stock') {
+    const stock = page === 'stock',
+      fault = page === 'fault';
+    const list = parts.filter((q) => (stock ? s.parts[q.id].stock > 0 : q.on(v)) && (!fault || q.fault));
+    const items = [];
+    if (!stock && !fault) {
+      const bench = list.filter((q) => isOpen(s.parts[q.id]) || s.parts[q.id].loose);
+      const issues = list.filter((q) => s.parts[q.id].known > 0 && bad(s.parts[q.id]));
+      if (bench.length) items.push(btn('Removed or loose', 'system:20', 'bench', bench.length + ''));
+      if (issues.length) items.push(btn('Fault memory', 'system:21', 'diag', issues.length + ''));
+      items.push(btn('Spare inventory', 'page:stock', 'cube'), title('Systems', s.count + ' parts'));
+    }
+    if (stock) {
+      if (!list.length)
+        items.push(note('No spare parts yet. Order from a component page or search a salvage lot.'));
+      for (const q of list)
+        items.push(
+          btn(q.name, s.active && q.on(v) ? 'part:' + q.id : '', 'cube', '× ' + s.parts[q.id].stock),
+        );
+    } else
+      for (const [i, name] of systems.entries()) {
+        const n = list.filter((q) => q.system === i).length;
+        if (n) items.push(btn(name, (fault ? 'faultSystem:' : 'system:') + i, classIcon(i), String(n)));
+      }
+    return card(
+      stock ? 'Stores' : carName(v),
+      stock ? 'Inventory' : fault ? 'Add a fault' : 'Components',
+      items,
+      back,
+      'parts',
+    );
+  }
+  if (page === 'systems') {
+    const i = a.system;
+    const list = parts.filter(
+      (q) =>
+        q.on(v) &&
+        (!a.faultMode || q.fault) &&
+        (i === 20
+          ? s.parts[q.id].state === 1 || s.parts[q.id].loose
+          : i === 21
+            ? s.parts[q.id].known > 0 && bad(s.parts[q.id])
+            : q.system === i),
+    );
+    return card(
+      (a.faultMode ? 'Add a fault' : 'Components') + '   /   ' + list.length,
+      systems[i] || (i === 20 ? 'Removed parts' : 'Fault memory'),
+      list.map((q) => (a.faultMode ? btn(label(s, q.id), 'fault:' + q.id, 'diag') : partList(s, q.id))),
+      a.faultMode ? 'fault' : 'catalog',
+      'parts',
+    );
+  }
+  if (page === 'tools') {
+    const expected = s.selectedTool,
+      tool = tools[s.tool];
+    return card(
+      'Tool chest   /   ' + pad(tools.length),
+      tool.name,
+      [
+        note(tool.help),
+        btn('Socket & torque', 'page:gear', 'tune', s.socket + ' mm · ' + s.torque + ' Nm'),
+        s.tool !== 0 && btn('Inspect tool in 3D', 'view:10', 'rotate'),
+        btn('Operate lift', 'page:lift', 'lift', 'Level ' + s.lift),
+        title('Available tools', free ? 'All unlocked' : 'Bay 01'),
+        ...tools.map((t) =>
+          btn(
+            t.name,
+            'tool:' + t.id,
+            toolIcon(t.id),
+            t.id === s.tool
+              ? 'Equipped'
+              : t.id === 2 && !free && !has(s, 0)
+                ? 'Locked'
+                : t.id === expected
+                  ? 'Suggested'
+                  : '',
+            t.id === s.tool ? 'enabled' : '',
+          ),
+        ),
+      ],
+      back,
+      'wrench',
+    );
+  }
+  if (page === 'gear')
+    return card(
+      'Tool settings',
+      label(s),
+      [
+        row('Specified socket', p.socket ? p.socket + ' mm' : 'None'),
+        tokens(sockets.map((k) => ({ text: String(k), cmd: 'socket:' + k, selected: k === s.socket }))),
+        row('Specified torque', p.nm ? p.nm + ' Nm' : 'None'),
+        control('Torque', s.torque + ' Nm', 'torque:-1', 'torque:1'),
+        tokens([-10, -5, 5, 10].map((k) => ({ text: (k > 0 ? '+' : '') + k, cmd: 'torque:' + k }))),
+        btn('Match service spec', 'match', 'tune'),
+        primary('Return to part', 'page:part', 'check'),
+      ],
+      'tools',
+      'tune',
+    );
+  if (page === 'lift')
+    return card(
+      'Bay control',
+      'Hydraulic lift',
+      [
+        note('Clear the wheels for brake work or raise the chassis above eye level.'),
+        ...['Floor', 'Wheel service', 'Running gear', 'Underbody'].map((x, i) =>
+          btn(
+            x,
+            'lift:' + i,
+            'lift',
+            s.lift === i ? 'Current' : (i * 0.49).toFixed(2) + ' m',
+            s.lift === i ? 'enabled' : '',
+          ),
+        ),
+        btn('View underbody', 'view:3', 'focus'),
+      ],
+      back,
+      'lift',
+    );
+  if (page === 'wiring') {
+    const source = a.lead;
+    return card(
+      'Meter   /   Continuity',
+      'Wiring harness',
+      [
+        note('Match the voltage of each loose lead to the reading at a terminal. Connect all three leads.'),
+        title('Select a lead'),
+        tokens(
+          keys.map((x, i) => ({
+            text: x + ' · ' + leads[i],
+            cmd: 'lead:' + i,
+            done: !!(d.pins & (1 << i)),
+            selected: source === i,
+          })),
+        ),
+        title('Probe terminal'),
+        ...keys.map((_, i) => btn('Pin ' + (i + 1), 'pin:' + i, 'diag', signal(s, i), 'working')),
+        bar(
+          'Continuity',
+          keys.filter((_, i) => d.pins & (1 << i)).length / 3,
+          keys.filter((_, i) => d.pins & (1 << i)).length + ' / 3',
+        ),
+      ],
+      a.resume,
+      'diag',
+    );
+  }
+  if (page === 'balance')
+    return card(
+      'Wheel balancer',
+      label(s),
+      [
+        note(
+          'The heavy spot is at ' +
+            s.sector * 45 +
+            '°. Fit ' +
+            s.weight +
+            ' g exactly opposite to cancel it.',
+        ),
+        { kind: 'wheel', sector: s.sector, choice: a.sector },
+        control('Weight', a.weight + ' g', 'weight:-5', 'weight:5'),
+        primary('Attach weight', 'balance', 'wheel'),
+      ],
+      a.resume,
+      'wheel',
+    );
+  if (page === 'build')
+    return card(
+      carName(v),
+      'Custom build',
+      [
+        row('Output', s.potential + ' hp'),
+        btn('Power & tuning', 'page:tune', 'test', 'Stage ' + s.stage),
+        title('Paint', paints[s.colorPick][0]),
+        paintRows(s),
+        btn('Prepare paintwork', 'repaint', 'tune', s.finish ? 'Ready' : 'Sand first'),
+        title('Exterior'),
+        control('Wheels', styles[s.wheels], 'mod:WHEEL_STYLE:-1', 'mod:WHEEL_STYLE:1'),
+        control('Stripes', stripes[s.stripe], 'mod:STRIPE:-1', 'mod:STRIPE:1'),
+        !v.bike && control('Wing', spoilers[s.spoiler], 'mod:SPOILER:-1', 'mod:SPOILER:1'),
+        btn('Polish trim', 'polish', 'wrench'),
+        free && btn('Introduce a fault', 'page:fault', 'diag'),
+        btn('Studio view', 'view:8', 'rotate'),
+      ],
+      back,
+      'tune',
+    );
+  if (page === 'tune')
+    return card(
+      'Performance lab',
+      v.engineName,
+      [
+        bar('Output', s.potential / (v.hp * 1.49), s.potential + ' hp'),
+        s.mode === 5 && row('Commission', s.powerGoal + ' hp'),
+        title('Performance kits'),
+        ...['Stock', 'Sport', 'Circuit', 'Competition'].map((name, i) =>
+          btn(
+            name,
+            'stage:' + i,
+            'motor',
+            i === s.stage
+              ? 'Installed'
+              : i > 1 && !has(s, 3) && !free
+                ? 'Lab required'
+                : i > s.stage
+                  ? tagMoney(s, (i - s.stage) * 180)
+                  : 'Fit',
+            i === s.stage ? 'enabled' : '',
+          ),
+        ),
+        title('Power map', s.tune + '%'),
+        note(
+          'Find the peak by watching output as you adjust the map. A 50% setting restores the original map.',
+        ),
+        control('Fine tune', s.tune + '%', 'tune:-1', 'tune:1'),
+        tokens(
+          [50, 60, 65, 70, 75, 80, 85, 90].map((k) => ({
+            text: k + '%',
+            cmd: 'map:' + k,
+            selected: s.tune === k,
+          })),
+        ),
+        primary('Apply & return', 'page:service', 'check'),
+      ],
+      'build',
+      'test',
+    );
+  if (page === 'course')
+    return card(
+      'Proving ground',
+      'Select course',
+      [
+        note(
+          'Drive 360 m and pass at least four of six gates. Braking before a lane change helps keep the car in line.',
+        ),
+        primary('Cinder straight', 'drive:0', 'car', 'Tarmac · fast response'),
+        btn('Basin crossing', 'drive:1', 'car', 'Gravel', '', 'Longer bends and less grip'),
+        a.xr &&
+          note(
+            'The chase camera moves through the course. Switch to tabletop view in comfort settings to reduce motion.',
+          ),
+      ],
+      back,
+      'car',
+    );
+  if (page === 'options') {
+    const prefs = a.saves.prefs;
+    return card(
+      'System',
+      'Settings',
+      [
+        title('Workshop'),
+        option('Guided repairs', 'toggle:0', guided(s)),
+        option('Strict torque order', 'toggle:1', strict(s)),
+        option('Reduced motion', 'toggle:2', s.settings & 4),
+        option('Single-tap strokes', 'switch', prefs.switch),
+        btn('Headset & comfort', 'page:comfort', 'xr'),
+        control('Sound', prefs.volume + '%', 'volume:-10', 'volume:10'),
+        control(
+          'Graphics',
+          ['Auto', 'Smooth', 'Balanced', 'Sharp'][prefs.quality],
+          'quality:-1',
+          'quality:1',
+        ),
+        option('Performance overlay', 'stats', a.stats),
+        title('Save game', a.saves.available ? 'This browser' : 'Memory only'),
+        btn('Export save', 'export', 'down'),
+        btn('Import save', 'import', 'up'),
+        btn('How to play', 'page:help', 'help'),
+        btn('Back to website', 'home', 'home'),
+        a.xr && btn('Leave VR', 'exitVR', 'xr'),
+      ],
+      back,
+      'settings',
+    );
+  }
+  if (page === 'comfort')
+    return card(
+      'Headset',
+      'Comfort',
+      [
+        control('Reach', s.reach + '%', 'reach:-10', 'reach:10'),
+        control(
+          'Seated height',
+          s.height ? (92 + s.height * 0.9).toFixed(0) + ' cm' : 'Auto',
+          'height:-5',
+          'height:5',
+        ),
+        a.xr && btn('Use current height', 'calibrate', 'focus'),
+        option('Turn', 'toggle:3', s.settings & 8, 'Smooth', '30° snap'),
+        option('Locomotion', 'toggle:4', s.settings & 16, 'Walk + teleport', 'Teleport'),
+        option('Tablet side', 'toggle:5', s.settings & 32, 'Right', 'Left'),
+        option('Vignette', 'toggle:6', !(s.settings & 64)),
+        option('Tabletop road test', 'toggle:7', s.settings & 128),
+        btn('Recenter station', 'center', 'focus'),
+        a.xr && btn('Recall tablet', 'dock', 'xr'),
+        note(
+          'Right stick forward teleports. Tilt sideways to turn. With hand tracking, make an L to teleport and close your hand to land.',
+        ),
+      ],
+      'options',
+      'xr',
+    );
+  if (page === 'views')
+    return card(
+      'Bay control',
+      'View & reach',
+      [
+        btn('Bring part closer', 'focus', 'focus'),
+        btn('Reset position', 'center', 'rotate'),
+        ...[0, 1, 2, 3, 4, 5, 8, 9, 10, 11].map((i) =>
+          btn(
+            viewList[i][1],
+            'view:' + i,
+            viewList[i][0],
+            s.view === i ? 'Active' : '',
+            s.view === i ? 'enabled' : '',
+          ),
+        ),
+        title('Workpiece'),
+        control(
+          'Rotate vehicle',
+          Math.round((a.pose[3] * 180) / Math.PI) + '°',
+          'move:3:-0.39',
+          'move:3:0.39',
+        ),
+        control('Scale', Math.round(a.pose[4] * 100) + '%', 'move:4:-0.1', 'move:4:0.1'),
+        control('Distance', 'Fore / aft', 'move:2:-0.2', 'move:2:0.2'),
+        control('Height', 'Raise / lower', 'move:1:-0.1', 'move:1:0.1'),
+        control('Side', 'Left / right', 'move:0:-0.2', 'move:0:0.2'),
+        control('Bench turn', 'Rotate', 'move:5:-0.35', 'move:5:0.35'),
+        control('Bench tilt', 'Tilt', 'move:6:-0.29', 'move:6:0.29'),
+        btn('Hydraulic lift', 'page:lift', 'lift', 'Level ' + s.lift),
+      ],
+      back,
+      'cam',
+    );
+  if (page === 'help')
+    return card(
+      'Workshop manual',
+      'How to play',
+      [
+        title('Repairs'),
+        note(
+          'Read the customer note. Scan for codes and test the indicated parts. A rating below 55% means the part needs attention.',
+        ),
+        note(
+          'Guided mode equips the next tool. In manual mode use Parts and Tools to choose an assembly and fit the correct socket. Reassemble from the inside out.',
+        ),
+        title('Hands & controllers'),
+        note(
+          'Point and pull the trigger or pinch. Grip a loose part and pull it away. Twist your wrist to work a ratchet. A steady hold also completes a stroke.',
+        ),
+        note(
+          'Grip empty space to reposition the car. Grip the tablet rim to pin it. Press B or Y to recall it. Use Views to reach any station while seated.',
+        ),
+        title('Mouse & touch'),
+        note(
+          'Drag empty space to orbit. Scroll or pinch to zoom. Tap a part to inspect it. Drag a bolt in an arc or hold the tool control. Press Space to work, F to focus, V to change views and Esc to return.',
+        ),
+        title('On the road'),
+        note(
+          'Use W and S for throttle and brake and A and D to steer. The same controls appear on touchscreens.',
+        ),
+        title('Career'),
+        note(
+          'Your shop is saved in this browser. Sandbox has its own slot. Export both from Settings before changing devices.',
+        ),
+        note(
+          'All vehicle designs, faults and service specifications are fictional. This is a game, not a repair guide.',
+        ),
+      ],
+      'options',
+      'help',
+    );
+  if (page === 'business')
+    return card(
+      'Day ' + s.day + '   /   ' + ranks[s.rank - 1],
+      'My workshop',
+      [
+        row('Available funds', money(s.cash), 'ok'),
+        bar(
+          'Shop rank ' + s.rank,
+          s.rank === 5 ? 1 : s.xp / [180, 600, 1350, 3000][s.rank - 1],
+          s.xp + ' XP',
+        ),
+        row('Jobs finished', s.jobs),
+        row('Lifetime margin', money(s.earned - s.spent)),
+        btn('Upgrades & staff', 'page:upgrade', 'wrench'),
+        btn('Customize garage', 'page:garage', 'tune'),
+        btn(
+          'My collection',
+          'page:fleet',
+          'car',
+          s.fleet.filter((f) => f.owned).length + ' / ' + vehicles.length,
+        ),
+        btn('Auction house', 'page:auction', 'cash'),
+        btn('Spare parts', 'page:stock', 'cube'),
+        btn('Junkyard', 'page:lot', 'pin'),
+        title('Personal records'),
+        row('Peak dyno', s.maxHp + ' hp'),
+        row('Fastest repair', s.best ? duration(s.best) : '–'),
+        row('Daily streak', s.streak + ' days'),
+        row('Parts recovered', s.salvaged),
+      ],
+      back,
+      'home',
+    );
+  if (page === 'upgrade')
+    return card(
+      'Rank ' + s.rank + '   /   ' + money(s.cash),
+      'Improve shop',
+      [
+        free && note('Return to your career to invest shop funds. Sandbox includes unrestricted equipment.'),
+        ...upgradeList.flatMap(([name, about, cost, rank], i) => [
+          i === 0
+            ? title('Equipment')
+            : i === 6
+              ? title('Employees')
+              : i === 9
+                ? title('Certifications')
+                : null,
+          btn(
+            name,
+            has(s, i) || free ? '' : 'upgrade:' + i,
+            has(s, i) ? 'check' : 'plus',
+            has(s, i) ? 'Owned' : rank > s.rank ? 'Rank ' + rank : money(cost),
+            has(s, i) ? 'enabled' : '',
+            about,
+          ),
+        ]),
+      ],
+      'business',
+      'garage',
+    );
+  if (page === 'garage')
+    return card(
+      'Workshop design',
+      'Garage finish',
+      [
+        title('Cabinets & columns', accents[s.decor]),
+        swatches(
+          accents.map((name, i) => ({ name, hex: hexes[i], cmd: 'decor:' + i, selected: s.decor === i })),
+        ),
+        ...[0, 2, 3, 4, 5].map((i) =>
+          btn(upgradeList[i][0], 'page:upgrade', 'home', has(s, i) ? 'Installed' : 'Upgrade'),
+        ),
+        note(
+          'New trim applies across the shop immediately. Additional facilities become available with each rank.',
+        ),
+        free && btn('Change layout', 'layout', 'parts', ['Starter', 'Expanded', 'Pro'][a.layout]),
+      ],
+      'business',
+      'tune',
+    );
+  if (page === 'board' || page === 'service')
+    return card(
+      'Dispatch   /   Day ' + s.day,
+      'Job board',
+      [
+        s.active && btn('Resume ' + carName(s.car), 'page:service', 'work', jobName(s), 'enabled'),
+        a.saves.free && btn('Return to career', 'career', 'prev'),
+        ...modes.map(([name], id) =>
+          btn(
+            name,
+            'mode:' + id,
+            ['work', 'cube', 'wrench', 'diag', 'time', 'tune', 'star', 'pin'][id],
+            id === 6 && s.daily === s.today ? 'Done' : pad(id + 1),
+          ),
+        ),
+        btn('Shop & collection', 'page:business', 'garage'),
+        !s.active && btn('Next day', 'day', 'next', '$25'),
+      ],
+      s.active ? 'service' : '',
+      'car',
+    );
+  if (page === 'contracts') {
+    const mode = a.mode,
+      choose = [1, 5].includes(mode);
+    const rows = [note(modes[mode][1])];
+    if (mode === 7) rows.push(btn('Search salvage lot', 'page:lot', 'pin'));
+    if (mode === 6)
+      rows.push(row('Shared seed', 'UTC ' + new Date(s.today * 86400000).toISOString().slice(0, 10)));
+    for (let i = 0; i < (choose ? vehicles.length : mode === 6 ? 1 : 3); i++) {
+      const q = sim.quote(mode, i),
+        v = vehicles[q.vehicle];
+      const lock = describeLock(q);
+      rows.push(
+        btn(
+          carName(v),
+          'offer:' + i,
+          'car',
+          lock || (mode === 1 ? v.hp + ' hp' : mode === 7 ? money(q.fee) : money(q.reward)),
+          lock ? 'dim' : '',
+          v.year + ' · ' + v.category + ' · ' + v.engineName,
+        ),
+      );
+    }
+    if (!choose && mode !== 6 && !s.active) rows.push(btn('Next day', 'day', 'rotate', '$25'));
+    return card('Job board', modes[mode][0], rows, 'board', 'car');
+  }
+  if (page === 'offer' || page === 'confirm') {
+    const q = sim.quote(a.mode, a.offer),
+      car = vehicles[q.vehicle];
+    const choice = a.mode === 1,
+      career = s.active && s.mode !== 1;
+    const swapping = (!choice && career) || (choice && s.mode === 1 && s.active);
+    const lock = describeLock(q);
+    return card(
+      modes[a.mode][0],
+      carName(car),
+      [
+        title(car.year + '  ·  ' + car.category, car.engineName + '  /  ' + car.hp + ' hp'),
+        note(car.story),
+        choice && a.showroom?.vehicle === car.id && row('Showroom finish', paints[a.showroom.paint][0]),
+        q.primary < parts.length && cue(parts[q.primary].clue),
+        choice
+          ? row('Resources', 'Unlimited', 'ok')
+          : q.fee
+            ? row('Acquisition', money(q.fee))
+            : row('Contract value', money(q.reward), 'ok'),
+        q.time > 0 && row('Time limit', duration(q.time)),
+        lock && note('Requires ' + lock.toLowerCase() + '.', 'warn'),
+        swapping &&
+          note(
+            choice
+              ? 'Starting another build replaces your current sandbox vehicle.'
+              : 'Starting this job returns your current contract. Parts and fees already paid will not be refunded.',
+            'warn',
+          ),
+        choice && career && note('Your career will be saved in its own slot.'),
+        a.mode === 1 &&
+          a.saves.get('mechanic-vr.shop.v1.sandbox') &&
+          btn('Resume sandbox', 'resumeSandbox', 'rotate'),
+        lock
+          ? btn('View upgrades', 'page:upgrade', 'garage')
+          : primary(
+              page === 'confirm'
+                ? 'Confirm change'
+                : choice
+                  ? 'Start build'
+                  : q.fee
+                    ? 'Purchase project'
+                    : 'Accept job',
+              swapping && page !== 'confirm' ? 'page:confirm' : 'accept',
+              'check',
+            ),
+      ],
+      'contracts',
+      'car',
+    );
+  }
+  if (page === 'return')
+    return card(
+      head(s),
+      'Return job?',
+      [
+        note(
+          'The contract will close without payment. Purchased parts and salvage fees are not refunded.',
+          'warn',
+        ),
+        primary('Resume repair', 'page:service', 'prev'),
+        btn('Return without pay', 'cancel', 'close'),
+      ],
+      'service',
+      'work',
+    );
+  if (page === 'auction' || page === 'fleet') {
+    const own = page === 'fleet',
+      rows = [];
+    for (const car of vehicles) {
+      const item = s.fleet[car.id];
+      if (own !== !!item.owned) continue;
+      const q = sim.quote(1, car.id);
+      rows.push(
+        btn(
+          carName(car),
+          own ? 'sale:' + car.id : 'bids:' + car.id,
+          'car',
+          own ? money(q.sale) : q.license ? 'Locked' : money(Math.floor(car.value * 0.25)),
+          q.license && !own ? 'dim' : '',
+          own
+            ? item.quality + '% · ' + (item.odometer / 1000).toFixed(1) + ' km'
+            : car.year + ' · ' + car.category,
+        ),
+      );
+    }
+    return card(
+      money(s.cash) + '   /   Trade',
+      own ? 'My collection' : 'Auction house',
+      [
+        !own &&
+          note(
+            'Listed amounts are opening bids. Each lot has a hidden reserve. Unsold lots rotate on the next shop day.',
+          ),
+        s.active && note('Finish or return your current job to trade vehicles.'),
+        ...rows,
+        !rows.length &&
+          note(
+            own
+              ? 'Buy a project at auction or keep a restored junkyard vehicle.'
+              : 'You own every vehicle in the collection.',
+          ),
+        btn(own ? 'Explore auctions' : 'My collection', own ? 'page:auction' : 'page:fleet', 'car'),
+      ],
+      'business',
+      'car',
+    );
+  }
+  if (page === 'bids' || page === 'sale') {
+    const car = vehicles[a.trade],
+      item = s.fleet[car.id],
+      q = sim.quote(1, car.id);
+    const issue = q.license === 99 ? 'Rank ' + car.rank : upgradeList[q.license - 1]?.[0];
+    return card(
+      car.year + '   /   ' + car.engineName,
+      carName(car),
+      [
+        note(car.story),
+        row('Shop funds', money(s.cash)),
+        row('Restored list price', money(car.value)),
+        ...(item.owned
+          ? [
+              row('Appraised value', money(q.sale)),
+              row('Condition', item.quality + '%'),
+              row('Finish', paints[item.paint][0]),
+              row('Investment', money(item.price)),
+              primary('Service vehicle', 'own', 'wrench'),
+              btn(
+                'Sell for ' + money(q.sale),
+                a.confirmSale ? 'sell' : 'askSale',
+                'cash',
+                a.confirmSale ? 'Confirm' : '',
+              ),
+            ]
+          : [
+              issue && note('Requires ' + issue + '.', 'warn'),
+              control('Bid', money(a.bid), 'bid:-100', 'bid:100'),
+              tokens([-500, -50, 50, 500].map((n) => ({ text: (n > 0 ? '+' : '') + n, cmd: 'bid:' + n }))),
+              s.bids > 0 && row('Bids placed', s.bids),
+              !issue && primary('Place bid', 'bidNow', 'cash'),
+            ]),
+        s.active && btn('Current job', 'page:report', 'work'),
+      ],
+      item.owned ? 'fleet' : 'auction',
+      'car',
+    );
+  }
+  if (page === 'lot') {
+    const found = s.searchDay === s.day ? s.findMask : 0;
+    const taken = found.toString(2).replaceAll('0', '').length;
+    return card(
+      'Salvage   /   Day ' + s.day,
+      'Junkyard explorer',
+      [
+        note(
+          'Search three spots free each day. Extra searches cost $18. Keep recovered parts or collect hidden cash.',
+        ),
+        s.active
+          ? note('Finish your current job or return it before searching.', 'warn')
+          : title('Select a spot', taken < 3 ? 'Free' : '$18'),
+        {
+          kind: 'lot',
+          items: Array.from({ length: 9 }, (_, i) => ({
+            text: keys[Math.floor(i / 3)] + ((i % 3) + 1),
+            cmd: 'search:' + i,
+            done: !!(found & (1 << i)),
+          })),
+        },
+        taken > 0 &&
+          note(
+            s.loot === 256
+              ? 'Found $95.'
+              : s.loot === 255
+                ? 'Nothing usable at this spot.'
+                : 'Recovered ' + parts[s.loot]?.name + '.',
+            'ok',
+          ),
+        primary('Browse project cars', 'mode:7', 'car'),
+        s.active ? btn('Current job', 'page:report', 'work') : btn('Next shop day', 'day', 'rotate', '$25'),
+      ],
+      'board',
+      'pin',
+    );
+  }
+  if (page === 'invoice')
+    return card(
+      'Work order closed',
+      carName(v),
+      [
+        note(
+          s.mode === 1
+            ? 'Sandbox build saved.'
+            : s.mode === 7 || s.mode === 8
+              ? s.fleet[s.vehicle].owned
+                ? 'Added to your collection.'
+                : 'Project sold.'
+              : 'Vehicle delivered. The shop ledger is up to date.',
+          'ok',
+        ),
+        row('Payment', money(s.nextPay), 'ok'),
+        row('Costs', money(s.costs)),
+        row('Net change', money(s.nextPay - s.costs)),
+        row('Experience', '+' + s.nextXp + ' XP'),
+        row('Current rank', ranks[s.rank - 1]),
+        row('Time in bay', duration(s.seconds)),
+        primary('Find another job', 'page:board', 'next'),
+        btn('My workshop', 'page:business', 'garage'),
+      ],
+      'board',
+      'check',
+    );
+  return card(head(s), 'Workbench', [
+    btn('Open job board', 'page:board', 'car'),
+    s.active && btn('Current vehicle', 'page:service', 'car'),
+  ]);
+}

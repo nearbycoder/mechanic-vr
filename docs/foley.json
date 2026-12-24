@@ -1,0 +1,110 @@
+[
+  {
+    "name": "ratchet",
+    "args": {
+      "caption": {
+        "description": "Isolated foley sound effects recording of a small metal mechanics ratchet wrench on a steel nut. Bright crisp close-up metallic ratchet teeth click rapidly in distinct short bursts, then pause, alternating with a single chunky socket clink as the tool is repositioned. Several separate strokes with silence between them. Dry studio, sharp clean transients, absolutely no background, speech or music."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "impact",
+    "args": {
+      "caption": {
+        "description": "Dry isolated impact wrench on car lug nuts, close-up professional foley. A short pneumatic whirr with rapid metallic hammering chatter stops abruptly, pauses, followed by two more bursts as different wheel bolts are tightened. Silence between. No music or voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "motor",
+    "args": {
+      "caption": {
+        "description": "Dry automotive sound effect, big American V8 muscle car engine from just outside the vehicle, consistent deep throaty uneven idle then one deliberate forceful rev and slow deceleration back to idling. Full bass and crisp mechanical detail. No other sounds or voices, no music."
+      },
+      "seconds": 10
+    }
+  },
+  {
+    "name": "lift",
+    "args": {
+      "caption": {
+        "description": "One hydraulic auto shop car lift in operation, a switch clunks and then a low steady industrial electric pump whines as the hydraulics extend, ending with a mechanical lock thunk. Close-up dry stereo sound effect. No other sounds, no music."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "metal",
+    "args": {
+      "caption": {
+        "description": "Foley sound effects isolated and placed one by one on a workbench, short clean isolated sounds of distinct steel objects sliding, tapping, clunking. Spaced a second apart. Dry close mic, mechanical satisfying sounds, no room noise, no music, no voices."
+      },
+      "seconds": 7
+    }
+  },
+  {
+    "name": "spray",
+    "args": {
+      "caption": {
+        "description": "A professional mechanic uses a compressed air paint spray gun, in three isolated short bursts of sharp pneumatic air hiss and air valve clicks, with silent gaps, close-up clean recording. No music, no voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "weld",
+    "args": {
+      "caption": {
+        "description": "MIG welding crackle with a fierce sizzling burst, electrical popping and sparks in short bursts. Automotive repair workshop, clean isolated recorded sound effect, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "sander",
+    "args": {
+      "caption": {
+        "description": "Studio foley effect of sanding metal with coarse sandpaper by hand. Distinct rhythmic gritty sanding scrapes, several strokes, each longer than half a second, close mic. No speech, music, room noise or processing."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "fluid",
+    "args": {
+      "caption": {
+        "description": "Isolated and detailed foley of thick liquid pouring into metal tank with gentle glugs ending in individual drips. Short, dry, no speech or music."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "garage",
+    "args": {
+      "caption": {
+        "description": "Very quiet stereo ambience, inside a vast industrial auto workshop. Constant low soft air ventilation hum, distant mechanical clanks, muffled outside street sounds, natural space. No music or speech. Seamless loop."
+      },
+      "seconds": 18
+    }
+  },
+  {
+    "name": "meter",
+    "args": {
+      "caption": {
+        "description": "A small electronic multimeter in a workshop, crisp plastic tactile switch clicks, followed by two very short high digital continuity test beeps with a break between them. Isolated clean foley, no other sounds, no music or speech."
+      },
+      "seconds": 4
+    }
+  },
+  {
+    "name": "ev",
+    "args": {
+      "caption": {
+        "description": "Isolated electric sports car motor and tires, smooth technological high-pitched whine rising in speed above a low rolling rumble, then decelerates. Dry vehicle sound effect, no music no voice."
+      },
+      "seconds": 7
+    }
+  }
+]

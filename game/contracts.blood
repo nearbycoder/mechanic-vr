@@ -1,0 +1,211 @@
+/// Repeatable work orders. Only the day and offer number are needed to recreate
+/// a ticket. Daily tickets deliberately don't depend on the local career.
+namespace mechanic
+
+const CAREER: u64 = 0
+const SANDBOX: u64 = 1
+const RESTORE: u64 = 2
+const MYSTERY: u64 = 3
+const SPEED: u64 = 4
+const CUSTOM: u64 = 5
+const DAILY: u64 = 6
+const SALVAGE: u64 = 7
+const PERSONAL: u64 = 8
+
+const BAD: u64 = 55
+const NO_PART: u64 = 255
+const ON_CAR: u64 = 0
+const ON_BENCH: u64 = 1
+const REFIT: u64 = 2
+const INTRO: u64 = 1969
+
+fn bit(i: u64) -> u64 { 1u64 << i }
+fn flag(bits: u64, i: u64) -> bool { bits & bit(i) != 0 }
+fn fitted(v: u64, p: u64) -> bool { flag(APPLIES[p],v) }
+fn lowest(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+fn high(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
+fn free_play(s: Shop) -> bool { s.active != 0 && s.mode == SANDBOX }
+fn upgrade(s: Shop, i: u64) -> bool { flag(s.upgrades,i) }
+fn option(s: Shop, i: u64) -> bool { flag(s.settings,i) }
+fn strict(s: Shop) -> bool { option(s,1) }
+
+fn rank(s: Shop) -> u64 {
+    if s.xp >= 3000 { 5 } else if s.xp >= 1350 { 4 } else if s.xp >= 600 { 3 }
+    else if s.xp >= 180 { 2 } else { 1 }
+}
+
+/// 0 is eligible. Other numbers are the certificate index plus one, or 99 for rank.
+fn license(s: Shop, v: u64) -> u64 {
+    if CAR_RANK[v] > rank(s) { return 99 }
+    if CAR_SHAPE[v] == SH_ELECTRIC && !upgrade(s,9) { return 10 }
+    if CAR_SHAPE[v] == SH_EXOTIC && !upgrade(s,10) { return 11 }
+    if CAR_SHAPE[v] == SH_BARN && CAR_RANK[v] >= 4 && !upgrade(s,11) { return 12 }
+    0
+}
+
+fn price(s: Shop, p: u64) -> u64 {
+    if free_play(s) { return 0 }
+    let spec = if PART_SYSTEM[p] == SYS_ENGINE || PART_SYSTEM[p] == SYS_DRIVE { CAR_RANK[s.vehicle]*8+92 } else { 100 }
+    PART_PRICE[p]*spec*(if upgrade(s,6) { 80u64 } else { 100u64 })/10000
+}
+
+fn cost(mut s: Shop, n: u64) -> bool {
+    if free_play(s) { return true }
+    if s.cash < n { return false }
+    s.cash -= n
+    s.spent = lowest(2000000000,s.spent+n)
+    if s.active == 1 { s.costs += n }
+    true
+}
+
+fn earn(mut s: Shop, n: u64) {
+    s.cash = lowest(s.cash+n,1000000000)
+    s.earned = lowest(s.earned+n,2000000000)
+}
+
+@derive(Copy)
+struct Ticket {
+    v: u64
+    seed: u64
+    reward: u64 = 0
+    primary: u64 = NO_PART
+    faults: u64 = 0
+    time: u64 = 0
+    fee: u64 = 0
+    lock: u64 = 0
+    level: u64 = 1
+    list: [u64; 12] = [NO_PART; 12]
+}
+
+fn include_fault(mut t: Ticket, p: u64) {
+    for j in 0..t.faults { if t.list[j] == p { return } }
+    if t.faults == 0 { t.primary = p }
+    t.list[t.faults] = p
+    t.faults += 1
+    t.reward += 105 + PART_PRICE[p] + 22 * (START[p+1]-START[p])
+}
+
+fn quick(p: u64) -> bool {
+    p == P_BATTERY || p == P_FUSE || p == P_AIR || p == P_BELT || p == P_COOLANT || p == P_IGNITION ||
+    p == P_OIL || p == P_MUFFLER || p == P_BRAKE_FLUID || p == P_EXHAUST || p == P_FILTER || p == P_TIRE_FL
+}
+
+fn eligible_fault(p: u64, level: u64) -> bool {
+    if PART_FAULT[p] == 0 || p >= P_RAIL { return false }
+    if level == 1 { return quick(p) }
+    if level < 4 && (p == P_CRANK || p == P_HEAD_L || p == P_HEAD_R || p == P_GASKET_L || p == P_GASKET_R ||
+        (p >= P_ROD1 && p <= P_PISTON12 && p % 2 == 1)) { return false }
+    if level < 3 && (START[p+1]-START[p] > 2 || p == P_CAM_L || p == P_CAM_R || p == P_VALVES_L || p == P_VALVES_R) { return false }
+    true
+}
+
+fn ticket(s: Shop, mode: u64, offer: u64) -> Ticket {
+    let intro = mode == CAREER && s.fresh == 1 && offer == 0
+    let seed = if intro { INTRO } else if mode == DAILY { 823 + s.today*101 } else { 4301 + s.day*499 + mode*53 + offer*37 }
+    let rng = bxr.anim.Rng.new(seed)
+    let v = offer % MODELS
+    let level = rank(s)
+    if mode == DAILY {
+        v = rng.below(MODELS.to_u32()).to_u64()
+        level = 3
+    } else if mode != SANDBOX && mode != CUSTOM && mode != PERSONAL {
+        let usable: [u64; 32] = [0u64; 32]
+        let n: u64 = 0
+        for i in 0..MODELS {
+            if license(s,i) == 0 || (mode == RESTORE && i == 8) { usable[n] = i; n += 1 }
+        }
+        // A rotation rather than three independent draws avoids a duplicate show.
+        v = usable[(s.day + mode * 3 + offer + n - 1) % n]
+        if mode == RESTORE && offer == 0 { v = 8 }
+        if intro { v = 0 }
+    }
+    let t = Ticket { v,seed,level }
+    if mode == PERSONAL || mode == SANDBOX { return t }
+    if mode == CUSTOM { t.reward = 520 + CAR_RANK[v]*90; t.lock = license(s,v); return t }
+    if mode == SALVAGE {
+        t.fee = CAR_VALUE[v]*(9+rng.below(8).to_u64())/100
+        if s.fleet[v].owned == 1 { t.lock = 98 }
+    }
+    t.reward = 130 + level*55
+    if intro {
+        include_fault(mut t,P_BATTERY)
+        return t
+    }
+    let count = if mode == MYSTERY { 2u64 } else if mode == SPEED { 1u64 } else if mode == DAILY { 3u64 }
+        else if mode == RESTORE || mode == SALVAGE { 2u64+level }
+        else { 1u64 + lowest(level-1,offer%3) }
+    if mode == SPEED { level = 1; t.time = 115; t.reward += 180 }
+    if mode == MYSTERY { level = 3; t.reward += 125 }
+    if mode == DAILY { t.reward += 320 }
+    let weak = WEAK[v*3+rng.below(3).to_u64()]
+    if eligible_fault(weak,level) { include_fault(mut t,weak) }
+    for _ in 0..300u64 {
+        if t.faults >= count { break }
+        let p = rng.below(PARTS.to_u32()).to_u64()
+        if fitted(v,p) && eligible_fault(p,level) { include_fault(mut t,p) }
+    }
+    if t.faults == 0 { include_fault(mut t,P_BATTERY) }
+    if mode == RESTORE || mode == SALVAGE {
+        include_fault(mut t,P_RAIL)
+        include_fault(mut t,P_FINISH)
+        include_fault(mut t,P_DETAIL)
+        t.reward += 350
+    }
+    if mode == SALVAGE { t.reward = 0 }
+    t
+}
+
+fn quotation(s: Shop, mode: u64, offer: u64, mut out: [u32]) {
+    let t = ticket(s,mode,offer)
+    out[0]=t.v.to_u32()
+    out[1]=t.seed.to_u32()
+    out[2]=t.reward.to_u32()
+    out[3]=t.primary.to_u32()
+    out[4]=t.faults.to_u32()
+    out[5]=t.time.to_u32()
+    out[6]=t.fee.to_u32()
+    out[7]=t.lock.to_u32()
+    out[8]=t.level.to_u32()
+    out[9]=auction_price(s,t.v).to_u32()
+    out[10]=license(s,t.v).to_u32()
+}
+
+fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
+    if s.active != 0 { return ERR_BUSY }
+    if mode > PERSONAL || offer >= MODELS || (mode != CUSTOM && mode != PERSONAL && mode != SANDBOX && offer >= 3) { return ERR_INVALID }
+    if mode == DAILY && (s.today == 0 || s.daily == s.today) { return ERR_CLAIMED }
+    let t = ticket(s,mode,offer)
+    if mode==CUSTOM && s.cash<180 { return ERR_CASH }
+    if t.lock == 98 { return ERR_DUPLICATE }
+    if t.lock != 0 { return ERR_LOCKED }
+    let v=t.v
+    if mode==PERSONAL && s.fleet[v].owned==0 { return ERR_NOT_OWNED }
+    if !cost(mut s,t.fee) { return ERR_CASH }
+    s.active=1; s.mode=mode; s.vehicle=v; s.seed=t.seed; s.offer=offer
+    s.reward=t.reward; s.costs=t.fee; s.seconds=0; s.limit=t.time; s.ms=0.0; s.scanned=0; s.tests=0
+    s.verified=0; s.road=0; s.selected=if CAR_SHAPE[v]==SH_BIKE { P_SEAT } else { P_HOOD }
+    s.tool=T_HANDS; s.lift=0; s.view=0; s.paint=CAR_PAINT[v]; s.sprayed=0; s.wheels=0; s.stripe=0; s.spoiler=0
+    s.tune=50; s.stage=0; s.target=t.primary; s.finish=0; s.detail=0; s.weld=0; s.nextPay=0; s.nextXp=0; s.parked=0
+    s.paid=t.fee; s.started=s.today; s.ownedJob=0; s.service=0; s.focus=0; s.bench=0
+    if mode==PERSONAL {
+        let own=s.fleet[v]
+        s.ownedJob=1; s.wheels=own.wheels; s.paint=own.paint; s.stripe=own.stripe; s.spoiler=own.spoiler
+        s.tune=own.tune; s.stage=own.stage
+    }
+    s.colorPick=s.paint
+    let rng=bxr.anim.Rng.new(t.seed+71)
+    for i in 0..PARTS {
+        let health=if !fitted(v,i) { 0u64 } else if mode==SANDBOX { 100u64 } else if mode==PERSONAL { s.fleet[v].quality }
+            else if mode==RESTORE || mode==SALVAGE { 62u64 + rng.below(26).to_u64() }
+            else { 79u64 + rng.below(22).to_u64() }
+        let stock=s.parts[i].stock
+        s.parts[i]=Part { health, stock, known: if mode==SANDBOX || mode==PERSONAL || mode==CUSTOM { 1 } else { 0 }, balanced:1 }
+    }
+    for i in 0..t.faults {
+        let p=t.list[i]
+        s.parts[p].health=8+rng.below(38).to_u64()
+        if p>=P_RAIL { s.parts[p].known=1 }
+    }
+    if mode==MYSTERY || mode==PERSONAL || mode==SANDBOX || mode==CUSTOM { s.scanned=1 }
+    ERR_OK
+}

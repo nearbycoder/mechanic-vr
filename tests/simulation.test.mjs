@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { game, work, verify, advance, teardown } from './driver.mjs';
+import { partId, parts } from '../content/parts.mjs';
+import { toolId } from '../content/tools.mjs';
+import { vehicles } from '../content/vehicles.mjs';
+import { problems } from '../content/schema.mjs';
+const reason = (n) => problems[n][0];
+
+test('first contract, strict fasteners, stock and payment', async () => {
+  const sim = await game(),
+    { s } = sim;
+  sim.require('ACCEPT', 0, 0);
+  assert.equal(s.target, partId.battery);
+  assert.equal(s.nextStep, 'SCAN');
+  sim.require('SELECT', partId.battery);
+  assert.equal(reason(sim.run('PULL')), 'BLOCKED');
+  assert.equal(reason(sim.run('FINISH')), 'NOT_READY');
+  sim.require('OPTIONS', 3);
+  const log = work(sim, true);
+  assert.equal(s.costs, 95);
+  assert.equal(s.missing, 0);
+  assert.equal(log.filter((x) => x[0] === 'TIGHTEN').length, 2);
+  assert.equal(reason(sim.run('FINISH')), 'VERIFY');
+  verify(sim);
+  sim.require('FINISH');
+  assert.equal(s.cash, 850 - 95 + s.reward);
+  assert.equal(s.jobs, 1);
+  assert(s.xp > 0);
+  assert.equal(reason(sim.run('FINISH')), 'NO_JOB');
+});
+
+test('all vehicles can be stripped and rebuilt in strict mode', async () => {
+  const sim = await game();
+  sim.require('OPTIONS', 3);
+  for (const car of vehicles) {
+    sim.require('ACCEPT', 1, car.id);
+    const n = teardown(sim);
+    assert.equal(n, parts.filter((p) => p.on(car)).length - 3);
+    sim.require('FINISH');
+  }
+  assert.equal(sim.s.cash, 850);
+});
+
+test('mechanical planner can repair every possible fault in isolation', async () => {
+  const sim = await game();
+  sim.require('OPTIONS', 3);
+  const seen = new Set();
+  for (const v of vehicles)
+    for (const p of parts) {
+      if (!p.on(v) || !p.fault || seen.has(p.id)) continue;
+      seen.add(p.id);
+      sim.require('ACCEPT', 1, v.id);
+      sim.require('CUSTOM_FAULT', p.id);
+      work(sim);
+      assert.equal(sim.s.faults, 0);
+      assert.equal(sim.s.missing, 0);
+      sim.require('FINISH');
+    }
+  assert.equal(seen.size, parts.filter((p) => p.fault).length);
+});
+
+test('career, restoration, diagnostics, speed, custom, daily and salvage contracts', async () => {
+  const sim = await game(),
+    { s } = sim;
+  for (const [mode, i] of [
+    [0, 0],
+    [0, 1],
+    [2, 0],
+    [3, 0],
+    [4, 0],
+    [5, 1],
+    [6, 0],
+    [7, 1],
+  ]) {
+    const offer = sim.quote(mode, i);
+    sim.require('ACCEPT', mode, i);
+    assert.equal(s.vehicle, offer.vehicle);
+    assert.equal(s.faults, offer.faults);
+    if (mode === 3) assert.equal(reason(sim.run('SCAN')), 'DIAGNOSTIC');
+    if (mode === 5) assert.equal(reason(sim.run('DYNO')), 'POWER');
+    work(sim);
+    verify(sim);
+    sim.require('FINISH', 1);
+  }
+  assert.equal(s.jobs, 8);
+  assert(s.fleet[s.vehicle].owned);
+  assert.equal(reason(sim.run('ACCEPT', 6, 0)), 'CLAIMED');
+  const stored = sim.save();
+  const resumed = await game(21001);
+  assert(resumed.restore(stored));
+  assert.equal(resumed.s.today, 21001);
+  resumed.require('ACCEPT', 6, 0);
+  assert.equal(resumed.s.streak, 1);
+});
+
+test('same daily ticket around the world and across shop ranks', async () => {
+  const a = await game(),
+    b = await game();
+  a.require('ACCEPT', 0, 0);
+  work(a);
+  verify(a);
+  a.require('FINISH');
+  a.require('ACCEPT', 6, 0);
+  b.require('ACCEPT', 6, 0);
+  assert.equal(a.s.seed, b.s.seed);
+  assert.deepEqual(
+    a.s.parts.map((p) => p.health),
+    b.s.parts.map((p) => p.health),
+  );
+});
+
+test('enforces socket, torque, orientation, lift and reverse assembly', async () => {
+  const sim = await game();
+  const req = (...args) => sim.require(...args);
+  req('ACCEPT', 1, 0);
+  req('OPTIONS', 3);
+  req('SELECT', partId.wheelFL);
+  assert.equal(reason(sim.run('REMOVE', 0)), 'LIFT');
+  req('TOOL', toolId.lift);
+  req('LIFT', 1);
+  req('TOOL', toolId.ratchet);
+  assert.equal(reason(sim.run('REMOVE', 0)), 'SOCKET');
+  req('SETTING', 19, 28);
+  for (let i = 0; i < 5; i++) req('REMOVE', i);
+  req('TOOL', toolId.hands);
+  req('PULL');
+  req('SELECT', partId.tireFL);
+  req('TOOL', toolId.changer);
+  req('PULL');
+  req('SELECT', partId.wheelFL);
+  assert.equal(reason(sim.run('SEAT')), 'MOUNT');
+  req('SELECT', partId.tireFL);
+  assert.equal(reason(sim.run('SEAT')), 'BENCH');
+  req('TOOL', toolId.balancer);
+  assert.equal(reason(sim.run('BALANCE', sim.s.sector, sim.s.weight)), 'WEIGHT');
+  req('BALANCE', (sim.s.sector + 4) % 8, sim.s.weight);
+  req('TOOL', toolId.changer);
+  req('SEAT');
+  req('SELECT', partId.wheelFL);
+  req('TOOL', toolId.hands);
+  req('SEAT');
+  req('TOOL', toolId.torque);
+  assert.equal(reason(sim.run('TIGHTEN', 2)), 'ORDER');
+  assert.equal(reason(sim.run('TIGHTEN', 0)), 'TORQUE');
+  req('SETTING', 19, 180);
+  assert.equal(reason(sim.run('TIGHTEN', 0)), 'OVER');
+  work(sim);
+  assert.equal(sim.s.missing, 0);
+});
+
+test('budget, inventory, salvage search, upgrades and ownership persist', async () => {
+  const sim = await game(),
+    { s } = sim;
+  assert.equal(reason(sim.run('UPGRADE', 4)), 'LOCKED');
+  sim.require('UPGRADE', 0);
+  assert.equal(reason(sim.run('UPGRADE', 0)), 'OWNED');
+  assert.equal(reason(sim.run('UPGRADE', 1)), 'CASH');
+  sim.require('SEARCH', 0);
+  assert.equal(reason(sim.run('SEARCH', 0)), 'VISIT');
+  for (let i = 0; i < 5; i++) {
+    sim.require('ACCEPT', 0, i % 3);
+    work(sim);
+    verify(sim);
+    sim.require('FINISH');
+  }
+  const reserve = sim.quote(1, 2).reserve;
+  assert.equal(reason(sim.run('BUY_CAR', 2, reserve - 1)), 'AUCTION');
+  sim.require('BUY_CAR', 2, reserve);
+  sim.require('OWN_JOB', 2);
+  sim.require('STRIPE', 2);
+  assert(sim.restore(sim.save()));
+  verify(sim);
+  sim.require('FINISH', 1);
+  assert.equal(s.fleet[2].stripe, 2);
+  const cash = s.cash;
+  sim.require('SELL', 2);
+  assert(s.cash > cash);
+  assert.equal(s.fleet[2].owned, 0);
+});
+
+test('speed deadline, unsupported parts and malformed saves', async () => {
+  const sim = await game();
+  sim.require('ACCEPT', 4, 0);
+  assert.equal(reason(sim.run('SELECT', 500)), 'MISSING');
+  const broken = sim.save();
+  broken.words[14] = 200;
+  assert(!sim.restore(broken));
+  assert(!sim.restore(null));
+  for (let i = 0; i < 1300; i++) advance(sim, 0.1);
+  assert.equal(reason(sim.run('SCAN')), 'LATE');
+  sim.require('ABANDON');
+});

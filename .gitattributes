@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.webp binary
+*.mp4 binary
+*.mp3 binary
+vendor/** linguist-vendored
+game/tables.blood linguist-generated
+public/media/** linguist-generated

@@ -1,0 +1,129 @@
+/// Warm-up and road test. The same measured wheel horsepower feeds both.
+namespace mechanic
+
+const DYNO: u64=6
+const TRACK: u64=7
+const DISTANCE: f32=360.0
+
+struct Stand {
+    throttle: f32=0.0
+    brake: f32=0.0
+    steering: f32=0.0
+    rpm: f32=850.0
+    power: f32=0.0
+    torque: f32=0.0
+    speed: f32=0.0
+    lateral: f32=0.0
+    side: f32=0.0
+    roll: f32=0.0
+    distance: f32=0.0
+    held: f32=0.0
+    clock: f32=0.0
+    peak: f32=0.0
+    hp: f32=0.0
+    redline: f32=6500.0
+    hits: u64=0
+    gates: u64=0
+    course: u64=0
+    gear: u64=1
+    done: u64=0
+}
+
+fn lane(k: u64,course: u64) -> f32 {
+    let slalom=[0.0f32,-2.6,2.8,-1.8,2.4,0.0]
+    let bend=[-2.2f32,-3.1,0.0,3.1,2.2,0.0]
+    if k>5 { return 0.0 }
+    if course==0 { slalom[k] } else { bend[k] }
+}
+
+fn redline(v: u64) -> f32 {
+    if CAR_CYL[v]==0 { 14000.0 } else if CAR_SHAPE[v]==SH_BIKE { 10500.0 }
+    else if CAR_SHAPE[v]==SH_EXOTIC { 8500.0 } else if CAR_YEAR[v]<1980 { 5450.0 } else { 6800.0 }
+}
+
+fn begin_test(mut s: Shop,mut r: Stand,view: u64,course: u64) -> u64 {
+    let x=status(s)
+    if x.missing>0 || x.faults>0 { return ERR_NOT_READY }
+    if s.mode==CUSTOM && (x.hp<x.powerGoal || s.sprayed==0) { return ERR_POWER }
+    if view==TRACK && s.verified==0 { return ERR_VERIFY }
+    if view==DYNO && s.tool!=T_DYNO { return ERR_TOOL }
+    s.view=view
+    s.lift=0
+    s.focus=0
+    r=Stand { hp:x.hp.to_f32(), redline:redline(s.vehicle), course:course%2 }
+    ERR_OK
+}
+
+fn on_dyno(mut r: Stand,dt: f32) {
+    let ratio=850.0+(r.redline-850.0)*r.throttle
+    r.rpm+=(ratio-r.rpm)*std.f32.min(1.0,dt*3.8)
+    let k=r.rpm/r.redline
+    let dev=(k-0.82)/0.82
+    r.power=std.f32.max(0.0,r.hp*(1.0-1.18*dev*dev)*std.f32.min(1.0,k*2.2))
+    r.torque=r.power*7121.0/r.rpm
+    r.peak=std.f32.max(r.peak,r.power)
+    if k>=0.72 && k<=0.92 { r.held+=dt }
+    else { r.held=std.f32.max(0.0,r.held-dt*(if k>0.94 { 1.5 } else { 0.38 })) }
+    if r.held>=2.4 { r.done=1; r.throttle=0.0 }
+    r.roll+=r.rpm*dt*0.012
+}
+
+/// Longitudinal power limited by grip and air resistance. Side motion comes
+/// from a damped steering response. Split long frames to keep gates fair.
+fn on_road(mut r: Stand,v: u64,dt: f32) {
+    let mass=CAR_MASS[v].to_f32()
+    let traction=if r.course==1 { 5.7f32 } else { 8.2f32 }
+    let force=r.hp*745.7*0.87/std.f32.max(r.speed,5.5)
+    let accel=std.f32.min(traction,force/mass)*r.throttle - r.brake*10.1 - 0.23 - 0.39*r.speed*r.speed/mass
+    r.speed=std.f32.clamp(r.speed+accel*dt,0.0,64.0)
+    let steer=r.steering*std.f32.min(8.6,r.speed*0.72)
+    r.lateral+=(steer-r.lateral)*std.f32.min(1.0,dt*(if r.course==1 { 3.8 } else { 6.8 }))
+    r.side+=r.lateral*dt
+    if r.side.abs()>5.1 {
+        r.side=std.f32.clamp(r.side,-5.1,5.1)
+        r.lateral*=0.65
+        r.speed*=1.0-dt*0.91
+    }
+    r.distance+=r.speed*dt
+    r.roll+=r.speed*dt/(CAR_RADIUS[v].to_f32()/1000.0)
+    r.peak=std.f32.max(r.peak,r.speed*3.6)
+    let gears=CAR_GEARS[v]
+    r.gear=lowest(gears,1+(r.speed/10.5).to_u64())
+    r.rpm=if gears==1 { std.f32.min(r.redline,r.speed*200.0) }
+        else { std.f32.clamp(r.redline*r.speed/(r.gear.to_f32()*10.5+1.0),850.0,r.redline) }
+    if r.gates<6 && r.distance>=(r.gates+1).to_f32()*55.0 {
+        if (r.side-lane(r.gates,r.course)).abs()<1.9 { r.hits+=1 }
+        else { r.speed*=0.77 }
+        r.gates+=1
+    }
+    if r.distance>=DISTANCE {
+        r.done=if r.hits>=4 { 1 } else { 2 }
+        r.throttle=0.0; r.speed=0.0
+    }
+}
+
+fn tick(mut s: Shop, mut r: Stand, dt: f32) {
+    if dt<=0.0 || s.active==0 { return }
+    s.ms+=dt
+    if s.ms>=1.0 {
+        s.ms-=1.0
+        s.seconds=lowest(900000,s.seconds+1)
+        if s.limit>0 { s.serial+=1 }
+    }
+    if r.done!=0 || (s.view!=DYNO && s.view!=TRACK) { return }
+    let left=std.f32.min(dt,0.15)
+    while left>0.0 && r.done==0 {
+        let step=std.f32.min(left,0.016)
+        r.clock+=step
+        if s.view==DYNO { on_dyno(mut r,step) }
+        else { on_road(mut r,s.vehicle,step) }
+        left-=step
+    }
+    if r.done!=0 {
+        if r.done==1 {
+            if s.view==DYNO { s.verified=1; s.maxHp=high(s.maxHp,r.peak.to_u64()) }
+            else { s.road=DISTANCE.to_u64() }
+        }
+        s.serial+=1
+    }
+}

@@ -1,0 +1,302 @@
+/// Local transforms are recomputed from each part's press coordinates.
+namespace mechanic
+
+struct Stage {
+    center: math.Vec3=math.Vec3.ZERO
+    angle: f32=0.0
+    ratio: f32=1.0
+    swivel: f32=0.0
+    tilt: f32=0.0
+    grip: math.Vec3=math.Vec3.ZERO
+    spin: math.Quat=math.Quat.IDENTITY
+    offset: math.Vec3=math.Vec3.ZERO
+    holding: bool=false
+    close: bool=false
+    visor: bool=false
+    guide: bool=false
+    bench: bool=false
+    part: u64=NO_PART
+    work: f32=0.0
+    exercise: u64=0
+    duration: f32=0.0
+    left: f32=0.0
+}
+
+fn locate(c: Automobile,local: math.Vec3) -> math.Vec3 {
+    c.origin.add(c.facing.mul_vec3(local.scale(c.small)))
+}
+
+fn local_at(c: Automobile,world: math.Vec3) -> math.Vec3 {
+    c.facing.conjugate().mul_vec3(world.sub(c.origin)).scale(1.0/c.small)
+}
+
+fn towards(a: f32,b: f32,t: f32) -> f32 {
+    if a<b { minf(a+t,b) } else { maxf(a-t,b) }
+}
+
+fn group_by(p: u64) -> u64 {
+    if p>=P_WHEEL_FL && p<P_LEAF { return 4 }
+    if p>=P_SHAFT && p<=P_FLYWHEEL { return 3 }
+    if p>=P_PORT && p<=P_MOTOR { return 2 }
+    if (p>=P_BATTERY && p<=P_EXHAUST) || p==P_BRAKE_FLUID { return 1 }
+    0
+}
+
+fn exploded_offset(m: Mount,p: u64,b: Body) -> math.Vec3 {
+    let group=group_by(p)
+    if group==4 {
+        let t=(p-P_WHEEL_FL)%9
+        let gap=[0.86f32,1.329,0.633,0.491,0.305,0.104,0.245,0.281,0.0]
+        return m.normal.scale(gap[t]).add(v(0.0,if t==6 { 0.2 } else if t==7 { 0.59 } else { 0.0 },0.0))
+    }
+    if group==1 {
+        let front=if b.mid { -1.0f32 } else { 1.0f32 }
+        let delta=m.center.sub(engine_center(b))
+        let offset=v(delta.x*0.72,0.395+delta.y*1.42,delta.z*0.45+front*0.189)
+        if p>=P_COVER_L && p<=P_GASKET_R {
+            return offset.add(m.normal.scale(0.195+(5-(p-P_COVER_L)%6).to_f32()*0.084))
+        }
+        if p==P_AIR { return offset.add(v(0.0,0.627,0.0)) }
+        if p==P_PLENUM || p==P_INJECTORS || p==P_CARB { return offset.add(v(0.0,if p==P_PLENUM { 0.24 } else { 0.441 },0.0)) }
+        if p>=P_PLUG1 && p<=P_PLUG12 { return offset.add(m.normal.scale(0.37)) }
+        if p>=P_ROD1 && p<=P_PISTON12 { return offset.add(m.normal.scale(if p%2==1 { 0.189 } else { 0.097 })) }
+        if p==P_SUMP { return offset.add(v(0.0,-0.34,0.0)) }
+        return offset
+    }
+    if group==3 {
+        if p==P_GEARBOX { return v(0.715,0.38,0.0) }
+        if p==P_SELECTOR { return v(0.0,0.706,0.0) }
+        if p>=P_GEAR1 && p<=P_GEAR7 { return v(-0.484,0.19,-0.413+0.143*(p-P_GEAR1).to_f32()) }
+        return v(0.0,0.21,0.0)
+    }
+    if group==2 {
+        if p==P_PACK { return v(0.0,-0.288,0.0) }
+        if p==P_CELLS { return v(0.0,0.279,0.0) }
+        return v(m.center.x*0.49,0.481,0.0)
+    }
+    zero()
+}
+
+fn part_visible(s: Shop,p: u64,open: bool,bench: bool,preview: bool) -> bool {
+    if p==P_HOOD { return s.view!=4 && s.view!=3 && s.view!=5 }
+    if bench { return s.selected==p }
+    if s.view==5 || s.view==10 { return false }
+    if s.parts[p].state==ON_BENCH { return false }
+    let group=group_by(p)
+    if group==1 && !open && !preview && s.view!=3 && s.view!=4 && CAR_SHAPE[s.vehicle]!=SH_BIKE {
+        return p==P_SUMP || p==P_OIL || p==P_FILTER || p==P_EXHAUST
+    }
+    if group==3 && p>P_GEARBOX && s.parts[P_GEARBOX].state!=ON_BENCH && s.view!=4 && !preview { return false }
+    if p==P_CELLS && s.parts[P_PACK].state==ON_CAR && s.view!=3 && s.view!=4 && !preview { return false }
+    if s.view==TRACK || s.view==DYNO || s.view==8 {
+        if group==2 || group==3 { return false }
+        if group==4 && (p-P_WHEEL_FL)%9>=6 { return false }
+    }
+    true
+}
+
+fn arrange_bay(mut w: bxr.World,g: Game) {
+    let s=g.shop
+    let bay=g.bay
+    let layout=if free_play(s) { (s.settings>>8)&3 } else { 0u64 }
+    let expanded=upgrade(s,2) || layout>0
+    let outdoors=(s.view==TRACK && !on_table(s,g.stage.visor)) || s.view==11
+    w.set_shown(bay.room,!outdoors)
+    w.set_shown(bay.outside,outdoors)
+    w.set_shown(bay.cramped,!expanded)
+    w.set_shown(bay.second,expanded)
+    w.set_shown(bay.dark,!expanded)
+    w.set_shown(bay.display,upgrade(s,5) || layout==2)
+    w.set_shown(bay.lab,upgrade(s,3) || layout==2 || s.view==DYNO)
+    w.set_shown(bay.air,upgrade(s,0) || layout>0)
+    w.set_shown(bay.lightbox,upgrade(s,4) || layout==2 || s.tool==T_SPRAY || s.tool==T_POLISH)
+    w.set_shown(bay.rollers,s.view==DYNO)
+    w.set_shown(bay.hoist,s.view!=5 && s.view!=10)
+    let lift=s.lift>0 || s.tool==T_LIFT
+    w.set_shown(bay.post,lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10)
+    w.set_shown(bay.lift,w.shown(bay.post))
+    let hoist=s.tool==T_HOIST && s.view!=DYNO
+    let rear=CAR_LAYOUT[s.vehicle]==2
+    w.set_pos(bay.hoist,if hoist { v(0.0,g.car.elevation,profile(s.vehicle).power+(if rear { -0.755 } else { 0.755 })) } else { v(-4.461,0.0,-1.71) })
+    w.set_rot(bay.hoist,if hoist { ry(if rear { 0.0 } else { HALF*2.0 }) } else { ry(0.59) })
+    let desk=if s.view==10 { v(0.0,0.0,0.0) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
+    w.set_pos(bay.bench,desk)
+    w.set_shown(bay.bench,s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH))
+}
+
+fn bolt_point(m: Mount,p: u64,i: u64,n: u64) -> math.Vec3 {
+    if n<=1 { return m.face }
+    let vec=if m.normal.y.abs()<0.9 { math.Vec3.Y } else { math.Vec3.X }
+    let up=m.normal.cross(vec).normalize_or_zero()
+    let tangent=up.cross(m.normal)
+    let a=i.to_f32()*TAU/n.to_f32()
+    let radius=if is_rim(p) { m.size*0.256 } else { clamp(m.size*0.625,0.028,0.171) }
+    let x=if p==P_BATTERY { 0.081*m.factor } else { radius }
+    let y=if p==P_BATTERY { -0.092*m.factor } else { 0.0f32 }
+    m.face.add(tangent.scale(cs(a)*x)).add(up.scale(sn(a)*radius-y))
+}
+
+fn fasteners(mut w: bxr.World,mut c: Automobile,s: Shop,show: bool) {
+    let p=s.selected
+    let d=s.parts[p]
+    let m=c.parts[p]
+    let n=if show && m.visible && d.state!=ON_BENCH { bolts(s.vehicle,p) } else { 0u64 }
+    let fitted_bolts=d.loose!=0 && d.state==REFIT
+    c.fastener=if n>0 && (fitted_bolts || d.loose!=all_bolts(s.vehicle,p)) { next_bolt(s,p,fitted_bolts) } else { NO_PART }
+    let q=rot_axis(m.normal)
+    for i in 0..6u64 {
+        let screw=c.screws[i]
+        let ring=c.studs[i]
+        let loose=flag(d.loose,i)
+        let ready=i<n && (loose==fitted_bolts)
+        w.set_shown(screw,i<n && !loose)
+        w.set_shown(ring,ready)
+        if i>=n { c.marks[i]=zero(); continue }
+        let pt=bolt_point(m,p,i,n).add(m.placed.sub(m.center))
+        let radius=clamp(m.size*0.15,0.012,0.027)
+        w.set_pos(screw,pt)
+        w.set_rot(screw,q)
+        w.set_scale(screw,v(radius*0.62,0.023,radius*0.62))
+        w.set_pos(ring,pt.add(m.normal.scale(0.011)))
+        w.set_rot(ring,q)
+        w.set_scale(ring,scale(radius))
+        w.set_material(ring,mat(if i==c.fastener { ACTIVE } else { ALLOY }))
+        c.marks[i]=locate(c,pt)
+    }
+}
+
+fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Body,dt: f32,dirty: bool,reset: bool) {
+    let p0=s.selected
+    let open=s.parts[P_HOOD].state==ON_BENCH && !b.bike
+    let expose=s.view==4
+    let highlight=s.active==1 && s.focus==1 && s.view!=DYNO && s.view!=TRACK && s.view!=8 && s.view!=10
+    let wheel=s.view==TRACK || s.view==DYNO
+    let hoodGoal=if open { 1.0f32 } else { 0.0f32 }
+    let spreadGoal=if expose { 1.0f32 } else { 0.0f32 }
+    let insta=reset || option(s,2)
+    let previous=c.hood
+    let before=c.explode
+    c.hood=if insta { hoodGoal } else { towards(c.hood,hoodGoal,dt*2.81) }
+    c.explode=if insta { spreadGoal } else { towards(c.explode,spreadGoal,dt*2.1) }
+    let sweep=smooth(c.explode)
+    let move_all=dirty || before!=c.explode || previous!=c.hood || j.holding
+    let benchRot=c.facing.conjugate().mul(ry(j.swivel)).mul(rx(j.tilt))
+    for p in 0..PARTS {
+        let m=c.parts[p]
+        if !m.set { continue }
+        let d=s.parts[p]
+        let selected=p0==p
+        let testing=wheel && roll_id(p)
+        // The tire stays on its wheel until the bead is broken. Moving the
+        // assembly off the hub exposes the caliper even when the tire is good.
+        let together=is_tire(p) && !expose && !selected && d.state!=ON_BENCH
+        let tireWork=is_rim(p) && p0==p+1 && d.state==ON_BENCH && s.parts[p0].state!=ON_BENCH
+        let atDesk=(p!=P_HOOD && selected && (s.view==5 || d.state==ON_BENCH)) || tireWork
+        let travel=if atDesk { 1.0f32 } else { 0.0f32 }
+        if !move_all && m.motion==travel && !testing && !atDesk && j.part!=p { continue }
+        m.motion=if insta || (s.view==5 && m.state==d.state) { travel } else { towards(m.motion,travel,dt*2.59) }
+        let drag=j.holding && p==j.part
+        let visible=part_visible(s,p,open || c.hood>0.0,atDesk && s.view!=10,selected && highlight) || m.motion>0.0 || drag
+        if together {
+            visible=c.parts[p-1].visible
+            m.motion=c.parts[p-1].motion
+        }
+        if m.visible!=visible || reset { w.set_shown(m.node,visible); m.visible=visible }
+        if is_rim(p) && (m.loose!=d.loose || reset) {
+            for lug in 0..bolts(b.id,p) { w.set_shown(c.lugs[(p-P_WHEEL_FL)/9*6+lug],!flag(d.loose,lug)) }
+        }
+        m.state=d.state
+        m.loose=d.loose
+        let wear=if d.health>0 && d.health<BAD { 0.89-d.health.to_f32()*0.004 }
+            else if d.health>=80 || d.health==0 { 0.0f32 } else { (80-d.health).to_f32()*0.009 }
+        let tone=wear+(if highlight && selected && p<P_RAIL && s.view!=5 && p!=P_HOOD { 2.0f32 } else { 0.0f32 })
+        if m.wear!=tone { w.set_tree_param(m.node,tone); m.wear=tone }
+        let q=q0()
+        let pos=m.center
+        let mag=1.0f32
+        if p==P_HOOD {
+            q=rx((if b.mid { 1.118f32 } else { -1.118f32 })*smooth(c.hood))
+            pos=c.hinge.add(q.mul_vec3(m.center.sub(c.hinge)))
+        } else if testing { q=rx(r.roll) }
+        else if sweep>0.0 { pos=pos.add(exploded_offset(m,p,b).scale(sweep)) }
+        if m.motion>0.0 {
+            let t=smooth(m.motion)
+            let radius=if is_rim(p) { b.tire } else { m.size }
+            let factor=clamp(0.257/radius,0.31,3.04)/c.small
+            mag=blend(1.0,factor,t)
+            let to=local_at(c,c.desk)
+            pos=pos.lerp(to,t).add(m.normal.scale(sn(t*HALF*2.0)*0.336)).add(v(0.0,sn(t*HALF*2.0)*0.178,0.0))
+            q=q.nlerp(benchRot,t)
+        }
+        if drag {
+            pos=local_at(c,j.grip.add(j.offset))
+            q=c.facing.conjugate().mul(j.spin)
+        }
+        if together {
+            let rim=c.parts[p-1]
+            pos=rim.placed
+            mag=rim.magnify
+            q=rim.rotation
+        }
+        if m.placed!=pos || m.rotation!=q || m.magnify!=mag || reset {
+            let object=q.mul(m.home)
+            w.set_pos(m.node,pos.sub(object.mul_vec3(m.pivot).scale(m.factor*mag)))
+            w.set_rot(m.node,object)
+            if m.magnify!=mag || reset { w.set_scale(m.node,scale(m.factor*mag)) }
+        }
+        m.placed=pos
+        m.rotation=q
+        m.magnify=mag
+        c.parts[p]=m
+    }
+    let focus=c.parts[p0]
+    c.aim=c.facing.mul_vec3(focus.rotation.mul_vec3(focus.normal))
+    c.focus=locate(c,focus.placed)
+    c.fsize=focus.size*focus.magnify*c.small
+    if move_all || wheel || s.view==5 || c.parts[p0].motion>0.0 {
+        fasteners(mut w,mut c,s,highlight && s.view!=5 && p0<P_RAIL && s.tool!=T_SCANNER && s.tool!=T_LIFT && s.tool!=T_DYNO)
+    }
+}
+
+fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Body,dt: f32,dirty: bool) {
+    let reset=c.seen==0
+    let road=s.view==TRACK
+    let table=on_table(s,j.visor)
+    let testing=road || s.view==DYNO
+    let showcase=s.view==4
+    let goal=if testing { if road { 0.0f32 } else { 0.145f32 } } else if showcase { 0.442f32 } else { s.lift.to_f32()*0.49 }
+    let prev=c.elevation
+    c.elevation=if reset || testing || option(s,2) { goal } else { towards(c.elevation,goal,dt*0.795) }
+    let spin=if road { HALF*2.0-r.lateral*0.019 } else if testing { 0.0 } else { j.angle }
+    let size=if table { COURSE_SCALE } else if testing { 1.0f32 } else { j.ratio }
+    let pos=if table { v(r.side*size,COURSE_Y,COURSE_Z) } else if testing { v(0.0,c.elevation,0.0) } else { j.center.add(v(0.0,c.elevation*size,0.0)) }
+    let moved=c.origin!=pos || c.turn!=spin || size!=c.small
+    if dirty || moved {
+        c.turn=spin
+        c.facing=ry(spin)
+        c.small=size
+        c.origin=pos
+        c.desk=v(DESK_X,1.294,DESK_Z)
+        if j.bench { c.desk=j.grip }
+        w.set_pos(c.base,pos)
+        w.set_rot(c.base,c.facing)
+        w.set_scale(c.base,scale(size))
+        w.set_pos(c.shadows,v(pos.x,if table { COURSE_Y } else { 0.0 },pos.z))
+        w.set_rot(c.shadows,c.facing)
+        w.set_scale(c.shadows,scale(size))
+    }
+    if dirty || prev!=c.elevation {
+        let show=s.view!=5 && s.view!=10 && !showcase
+        w.set_shown(c.shell,show)
+        w.set_shown(c.cabin,show)
+        w.set_shown(c.graphics,show && s.stripe>0)
+        w.set_shown(c.spoiler,show && (s.spoiler>0 || b.id==11 || b.id==16))
+        w.set_scale(c.spoiler,v(if s.spoiler==2 { 1.15 } else { 1.0 },if s.spoiler==2 { 1.122 } else { 1.0 },1.0))
+        w.set_shown(c.shadows,show && c.elevation<0.28)
+        w.set_shown(c.base,s.view!=10)
+    }
+    step_parts(mut w,mut c,s,j,r,b,dt,dirty || moved,reset)
+    c.seen=s.serial
+    c.chosen=s.selected
+    c.lastView=s.view
+}
