@@ -63,6 +63,17 @@ Sand all eight sections to reveal primer. Select a color in **Build** and use **
 - **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
 - **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
 
+## Change a fluid
+
+Choose a fluid in **Parts → Fluids**, or follow the next operation on the order. Open the hood or raise the vehicle if the service card calls for it. On the work card, choose **Drain**. Pull the red lever down to open the valve. You can also select **Open valve** on the tablet. When the sight glass empties, choose **Close drain**. The game now remembers that the circuit is empty. You can service the components behind it.
+
+1. Secure any parts that belong inside the circuit. Choose **Refill**.
+2. Match the cartridge on the front rail to the specification above the gauge. O-40 is engine oil, C-20 is coolant, G-75 is gear oil and B-04 is brake fluid. These are fictional grades. Guidance preselects the right one.
+3. Grab the jug and raise your hand, or drag up on screen. More tilt increases flow. Release a little before the level reaches the green rings. A tap on **Tilt jug** or **Slow pour** starts a continuous pour. Tap **Stop flow** to release it.
+4. Aim for 97–103% of capacity. If you overshoot, pull the lever briefly. The minus and plus buttons adjust the volume by 5% per stroke. If you mix grades, empty the sight glass and start the fill again.
+5. For coolant and brake fluid, pump the bleeder until the bubbles clear. Allow the spring to return between strokes. Moving outside the green band lets air back in.
+6. Choose **Seal and install**. An unfinished pour is discarded if you leave the machine. A previously completed drain stays saved. **Finish with assist** on the work card handles the current step for you.
+
 ## Inspect a running assembly
 
 Select **Tools → Powertrain stand** during an active job. You can also enter through the repair card for a relevant component. The stand shows a slow-motion cutaway of this vehicle’s assembly. Choose a number on the bench or use the selector on the tablet. Drag the handwheel to turn the shaft, or use **Turn shaft** for 5° increments. A controller grip, hand pinch or screen drag works. **Slow** and **Fast** run the mechanism until you pause.

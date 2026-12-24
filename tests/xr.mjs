@@ -276,6 +276,75 @@ async function directRepair(page) {
   );
 }
 
+async function physicalFluid(page) {
+  const press = async (cmd) => {
+    await page.waitForFunction((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd);
+    return interact(page, cmd);
+  };
+  await press('page:catalog');
+  for (let k = 0; k < 4 && !(await page.evaluate(() => pad.targets.some((t) => t.cmd === 'system:9'))); k++)
+    await press('@next');
+  await press('system:9');
+  await press('part:14');
+  await press('transfer');
+  await page.waitForFunction(() => pad.a.s.view === 15 && Math.abs(pad.a.sim.meter[114] - 0.036) < 0.02);
+  const grab = async (fill) =>
+    page.evaluate(async (fill) => {
+      const m = pad.a.sim.meter;
+      const wait = async (n = 5) => {
+        for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+      };
+      await wait(9);
+      rightHand.quaternion.set(0, 0, 0, 1);
+      const set = (x, y, z) => rightHand.position.set(x - m[114], y + 1.25 - m[115], z - m[116]);
+      const point = (t) =>
+        fill ? set(0.465 - t * 0.105, 1.264 + t * 0.314, 0.217) : set(-0.361, 1.393 - 0.244 * t, 0.255);
+      point(0);
+      await wait(7);
+      const contact = [m[91], m[126]];
+      rightHand.updateButtonValue('squeeze', 1);
+      await wait();
+      for (let i = 1; i < 8; i++) {
+        point(i / 7);
+        await wait(2);
+      }
+      const rate = m[fill ? 146 : 145];
+      for (let i = 0; i < 490 && (fill ? m[133] < 0.955 : m[133] > 0); i++) await wait(1);
+      rightHand.updateButtonValue('squeeze', 0);
+      await wait();
+      rightHand.position.set(0.28, 1.04, -0.263);
+      await wait();
+      return { contact, rate, level: m[133], hold: !!pad.a.fluid.grip };
+    }, fill);
+  const drain = await grab(false);
+  assert.deepEqual(drain.contact, [222, 1], JSON.stringify(drain));
+  assert.equal(drain.level, 0);
+  assert.ok(!drain.hold);
+  await press('seal');
+  await page.waitForFunction(() => pad.a.s.parts[14].state === 1);
+  await press('transfer');
+  await page.waitForFunction(() => pad.a.s.view === 15 && Math.abs(pad.a.sim.meter[114] - 0.036) < 0.02);
+  const fill = await grab(true);
+  assert.deepEqual(fill.contact, [223, 1], JSON.stringify(fill));
+  assert.ok(fill.rate > 0.9 && fill.level > 0.93 && !fill.hold, JSON.stringify(fill));
+  await page.waitForFunction(() => pad.a.sim.meter[150]);
+  for (let k = 0; k < 4; k++) {
+    const data = await page.evaluate(() => Array.from(pad.a.sim.meter));
+    if (data[151]) break;
+    await press(data[133] < 1 ? 'flow:3:5' : 'flow:2:5');
+    await page.waitForFunction(() => pad.a.sim.meter[150]);
+  }
+  await page.screenshot({ path: '.work/shots/quest3s-fill.png' });
+  for (let k = 1; k <= 2; k++) {
+    await press('bleed');
+    await page.waitForFunction((k) => pad.a.sim.meter[138] === k && !pad.a.sim.meter[140], k);
+  }
+  await press('seal');
+  await page.waitForFunction(() => pad.a.s.parts[14].state === 0 && pad.a.s.parts[14].health === 100);
+  await press('page:service');
+  console.log('Physical drain lever, tilted jug, closed-loop bleed and seal passed');
+}
+
 async function physicalStand(page) {
   const press = async (cmd) => {
     await page.waitForFunction((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd);
@@ -509,6 +578,7 @@ export async function xrChecks(device) {
         await press('service:TIGHTEN');
         await page.waitForFunction(() => pad.a.s.parts[2].loose === 0);
       }
+      if (device === 'quest3s') await physicalFluid(page);
       await press('service:SEAT');
       await page.waitForFunction(() => pad.a.s.parts[0].state === 0);
       if (device === 'quest') await physicalFinish(page);

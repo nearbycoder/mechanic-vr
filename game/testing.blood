@@ -7,6 +7,7 @@ const DISTANCE: f32=360.0
 
 struct Stand {
     rig: RigState=RigState {}
+    transfer: Transfer=Transfer {}
     band: PowerBand=PowerBand {}
     bestTorque: f32=0.0
     bestTorqueAt: f32=0.0
@@ -197,10 +198,11 @@ fn tick(mut s: Shop, mut r: Stand, dt: f32) {
     if s.limit>0 && s.seconds>=s.limit {
         // All controls except retry and leaving the job have timed out.
         // Park now so the recovery controls are available on small screens.
-        if s.view==TRACK || s.view==DYNO || s.view==CUTAWAY { s.view=0; r=Stand {} }
+        if s.view==TRACK || s.view==DYNO || instrument_bay(s) { s.view=0; r=Stand {} }
         return
     }
     if s.view==CUTAWAY { advance_rig(mut s,mut r.rig,dt); return }
+    if s.view==FLUID_BAY { advance_transfer(mut r.transfer,dt); return }
     if r.done!=0 || (s.view!=DYNO && s.view!=TRACK) { return }
     if s.view==TRACK && !r.started {
         if r.throttle<=0.065 { return }

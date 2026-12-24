@@ -75,7 +75,7 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       }
       if (edge & 8 && h === 1 && drive) app.station(1);
       if (edge & 8 && !drive && !dyno) {
-        if (h === 0) app.station(2, app.s.view === 14 ? 14 : 12);
+        if (h === 0) app.station(2, app.s.view >= 14 ? app.s.view : 12);
         else app.station(1);
       }
       if (gripping || down) {
@@ -86,6 +86,8 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
             input.pulse(h, 0.24, 25);
             tablet.press(uv);
           }
+        } else if (!pad && app.s.view === 15) {
+          if (app.stageInput({ part: m[offset + 2], bolt: m[offset + 3] }, name)) hand.cmd = '@valve';
         } else if (!pad && app.s.view === 14 && m[offset + 3] === 221) {
           hand.cmd = '@crank';
         } else if (!pad && dyno && m[offset + 3] >= 96 && m[offset + 3] <= 196) {
@@ -110,6 +112,8 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         hand.cmd = '';
       }
       if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);
+      if (app.s.view === 15 && hand.cmd === '@valve')
+        app.fluid.move(pad ? null : { part: m[offset + 2], bolt: m[offset + 3] }, name);
       if (app.s.view === 14 && hand.cmd === '@crank' && !pad && m[offset + 3] === 221)
         app.handwheel(m[offset + 2]);
       if (dyno && hand.cmd === '@lever') {

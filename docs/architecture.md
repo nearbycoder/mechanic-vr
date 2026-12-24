@@ -46,6 +46,14 @@ Version 3 keeps the model, part and fleet dimensions. The importer expands the 7
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
+## Closed-loop fluid service
+
+[Fluid rules](../game/fluids.blood) calculate a capacity for each fitted reservoir and move fluid in time steps of at most 1/120 second. Outflow varies with valve opening and the square root of the remaining head. A moving jug must clear its lip angle before it pours. Fluid grade changes the rate. A mixed charge requires a flush. Leaving the fill band resets the pump count. [Dispenser geometry](../game/dispenser.blood) and [the instrument](../web/transfer.js) use this same state.
+
+`TRANSFER` starts a drain or a refill in view 15. `VALVE` modes 0 and 1 set drain and jug travel from 0 to 100. Modes 2 and 3 meter a withdrawal or addition of up to five percentage points. `CARTRIDGE` selects a grade, `BLEED` strokes the pump and `CLOSE_LINE` commits the operation. Only a successful close mutates the assembly. A drained circuit uses its existing bench state, so compatible saves need no extra fields. A host must send zero travel when a held control loses contact.
+
+The 160-word meter multiplexes the instrument-specific tail. View 15 returns grade, direction, capacity in ml, level fraction, valve and jug position in words 130–135. Words 136–140 hold cartridge, contamination, completed and required pump strokes and return time. Words 141–152 hold drain rate, pour rate, collected fraction, validation result, requested travel, limits, initial level, stopped, in-band and dose flags. Probe results 222–223 carry travel percentage in the low byte. Result 224 is the bleeder and 225–228 select cartridges.
+
 ## Powertrain inspection
 
 The `RIG` action puts an active vehicle into view 14. [The analyzer](../game/analyzer.blood) tracks a two-revolution cycle and drive speed independently of the vehicle’s service state. `CHANNEL` selects a cylinder, gear, or EV test circuit. `SECTION` isolates a single unit. `SPIN` sets the animation speed. `HANDWHEEL` accepts an absolute cycle angle, a physical single-turn angle tracked through wraparound, or a request to index the selected cylinder to compression TDC. `SAMPLE` starts a measurement. Leaving, timing out or reloading cancels an incomplete measurement. A successful test records the measured part as known and counts it once, even if another channel later exposes the same fault.

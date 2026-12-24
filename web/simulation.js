@@ -146,7 +146,7 @@ export class Simulation {
     if (!(name in command)) throw Error('Unknown action ' + name);
     const { x } = this;
     const result = x.e.shop_action(x.h, command[name], a, b, c);
-    if (name !== 'FUEL' && name !== 'HANDWHEEL') this.read();
+    if (name !== 'FUEL' && name !== 'HANDWHEEL' && name !== 'VALVE') this.read();
     return result;
   }
   probe(origin, ray) {

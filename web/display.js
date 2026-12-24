@@ -20,6 +20,7 @@ import {
 import { clamp } from './graphics.js';
 import { PowerChart } from './dyno.js';
 import { rigReadout } from './instruments.js';
+import { transferReadout } from './transfer.js';
 
 export const byId = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -208,8 +209,8 @@ export class Display {
     const { s, model } = a;
     const drive = s.view === 7,
       dyno = s.view === 6;
-    const active = s.active === 1 && !drive && !dyno && ![12, 13, 14].includes(s.view) && !a.preview;
-    byId('vehicle-title').hidden = s.view === 14;
+    const active = s.active === 1 && !drive && !dyno && s.view < 12 && !a.preview;
+    byId('vehicle-title').hidden = s.view >= 14;
     const open = a.tabOpen;
     this.hud.classList.toggle('immersed', !open);
     this.hud.classList.toggle('testing', dyno || drive);
@@ -217,7 +218,7 @@ export class Display {
     this.hud.classList.toggle('finished', !!a.sim.meter[13]);
     if (reset && !['part', 'service', 'tools', 'views', 'balance', 'wiring'].includes(a.page))
       this.hud.classList.toggle('large', narrow());
-    if (reset && (a.preview || ['service', 'part', 'lot', 'surface', 'rig'].includes(a.page)))
+    if (reset && (a.preview || ['service', 'part', 'lot', 'surface', 'rig', 'transfer'].includes(a.page)))
       this.hud.classList.remove('large');
     byId('tablet').hidden = !open;
     byId('reveal').hidden = open;
@@ -374,7 +375,9 @@ export class Display {
   training(now, force = false) {
     if (!this.rig || (!force && (this.a.xr || now < this.nextRig))) return;
     this.nextRig = now + 75;
-    const { primary, secondary, color, tone, level, result, status } = rigReadout(this.a.sim.meter);
+    const { primary, secondary, color, tone, level, result, status } = (
+      this.a.s.view === 15 ? transferReadout : rigReadout
+    )(this.a.sim.meter);
     const [first, last] = this.rig.querySelectorAll('span'),
       bar = this.rig.querySelector('i');
     const firstLine = this.rig.querySelector('strong');

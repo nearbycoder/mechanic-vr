@@ -332,7 +332,7 @@ fn deploy_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f
     let active=j.work>0.001 || j.left>0.0
     let shown=gallery || active || k.pick<2 || k.dropped>0.0
     if (gallery && station_model(t)) || wheel_station(s) || harness_station(s) { shown=false }
-    w.set_shown(k.location,shown && t!=T_HANDS && s.view!=TRACK && s.view!=YARD && s.view!=CUTAWAY)
+    w.set_shown(k.location,shown && t!=T_HANDS && s.view!=TRACK && s.view!=YARD && !instrument_bay(s))
     w.set_shown(k.sparks,false)
     if !shown || t==T_HANDS || s.view==YARD { return }
     if t==T_PLIERS {

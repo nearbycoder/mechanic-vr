@@ -29,6 +29,7 @@ import {
   loose,
   serviceLabel,
 } from './jobs.js';
+import { FluidControls } from './fluid-controls.js';
 
 const taskSteps = {
   SCAN: 'SCAN',
@@ -73,6 +74,7 @@ export class Workshop {
     this.sim = sim;
     this.s = sim.s;
     this.hooks = hooks;
+    this.fluid = new FluidControls(this);
     this.saves = new Saves(sim, (msg) => this.message(msg, 'error'));
     this.page = 'service';
     this.resume = 'service';
@@ -260,6 +262,7 @@ export class Workshop {
   go(page, reset = true) {
     if (this.cable) this.release(this.cable, true);
     if (this.s.view === 14 && page !== 'rig') this.leaveRig();
+    if (this.s.view === 15 && page !== 'transfer') this.fluid.leave();
     if (this.page === 'surface' && page !== 'surface') {
       this.sweep = null;
       if (this.s.view === 13) this.view(0);
@@ -346,6 +349,7 @@ export class Workshop {
     if (step === 'TEST' && view === 0) this.aim('part', 0.26);
   }
   select(id) {
+    if (this.s.view === 15) this.fluid.leave();
     if (this.s.view === 14) this.leaveRig();
     if (!this.run('SELECT', id)) return;
     if (guided(this.s)) this.run('ASSIST', 1);
@@ -459,6 +463,7 @@ export class Workshop {
     if (delta) w.delta = delta;
   }
   release(source, abort = false, hit = null) {
+    if (this.fluid.grip?.source === source) return this.fluid.release(source);
     if (this.sweep?.source === source) {
       this.sweep = null;
       return;
@@ -497,6 +502,7 @@ export class Workshop {
     this.stroke.length = Math.min(this.stroke.length, workTime[this.stroke.step]);
   }
   cancelStroke() {
+    if (this.fluid.grip) this.fluid.release(this.fluid.grip.source);
     this.sweep = null;
     if (this.cable) this.release(this.cable, true);
     this.sim.stroke();
@@ -561,6 +567,7 @@ export class Workshop {
     const { part, bolt } = hit;
     const { s } = this;
     if (this.preview) return false;
+    if (s.view === 15) return this.fluid.acquire(hit, source);
     if (s.view === 14) {
       if (bolt >= 200 && bolt < 212) this.act('channel:' + (bolt - 200));
       if (bolt === 221) this.handwheel(part);
@@ -691,6 +698,7 @@ export class Workshop {
   }
   feedback() {
     const m = this.sim.meter;
+    if (this.s.view === 15) return this.fluid.update();
     if (this.s.view === 14) {
       if (this.sampling && !m[142]) {
         this.sampling = false;
@@ -710,7 +718,7 @@ export class Workshop {
       }
       return;
     }
-    if (this.page === 'rig') {
+    if (this.page === 'rig' || this.page === 'transfer') {
       this.sampling = false;
       this.indexing = false;
       this.go('service');
@@ -813,7 +821,15 @@ export class Workshop {
     const run = (...p) => this.run(...p);
     const prefs = saves.prefs;
     if (this.page === 'surface' && ['focus', 'center', 'view'].includes(op)) this.go(this.resume);
+    if (this.page === 'transfer' && ['focus', 'center', 'view'].includes(op)) this.go(this.fluid.wayBack);
+    if (this.page === 'rig' && ['focus', 'center', 'view'].includes(op)) this.go(this.rigReturn);
     switch (op) {
+      case 'transfer':
+      case 'flow':
+      case 'bottle':
+      case 'bleed':
+      case 'seal':
+        return this.fluid.action(op, k, n);
       case 'rig':
         return this.openRig(k || 0, n || 0);
       case 'section':

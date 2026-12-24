@@ -152,6 +152,22 @@ async function mobile({ page: p, url }) {
   await p.locator('[data-do="part:71"]').tap();
   await p.locator('#content h2').getByText('Engine block').waitFor();
   await shot(p, 'touch-parts');
+  // The hood is still open. Let another station borrow the workbench and
+  // verify that cancelling the transfer preserves the battery fastener.
+  await p.locator('.dock [data-do="page:catalog"]').tap();
+  await p.locator('[data-do="system:9"]').tap();
+  await p.locator('[data-do="part:14"]').tap();
+  await p.locator('[data-do="transfer"]').tap();
+  await p.locator('.rig-meter').getByText('Open drain').waitFor();
+  await p.waitForTimeout(840);
+  assert.ok((await p.locator('#tablet').boundingBox()).y > 300, 'Fluid machine remains visible');
+  await shot(p, 'touch-fluid');
+  await p.locator('[data-do="flow:0:100"]').tap();
+  await p.locator('.rig-meter').getByText('Draining').waitFor();
+  await p.locator('[data-do="flow:0:0"]').tap();
+  await p.locator('.rig-meter').getByText('Open drain').waitFor();
+  await p.locator('.dock [data-do="page:service"]').tap();
+  await top(p, /bolt 2/i);
   await p.setViewportSize({ width: 844, height: 390 });
   await p.locator('.dock [data-do="page:service"]').tap();
   await p.waitForTimeout(730);

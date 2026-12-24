@@ -63,6 +63,11 @@ export const actions = [
   'SPIN',
   'SAMPLE',
   'SECTION',
+  'TRANSFER',
+  'VALVE',
+  'CARTRIDGE',
+  'BLEED',
+  'CLOSE_LINE',
 ];
 export const steps = [
   'NONE',
@@ -133,6 +138,13 @@ export const problems = [
   ['ALIGN', 'Pause at compression TDC. Both valves must be closed.'],
   ['OPEN', 'Refit the missing or loose components before running this test.'],
   ['MEASURING', 'Let the instrument finish measuring.'],
+  ['FLOW', 'Release the jug and close the drain valve.'],
+  ['DRAIN', 'Drain the old fluid completely.'],
+  ['MIX', 'Wrong fluid. Empty the vessel before refilling.'],
+  ['LOW', 'Add fluid until the level reaches the green band.'],
+  ['HIGH', 'Open the valve briefly to remove excess fluid.'],
+  ['AIR', 'Pump the bleeder to clear the trapped air.'],
+  ['BUSY_PUMP', 'Allow the pump handle to return.'],
 ];
 // Fields in this group are the durable game. The host only stores a versioned
 // vector, never guesses a C struct layout and never deserializes raw Wasm memory.

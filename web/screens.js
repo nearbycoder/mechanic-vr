@@ -54,6 +54,7 @@ import {
   prerequisites,
 } from './jobs.js';
 import { pointFor, rigReadout } from './instruments.js';
+import { grades, transferReadout, litres } from './transfer.js';
 
 export const tabs = [
   ['service', 'work', 'Work order'],
@@ -73,6 +74,7 @@ export const getTab = (page) =>
     stock: 'catalog',
     gear: 'tools',
     rig: 'tools',
+    transfer: 'catalog',
     paint: 'build',
     dyno: 'service',
     track: 'service',
@@ -324,6 +326,16 @@ function workRows(a, manual = false) {
     if (reserve) rows.push(row('Cash after order', money(s.cash - s.price)));
     return rows;
   }
+  if (!equip && part.tool === toolId.drain && ['PULL', 'FILL', 'SEAT'].includes(step)) {
+    const fill = step !== 'PULL';
+    if (!fill || s.under >= parts.length) {
+      rows.push(
+        primary((fill ? 'Refill ' : 'Drain ') + label(s, p), 'transfer', toolIcon(id), 'Work by hand'),
+        btn('Finish with assist', 'service:' + step, 'next'),
+      );
+      return rows;
+    }
+  }
   if (p >= partId.rail && ['SAND', 'WELD', 'SPRAY', 'POLISH'].includes(step) && !equip) {
     rows.push(
       primary(
@@ -383,6 +395,59 @@ function workRows(a, manual = false) {
   )
     rows.push(note(reading(s), 'warn'));
   return rows;
+}
+
+function fluidScreen(a) {
+  const m = a.sim.meter;
+  const { name, ready, mixed, filling, over, pressure, full } = transferReadout(m);
+  const flow = m[145] || m[146];
+  const needPump = filling && full && !mixed && m[138] < m[139];
+  const wrong = filling && m[136] !== m[130];
+  const drain = !filling || mixed || over;
+  const one = filling ? 'Seal and install' : 'Close drain';
+  const hint = mixed
+    ? 'This charge is contaminated. Empty the reservoir completely and select ' + grades[m[130]] + '.'
+    : !filling
+      ? 'Pull the red lever down until the sight glass is empty, or use Open valve. Closing the drain makes the components behind it accessible.'
+      : needPump
+        ? 'Press the red plunger. Let it spring back between strokes.'
+        : over
+          ? 'Release the jug. Use the minus button to draw off a small amount.'
+          : wrong
+            ? 'This circuit takes ' + grades[m[130]] + '. Select the right grade before pouring.'
+            : 'Lift the jug to tilt it over the funnel. Release to stop pouring. The green rings mark 97–103%. Use the metering buttons to trim the level.';
+  return card(
+    'Fluid service   /   ' + a.s.car.name,
+    (filling ? 'Refill ' : 'Drain ') + name,
+    [
+      meter('rig'),
+      filling && title('Cartridge', 'Use ' + grades[m[130]]),
+      filling && tokens(grades.map((text, i) => ({ text, cmd: 'bottle:' + i, selected: m[136] === i }))),
+      flow
+        ? primary('Stop flow', 'flow:0:0', 'close')
+        : ready
+          ? primary(one, 'seal', 'check')
+          : needPump
+            ? primary('Pump bleeder · ' + pressure, 'bleed', 'wrench')
+            : primary(
+                drain ? 'Open valve' : 'Tilt jug',
+                drain ? 'flow:0:100' : 'flow:1:100',
+                drain ? 'next' : 'rotate',
+              ),
+      filling && control('Metering dose', litres(m[132] * 0.05), 'flow:2:5', 'flow:3:5'),
+      filling &&
+        !flow &&
+        !drain &&
+        !ready &&
+        !needPump &&
+        btn('Slow pour', 'flow:1:71', 'next', 'Fine control'),
+      filling && m[139] > 0 && row('Air purge', pressure + ' strokes', m[138] === m[139] ? 'ok' : ''),
+      note(hint, mixed || over || wrong ? 'warn' : ''),
+      btn('Cancel transfer', 'page:' + a.fluid.wayBack, 'close'),
+    ],
+    a.fluid.wayBack,
+    'wrench',
+  );
 }
 
 function rigScreen(a) {
@@ -550,6 +615,7 @@ export function screen(a) {
     );
   }
   if (page === 'rig' && s.active && s.view === 14) return rigScreen(a);
+  if (page === 'transfer' && s.active && s.view === 15) return fluidScreen(a);
   if (page === 'service' && s.active) {
     return card(head(s), nextTitle(s), [
       s.mode === 4 && bar('Time left', 1 - s.seconds / s.limit, duration(s.limit - s.seconds), 'time'),

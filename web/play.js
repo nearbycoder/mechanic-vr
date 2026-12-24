@@ -2,6 +2,7 @@ import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
 import { rendererFor, meterFace, yardDecals, loadCourse, cluster, bodyDecals } from './graphics.js';
 import { rigInstruments } from './instruments.js';
+import { transferDisplay } from './transfer.js';
 import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
@@ -222,6 +223,10 @@ async function boot() {
     if (s.view === 6 || s.view === 7) display.readings(r, now);
     if (s.view === 14) {
       rigInstruments(r, sim, now);
+      display.training(now);
+    }
+    if (s.view === 15) {
+      transferDisplay(r, sim, now);
       display.training(now);
     }
     display.performance(now, r);

@@ -1,6 +1,7 @@
 import { byId, narrow } from './display.js';
 import { label, parts, keys, leads, signal, sockets, binName } from './jobs.js';
 import { clamp } from './graphics.js';
+import { dispenserAction } from './transfer.js';
 
 export class FlatInput {
   constructor(app, display, director, unlock) {
@@ -121,7 +122,9 @@ export class FlatInput {
       moved: false,
       work: false,
     };
-    if (this.a.s.view === 14 && hit.bolt === 221 && !this.drag.pan) {
+    if (this.a.s.view === 15 && !this.drag.pan && dispenserAction(hit.bolt)) {
+      this.drag.work = this.a.stageInput(hit, 'pointer');
+    } else if (this.a.s.view === 14 && hit.bolt === 221 && !this.drag.pan) {
       this.drag.wheel = true;
       this.a.handwheel(hit.part);
     } else if (this.a.s.view === 6 && hit.bolt >= 96 && hit.bolt <= 196 && !this.drag.pan) {
@@ -164,6 +167,7 @@ export class FlatInput {
         totalY = y - g.startY;
       if (Math.hypot(totalX, totalY) > 4) g.moved = true;
       if (g.work) {
+        if (this.a.s.view === 15) return this.a.fluid.move(this.hit(x, y), 'pointer');
         if (this.a.sweep) return this.a.brush(this.hit(x, y), 'pointer');
         if (this.a.cable) {
           this.a.sim.patch(
@@ -191,7 +195,8 @@ export class FlatInput {
       hover.hidden = hit.part >= parts.length && hit.bolt !== 221;
       if (!hover.hidden) {
         hover.textContent =
-          hit.bolt === 221
+          dispenserAction(hit.bolt) ||
+          (hit.bolt === 221
             ? 'Drag to turn the shaft'
             : hit.bolt >= 200 && hit.bolt < 212
               ? 'Select channel ' + (hit.bolt - 199)
@@ -209,7 +214,7 @@ export class FlatInput {
                           ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
                           : hit.bolt >= 8 && hit.bolt < 16
                             ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
-                            : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
+                            : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : ''));
         hover.style.left = clamp(x + 13, 4, innerWidth - hover.offsetWidth - 12) + 'px';
         hover.style.top = Math.max(6, y - 35) + 'px';
       }

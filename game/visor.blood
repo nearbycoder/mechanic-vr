@@ -69,7 +69,9 @@ fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
         else { clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19) }
     let body=ry(bxr.input.heading(f.head))
     // Place the tablet over the centre console, clear of the instruments.
-    let offset=if seat { v(0.493,-0.034,-depth) } else if s.view==DYNO || s.view==CUTAWAY { v((0.25+0.558*depth)*side,-0.098,-depth*0.819) }
+    let offset=if seat { v(0.493,-0.034,-depth) }
+        else if instrument_bay(s) { v((0.323+0.511*depth)*side,-0.112,-depth*0.572) }
+        else if s.view==DYNO { v((0.25+0.558*depth)*side,-0.098,-depth*0.819) }
         else { v(0.514*depth*side,-0.141,-depth) }
     let at=f.head.pos.add(body.mul_vec3(offset))
     let rot=body.mul(ry(if seat { -0.82 } else { -0.468*side })).mul(rx(-0.146))
@@ -100,6 +102,12 @@ fn inside_pad(at: math.Vec3) -> bool { at.x>=-0.052 && at.x<=1.052 && at.y>=-0.0
 fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
     let h=Hit {}
     let p=s.selected
+    if s.view==FLUID_BAY {
+        let at=if a.kind==bxr.abi.HAND_TRACKED_HAND { a.pinch } else { a.grip.pos }
+        let key=fluid_key(s,at,0.0)
+        if key.part!=NO_PART { return key }
+        return fluid_contact(s,at,0.0)
+    }
     if s.view==CUTAWAY {
         return touch_controls(s,if a.kind==bxr.abi.HAND_TRACKED_HAND { a.pinch } else { a.grip.pos },0.0)
     }
@@ -187,7 +195,7 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         at=c.focus.add(normal.scale(distance))
         yaw=std.f32.atan2(normal.x,normal.z)
         targetY=c.focus.y+clamp(face.y*0.55+0.17,-0.4,0.65)
-    } else if s.view==CUTAWAY {
+    } else if instrument_bay(s) {
         at=v(0.036,0.0,clamp(0.943*100.0/s.reach.to_f32(),0.802,1.25));targetY=1.476
     } else if s.view==DYNO {
         at=v(DIAL_X,0.0,DIAL_Z+clamp(0.587*100.0/s.reach.to_f32(),0.419,0.813))
@@ -327,7 +335,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.hold=h
             p.bezel=a.grip.relative(pad)
         }
-        if !test_bay && s.active!=0 && s.view!=YARD && s.view!=SURFACE && s.view!=CUTAWAY { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
+        if !test_bay && s.active!=0 && s.view!=YARD && s.view!=SURFACE && !instrument_bay(s) { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
         if j.leadHeld && p.hand==h && active && !over { trace_lead(mut j,c,a.aim.pos,a.aim.forward()) }
         let rayLength=if over { uv.z } else { minf(2.5,hit.distance) }
         point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)

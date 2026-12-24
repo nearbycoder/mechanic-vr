@@ -22,7 +22,19 @@ function doWork(a) {
     const { s } = a;
     if (s.nextStep === 'DYNO') return;
     const prev = s.nextStep;
-    if (prev === 'PIN') {
+    if (a.page === 'transfer') {
+      const m = a.sim.meter;
+      clickPrimary(a);
+      if (a.page === 'transfer') {
+        if (m[146]) {
+          for (let n = 0; n < 160 && m[133] < 0.96; n++) advance(a.sim, 0.04);
+          a.feedback();
+          clickPrimary(a);
+        }
+        for (let n = 0; n < 45 && (m[140] || !m[150]); n++) advance(a.sim, 0.1);
+        a.feedback();
+      }
+    } else if (prev === 'PIN') {
       clickPrimary(a);
       for (let i = 0; i < 3; i++) {
         a.act('lead:' + i);

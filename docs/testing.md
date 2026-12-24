@@ -8,7 +8,8 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | `npm test` | Compiled simulation, service controls, full teardowns, each type of fault, all 72 commissions, payments, migrations, direct contact, pose changes, both courses for all 18 vehicles and distribution checks |
 | `npm run test:browser` | Guided starter through invoice, reload between bolts, EV customization, exploded view, tools, throttle chart and presets, road controls, export, portrait and landscape touch controls |
 | `node --test tests/inspection.test.mjs` | Four-stroke kinematics, 178 cylinder, gearbox and EV channels, cutaway isolation, bank-specific repairs, measurements across saves and mesh reuse |
-| `npm run test:bench` | Bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
+| `node --test tests/fluids.test.mjs` | All 66 fluid circuits, wrong grade, overfill, air purge, cancellation, missing parts, save boundaries and flow consistency at three frame rates |
+| `npm run test:bench` | Physical coolant change, cylinder and gear checks, bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
 | `npm run test:drive` | Use the visible lane indicator and keyboard controls to get a clean time, check the save after reload and drive a motorcycle using multitouch in both orientations. |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
 | `npm run test:xr` | Three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Check bodywork, the physical throttle, two-handed steering, braking and tabletop recall. Exit back to flat mode. |

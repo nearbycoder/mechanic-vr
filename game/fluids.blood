@@ -1,0 +1,185 @@
+/// A closed-loop service machine. Partial transfers live in the machine
+/// until the operator closes the circuit. Leaving mid-service discards the
+/// uncommitted operation. A completed drain stays empty in the save.
+namespace mechanic
+
+const FLUID_BAY: u64=15
+const MIN_LEVEL: f32=0.97
+const MAX_LEVEL: f32=1.03
+const RELIEF: f32=1.18
+const VALVE_HANDLE: u64=222
+const JUG_HANDLE: u64=223
+const BLEED_HANDLE: u64=224
+const BOTTLE_RACK: u64=225
+
+struct Transfer {
+    component: u64=NO_PART
+    filling: bool=false
+    level: f32=0.0
+    start: f32=0.0
+    target: f32=0.0
+    bottle: u64=0
+    bad_mix: bool=false
+    valve: f32=0.0
+    neck: f32=0.0
+    set_valve: f32=0.0
+    set_neck: f32=0.0
+    drain: f32=0.0
+    flow: f32=0.0
+    catch: f32=0.0
+    strokes: u64=0
+    stroke: f32=0.0
+    time: f32=0.0
+    batch: bool=false
+    dose: f32=0.0
+}
+
+fn fluid_kind(p: u64) -> u64 {
+    if p==P_OIL { 0 } else if p==P_COOLANT { 1 } else if p==P_TRANS_OIL { 2 } else { 3 }
+}
+/// Fictional model capacities in millilitres, shared with the dipstick.
+fn capacity(id: u64,p: u64) -> u64 {
+    let bike=CAR_SHAPE[id]==SH_BIKE
+    if p==P_BRAKE_FLUID { return if bike { 310 } else { 540+(CAR_MASS[id]/100)*20 } }
+    if p==P_COOLANT { return if CAR_CYL[id]==0 { 9400+(CAR_HP[id]/50)*100 } else { 3500+CAR_CYL[id]*500+CAR_MASS[id]/200*100 } }
+    if p==P_TRANS_OIL { return 1200+CAR_GEARS[id]*300+CAR_MASS[id]/500*100 }
+    if bike { 1900+CAR_HP[id]/12*100 } else { 2200+CAR_CYL[id]*400+CAR_HP[id]/60*100 }
+}
+fn charge_level(health: u64) -> f32 {
+    if health<BAD { 0.194+0.011*health.to_f32() } else { 0.961+0.00039*health.to_f32() }
+}
+fn pump_count(p: u64) -> u64 { if p==P_BRAKE_FLUID { 4 } else if p==P_COOLANT { 2 } else { 0 } }
+fn in_band(t: Transfer) -> bool { t.level>=MIN_LEVEL-0.00001 && t.level<=MAX_LEVEL+0.00001 }
+fn stopped(t: Transfer) -> bool {
+    t.set_neck==0.0 && t.set_valve==0.0 && t.neck<0.012 && t.valve<0.012 && !t.batch
+}
+fn transfer_result(t: Transfer) -> u64 {
+    if !stopped(t) { return ERR_FLOW }
+    if !t.filling { return if t.level<=0.0 { ERR_OK } else { ERR_DRAIN } }
+    if t.bad_mix { return ERR_MIX }
+    if t.level<MIN_LEVEL-0.00001 { return ERR_LOW }
+    if !in_band(t) { return ERR_HIGH }
+    if t.strokes<pump_count(t.component) || t.stroke>0.0 { return ERR_AIR }
+    ERR_OK
+}
+
+fn start_service(mut s: Shop,mut r: Stand) -> u64 {
+    let p=s.selected
+    if p>=PARTS || PART_SYSTEM[p]!=SYS_FLUIDS || !fitted(s.vehicle,p) { return ERR_MISSING }
+    let d=s.parts[p]
+    if d.known!=1 && (d.health<BAD || s.mode==MYSTERY) { return ERR_INSPECT }
+    if PART_LIFT[p]>0 && s.lift==0 { return ERR_LIFT }
+    let filling=d.state==ON_BENCH
+    if filling {
+        if underneath(s,p)!=NO_PART { return ERR_MOUNT }
+    } else if obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
+    let e=check_tool(s,p,if filling { STEP_SEAT } else { STEP_PULL })
+    if e!=ERR_OK { return e }
+    let start=if filling { 0.0f32 } else { charge_level(d.health) }
+    let kind=if option(s,0) { fluid_kind(p) } else { 0u64 }
+    r=Stand { transfer:Transfer { component:p,filling,bottle:kind,level:start,start,target:capacity(s.vehicle,p).to_f32() } }
+    s.view=FLUID_BAY;s.focus=0;s.bench=0
+    ERR_OK
+}
+
+fn valve_control(mut t: Transfer,mode: u64,amount: u64) -> u64 {
+    if amount>100 || mode>3 { return ERR_INVALID }
+    if !t.filling && (mode==1 || mode==3) { return ERR_DRAIN }
+    t.batch=false
+    t.set_neck=0.0;t.set_valve=0.0
+    let n=amount.to_f32()/100.0
+    if mode==0 { t.set_valve=n }
+    if mode==1 { t.set_neck=n }
+    if mode>=2 && n>0.0 {
+        // A metering cartridge lets a seated player trim the level.
+        let delta=minf(n,0.05)
+        t.dose=clamp(t.level+(if mode==2 { -delta } else { delta }),0.0,RELIEF)
+        t.batch=true
+        if mode==2 { t.set_valve=0.41 } else { t.set_neck=0.64 }
+    }
+    ERR_OK
+}
+fn control_fluid(mut s: Shop,mut r: Stand,op: u64,a: u64,b: u64) -> u64 {
+    if op==DO_TRANSFER { return start_service(mut s,mut r) }
+    let p=s.selected
+    if s.view!=FLUID_BAY || p!=r.transfer.component { return ERR_INVALID }
+    if op==DO_VALVE { return valve_control(mut r.transfer,a,b) }
+    let t=r.transfer
+    if op==DO_CARTRIDGE && a<4 && t.filling {
+        if !stopped(t) { return ERR_FLOW }
+        r.transfer.bottle=a
+        return ERR_OK
+    }
+    if op==DO_BLEED {
+        if !t.filling || t.strokes>=pump_count(p) { return ERR_DONE }
+        if t.stroke>0.0 { return ERR_BUSY_PUMP }
+        let e=transfer_result(t)
+        if e!=ERR_AIR { return e }
+        r.transfer.stroke=0.44
+        r.transfer.strokes+=1
+        return ERR_OK
+    }
+    if op==DO_CLOSE_LINE {
+        let e=transfer_result(t)
+        if e!=ERR_OK { return e }
+        // Defer the irreversible steps until the final check succeeds.
+        let result=if t.filling { seat_part(mut s,p) } else { remove_part(mut s,p) }
+        if result!=ERR_OK { return result }
+        if t.filling { repaired(mut s,p,100) }
+        s.view=0;s.focus=0;s.bench=0;r=Stand {}
+        return ERR_OK
+    }
+    ERR_INVALID
+}
+
+fn flow_step(mut t: Transfer,dt: f32) {
+    t.time+=dt
+    t.valve=towards(t.valve,t.set_valve,8.3*dt)
+    t.neck=towards(t.neck,t.set_neck,4.9*dt)
+    t.stroke=maxf(0.0,t.stroke-dt)
+    // Pressure head falls with the square root of the remaining fluid.
+    // The jug only flows past its lip angle. Closing it takes time.
+    let head=std.f32.sqrt(t.level)
+    let viscosity=[0.91f32,1.12,0.75,1.04]
+    let out=t.valve*(0.158+0.428*head)*viscosity[fluid_kind(t.component)]
+    let aim=clamp((t.neck-0.43)/0.57,0.0,1.0)
+    let rate=if t.filling { (0.054*aim+0.312*aim*aim)*viscosity[t.bottle] } else { 0.0f32 }
+    let removal=minf(t.level,out*dt)
+    let charge=minf(RELIEF-t.level,rate*dt)
+    let next=clamp(t.level+charge-removal,0.0,RELIEF)
+    if t.batch && ((t.set_valve>0.0 && next<=t.dose) || (t.set_neck>0.0 && next>=t.dose)) {
+        if t.set_valve>0.0 { removal=maxf(0.0,t.level-t.dose) } else { charge=maxf(0.0,t.dose-t.level) }
+        next=t.dose;t.batch=false
+        t.valve=0.0;t.set_valve=0.0;t.set_neck=0.0;t.neck=0.0
+    }
+    t.drain=removal/dt;t.flow=charge/dt
+    t.catch+=removal
+    if charge>0.0 && t.bottle!=fluid_kind(t.component) { t.bad_mix=true }
+    t.level=next
+    if next<=0.0 { t.bad_mix=false }
+    if !in_band(t) || t.bad_mix { t.strokes=0;t.stroke=0.0 }
+    if (next<=0.0 && t.set_valve>0.0) || (next>=RELIEF && t.set_neck>0.0) {
+        t.batch=false;t.set_valve=0.0;t.set_neck=0.0
+    }
+}
+fn advance_transfer(mut t: Transfer,dt: f32) {
+    let left=minf(0.2,dt)
+    while left>0.0 {
+        let slice=minf(left,0.00833333)
+        flow_step(mut t,slice)
+        left-=slice
+    }
+}
+
+fn transfer_meter(t: Transfer,mut d: [f32]) {
+    d[130]=fluid_kind(t.component).to_f32();d[131]=if t.filling { 1.0 } else { 0.0 }
+    d[132]=t.target;d[133]=t.level;d[134]=t.valve;d[135]=t.neck
+    d[136]=t.bottle.to_f32();d[137]=if t.bad_mix { 1.0 } else { 0.0 }
+    d[138]=t.strokes.to_f32();d[139]=pump_count(t.component).to_f32();d[140]=t.stroke
+    d[141]=t.drain;d[142]=t.flow;d[143]=t.catch;d[144]=transfer_result(t).to_f32()
+    d[145]=t.set_valve;d[146]=t.set_neck
+    d[147]=MIN_LEVEL;d[148]=MAX_LEVEL;d[149]=t.start
+    d[150]=if stopped(t) { 1.0 } else { 0.0 }
+    d[151]=if in_band(t) { 1.0 } else { 0.0 }
+    d[152]=if t.batch { 1.0 } else { 0.0 }
+}

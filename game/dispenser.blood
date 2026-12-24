@@ -1,0 +1,346 @@
+/// Fluid change station. The front rail and handles can be operated by
+/// direct contact or by pointing. All controls return to rest on release.
+namespace mechanic
+
+const FLOW_DISPLAY: u64=62
+const FLOW_STRIP: u64=63
+const FLOW_LABEL: u64=64
+const SIGHT_GLASS: u64=65
+const FLOW_SIGN: u64=66
+const FLOW_PLATE: u64=67
+const FLOW_Z: f32=0.231
+const GAUGE_X: f32=-0.049
+const GAUGE_Z: f32=0.081
+const GAUGE_BOTTOM: f32=1.092
+const GAUGE_HEIGHT: f32=0.302
+const JUG_TINT: [u64;4]=[0xe49312u64,0x20be8a,0xd32945,0xdbaf59]
+const FLUIDS: [u64;4]=[0xed8b09u64,0x0ff8ae,0xc31531,0xffcb5c]
+
+struct Dispenser {
+    base: bxr.Entity=VOID
+    jug: bxr.Entity=VOID
+    cap: bxr.Entity=VOID
+    handle: bxr.Entity=VOID
+    pump: bxr.Entity=VOID
+    fill: bxr.Entity=VOID
+    top: bxr.Entity=VOID
+    waste: bxr.Entity=VOID
+    drain: bxr.Entity=VOID
+    stream: bxr.Entity=VOID
+    tap: bxr.Entity=VOID
+    rail: bxr.Entity=VOID
+    saddle: bxr.Entity=VOID
+    runner: bxr.Entity=VOID
+    cradle: bxr.Entity=VOID
+    feed: bxr.Entity=VOID
+    lamp: bxr.Entity=VOID
+    bubbles: [bxr.Entity;11]=[VOID;11]
+}
+
+fn valve_hub() -> math.Vec3 { v(-0.426,1.283,0.193) }
+fn reservoir_key() -> math.Vec3 { v(0.37,1.058,0.319) }
+fn fluid_contact(s: Shop,point: math.Vec3,depth: f32) -> Hit {
+    if (point.z-FLOW_Z).abs()>0.122 { return Hit {} }
+    let p=s.selected
+    let x=point.x
+    let y=point.y
+    let refill=s.parts[p].state==ON_BENCH
+    if x> -0.61 && x< -0.248 && y>=1.07 && y<=1.475 {
+        let percent=clamp((1.392-y)/0.215,0.0,1.0)*100.0
+        return Hit { part:(percent+0.5).to_u64(),bolt:VALVE_HANDLE,distance:depth,score:0.0 }
+    }
+    if refill && x>=0.243 && x<=0.654 && y>1.105 && y<1.936 {
+        let percent=clamp((y-1.282)/0.268,0.0,1.0)*100.0
+        return Hit { part:(percent+0.5).to_u64(),bolt:JUG_HANDLE,distance:depth,score:0.0 }
+    }
+    if refill && x>=0.088 && x<0.243 && y>1.13 && y<=1.403 && pump_count(p)>0 {
+        return Hit { part:p,bolt:BLEED_HANDLE,distance:depth,score:0.0 }
+    }
+    Hit {}
+}
+fn fluid_key(s: Shop,point: math.Vec3,depth: f32) -> Hit {
+    if s.parts[s.selected].state!=ON_BENCH { return Hit {} }
+    let key=rx(0.859).mul_vec3(point.sub(reservoir_key()))
+    if key.x.abs()>0.262 || key.y.abs()>0.06 || key.z.abs()>0.046 { return Hit {} }
+    let i=lowest(3,((key.x+0.262)/0.131).to_u64())
+    Hit { part:s.selected,bolt:BOTTLE_RACK+i,distance:depth,score:0.0 }
+}
+fn transfer_pick(s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    let normal=rx(-0.859).mul_vec3(math.Vec3.Z)
+    let dot=dir.dot(normal)
+    if dot.abs()>0.01 {
+        let d=reservoir_key().sub(from).dot(normal)/dot
+        if d>0.0 && d<18.0 {
+            let h=fluid_key(s,from.add(dir.scale(d)),d)
+            if h.part!=NO_PART { return h }
+        }
+    }
+    if dir.z.abs()<=0.015 { return Hit {} }
+    let d=(FLOW_Z-from.z)/dir.z
+    if d<=0.0 || d>18.0 { return Hit {} }
+    fluid_contact(s,from.add(dir.scale(d)),d)
+}
+
+fn jug_shell(mut w: bxr.World,mut a: Dispenser) {
+    // Origin at the lip. The neck swings over the funnel before the first
+    // liquid clears the rim. A molded opening leaves a real handle gap.
+    let group=branch(mut w,a.base)
+    a.jug=group
+    let c=v(0.102,-0.225,0.0)
+    a.cap=piece(mut w,group,SOFT,ENAMEL,WHITE,c,v(0.218,0.255,0.147))
+    soft(mut w,group,SATIN,GRAPHITE,v(0.102,-0.34,0.0),v(0.219,0.035,0.149))
+    soft(mut w,group,SATIN,GRAPHITE,v(0.102,-0.103,0.0),v(0.218,0.047,0.145))
+    let shoulder=v(0.047,-0.083,0.0)
+    soft(mut w,group,ENAMEL,GRAY,shoulder,v(0.116,0.064,0.129))
+    cylinder(mut w,group,SATIN,BLACK,v(0.0,-0.042,0.0),0.041,0.062)
+    for i in 0..4u64 {
+        cylinder(mut w,group,ALLOY,STEEL,v(0.0,-0.013-i.to_f32()*0.008,0.0),0.043,0.004)
+    }
+    cylinder(mut w,group,RUBBER,BLACK,v(0.0,-0.006,0.0),0.036,0.014)
+    band(mut w,group,MIRROR,STEEL,v(0.0,0.001,0.0),0.036)
+    let first=v(0.192,-0.205,0.0)
+    let joint=v(0.265,-0.182,0.0)
+    let top=v(0.265,-0.081,0.0)
+    let corner=v(0.193,-0.024,0.0)
+    for line in [[first,joint],[joint,top],[top,corner],[corner,v(0.114,-0.024,0.0)],[v(0.114,-0.024,0.0),v(0.082,-0.074,0.0)]] {
+        rod(mut w,group,SATIN,BLACK,line[0],line[1],0.019)
+        form(mut w,group,ORB,SATIN,BLACK,line[1],scale(0.019))
+    }
+    for k in 0..5u64 {
+        let y=-0.164+k.to_f32()*0.018
+        cylinder(mut w,group,RUBBER,GRAY,v(0.265,y,0.0),0.021,0.009)
+        box(mut w,group,MIRROR,STEEL,v(0.211,-0.208-k.to_f32()*0.019,0.0),v(0.008,0.004,0.082))
+    }
+    for z in [-1.0f32,1.0] {
+        label(mut w,group,FLOW_LABEL,v(0.102,-0.217,0.075*z),0.193,0.174,ry(if z>0.0 { 0.0 } else { 2.0*HALF }))
+        for j in 0..3u64 {
+            box(mut w,group,SATIN,BLACK,v(0.102,-0.305-j.to_f32()*0.008,0.074*z),v(0.179,0.004,0.004))
+        }
+    }
+    let rail=branch(mut w,a.base)
+    a.rail=rail
+    w.set_pos(rail,reservoir_key())
+    w.set_rot(rail,rx(-0.859))
+    soft(mut w,rail,ALLOY,GRAY,v(0.0,0.0,-0.027),v(0.553,0.128,0.054))
+    label(mut w,rail,FLOW_STRIP,v(0.0,0.0,0.002),0.524,0.101)
+}
+
+fn jug_support(mut w: bxr.World,mut a: Dispenser) {
+    // A counterweighted trolley carries the jug through its full stroke.
+    let group=a.base
+    soft(mut w,group,SATIN,GRAPHITE,v(0.604,1.445,-0.189),v(0.158,0.836,0.097))
+    for x in [0.555f32,0.653] {
+        cylinder(mut w,group,MIRROR,STEEL,v(x,1.456,-0.133),0.013,0.756)
+    }
+    for k in 0..22u64 {
+        box(mut w,group,ALLOY,STEEL,v(0.604,1.134+0.031*k.to_f32(),-0.139),v(0.044,0.011,0.017))
+    }
+    for y in [1.091f32,1.84] {
+        soft(mut w,group,ALLOY,GRAY,v(0.604,y,-0.147),v(0.173,0.068,0.107))
+        for x in [0.55f32,0.658] {
+            form(mut w,group,HEX,MIRROR,STEEL,v(x,y,-0.091),v(0.012,0.012,0.012),rx(HALF))
+        }
+    }
+    a.saddle=branch(mut w,group)
+    soft(mut w,a.saddle,ACCENT,WHITE,zero(),v(0.166,0.095,0.088))
+    soft(mut w,a.saddle,RUBBER,BLACK,v(0.0,0.0,0.044),v(0.118,0.054,0.037))
+    for k in 0..4u64 {
+        box(mut w,a.saddle,ENAMEL,AMBER,v(-0.036+k.to_f32()*0.024,0.0,0.063),v(0.011,0.037,0.002),rz(-0.408))
+    }
+    a.runner=piece(mut w,group,BOX,ALLOY,STEEL,zero(),scale(0.01))
+    a.feed=piece(mut w,group,BOX,RUBBER,BLACK,zero(),scale(0.01))
+    a.cradle=branch(mut w,group)
+    cylinder(mut w,a.cradle,MIRROR,STEEL,v(0.0,0.0,0.032),0.038,0.112,rx(HALF))
+    cylinder(mut w,a.cradle,ALLOY,GRAY,v(0.0,0.0,0.094),0.084,0.049,rx(HALF))
+    cylinder(mut w,a.cradle,RUBBER,BLACK,v(0.0,0.0,0.116),0.069,0.022,rx(HALF))
+    form(mut w,a.cradle,HEX,MIRROR,STEEL,v(0.0,0.0,0.134),v(0.045,0.024,0.045),rx(HALF))
+    for k in 0..8u64 {
+        let turn=k.to_f32()*TAU/8.0
+        cylinder(mut w,a.cradle,MIRROR,STEEL,v(0.059*sn(turn),0.059*cs(turn),0.128),0.006,0.008,rx(HALF))
+    }
+    soft(mut w,group,SATIN,BLACK,v(0.322,1.477,-0.205),v(0.371,0.267,0.038))
+    label(mut w,group,FLOW_PLATE,v(0.322,1.477,-0.185),0.337,0.223)
+}
+
+fn sight_tube(mut w: bxr.World,mut a: Dispenser) {
+    let group=a.base
+    let base=v(GAUGE_X,GAUGE_BOTTOM,GAUGE_Z)
+    let c=base.add(v(0.0,0.178,0.0))
+    cylinder(mut w,group,ALLOY,GRAY,base.add(v(0.0,-0.026,0.0)),0.104,0.054)
+    cylinder(mut w,group,MIRROR,STEEL,base.add(v(0.0,0.372,0.0)),0.096,0.028)
+    cylinder(mut w,group,SIGHT_GLASS,WHITE,c,0.083,0.362)
+    for x in [-1.0f32,1.0] {
+        for z in [-1.0f32,1.0] {
+            cylinder(mut w,group,MIRROR,STEEL,c.add(v(x*0.082,0.0,z*0.049)),0.004,0.394)
+            form(mut w,group,HEX,MIRROR,STEEL,c.add(v(x*0.082,0.211,z*0.049)),v(0.009,0.014,0.009))
+        }
+    }
+    for k in 0..23u64 {
+        let y=k.to_f32()*0.05*GAUGE_HEIGHT
+        let long=k%5==0
+        box(mut w,group,MARK,if k==20 { 0x38fd98 } else { WHITE },
+            base.add(v(-0.029,y,0.083)),v(if long { 0.047 } else { 0.023 },0.002,0.002))
+    }
+    for y in [MIN_LEVEL,MAX_LEVEL] {
+        band(mut w,group,GLOW,0x42eba1,base.add(v(0.0,y*GAUGE_HEIGHT,0.0)),0.085)
+    }
+    cylinder(mut w,group,ALLOY,STEEL,base.add(v(0.0,0.392,0.0)),0.032,0.044)
+    form(mut w,group,CONE,ACCENT,WHITE,base.add(v(0.0,0.422,0.0)),v(0.102,0.082,0.102),rx(2.0*HALF))
+    cylinder(mut w,group,RUBBER,BLACK,base.add(v(0.0,0.464,0.0)),0.098,0.003)
+    band(mut w,group,SATIN,RED,base.add(v(0.0,0.465,0.0)),0.102)
+    a.fill=piece(mut w,group,CYL,ENAMEL,WHITE,c,scale(0.01))
+    a.top=piece(mut w,group,CYL,MARK,WHITE,c,v(0.08,0.003,0.08))
+    a.stream=piece(mut w,group,CYL,ENAMEL,WHITE,c,scale(0.01))
+    for k in 0..a.bubbles.len() {
+        a.bubbles[k]=piece(mut w,group,ORB,MARK,0xfbf1c1,c,scale(0.004+0.001*(k%4).to_f32()))
+    }
+}
+
+fn valve_shell(mut w: bxr.World,mut a: Dispenser) {
+    let group=a.base
+    let hub=valve_hub()
+    soft(mut w,group,SATIN,GRAPHITE,v(hub.x,1.235,0.016),v(0.354,0.416,0.176))
+    cylinder(mut w,group,ALLOY,STEEL,hub.add(v(0.0,0.0,-0.066)),0.15,0.053,rx(HALF))
+    cylinder(mut w,group,SATIN,BLACK,hub.add(v(0.0,0.0,-0.036)),0.143,0.017,rx(HALF))
+    for k in 0..19u64 {
+        let a=(k.to_f32()-9.0)*0.114
+        let at=v(cs(a)*0.128,sn(a)*0.128,-0.021)
+        box(mut w,group,MARK,if k>12 { LIGHT } else { AMBER },hub.add(at),v(0.018,0.005,0.006),rz(a))
+    }
+    let knob=branch(mut w,group)
+    w.set_pos(knob,hub)
+    a.tap=knob
+    cylinder(mut w,knob,ALLOY,GRAY,zero(),0.053,0.059,rx(HALF))
+    cylinder(mut w,knob,ACCENT,WHITE,v(0.0,0.0,0.032),0.045,0.01,rx(HALF))
+    form(mut w,knob,HEX,MIRROR,STEEL,v(0.0,0.0,0.043),v(0.023,0.014,0.023),rx(HALF))
+    soft(mut w,knob,ALLOY,STEEL,v(0.077,0.0,0.011),v(0.126,0.024,0.021))
+    soft(mut w,knob,ENAMEL,RED,v(0.121,0.0,0.017),v(0.088,0.042,0.063))
+    cylinder(mut w,knob,RUBBER,BLACK,v(0.126,0.0,0.062),0.023,0.061,rx(HALF))
+    cylinder(mut w,knob,MARK,AMBER,v(0.126,0.0,0.094),0.016,0.006,rx(HALF))
+    label(mut w,group,FLOW_SIGN,v(-0.435,1.093,0.109),0.307,0.06)
+    let foot=v(-0.207,1.214,0.083)
+    rod(mut w,group,MIRROR,STEEL,foot,v(-0.335,1.214,0.083),0.023)
+    rod(mut w,group,ALLOY,STEEL,foot,foot.add(v(0.0,-0.046,0.0)),0.027)
+    form(mut w,group,HEX,MIRROR,BRASS,foot.add(v(0.0,-0.048,0.0)),v(0.034,0.024,0.034))
+    soft(mut w,group,ROUGH,BLACK,v(-0.215,1.054,0.089),v(0.136,0.066,0.234))
+    soft(mut w,group,MIRROR,STEEL,v(-0.215,1.081,0.089),v(0.14,0.016,0.235))
+    soft(mut w,group,RUBBER,BLACK,v(-0.215,1.089,0.089),v(0.119,0.009,0.204))
+    a.waste=piece(mut w,group,SOFT,ENAMEL,0x27140c,v(-0.215,1.094,0.089),v(0.11,0.003,0.191))
+    a.drain=piece(mut w,group,CYL,ENAMEL,0x25150b,v(-0.207,1.124,0.083),v(0.009,0.065,0.009))
+    wire(mut w,group,RUBBER,BLACK,v(GAUGE_X,1.066,GAUGE_Z),v(-0.485,1.081,-0.224),v(-0.359,1.294,-0.027),0.021)
+    let pump=branch(mut w,group)
+    a.pump=pump
+    w.set_pos(pump,v(0.155,1.038,0.178))
+    cylinder(mut w,pump,ALLOY,GRAY,v(0.0,0.027,0.0),0.071,0.053)
+    cylinder(mut w,pump,ENAMEL,RED,v(0.0,0.091,0.0),0.049,0.131)
+    cylinder(mut w,pump,MIRROR,STEEL,v(0.0,0.159,0.0),0.054,0.016)
+    for i in 0..4u64 {
+        band(mut w,pump,SATIN,BLACK,v(0.0,0.058+0.013*i.to_f32(),0.0),0.049)
+    }
+    wire(mut w,pump,RUBBER,BLACK,v(-0.038,0.077,0.0),v(-0.178,0.0,-0.12),v(-0.171,0.037,-0.097),0.013)
+    let handle=branch(mut w,pump)
+    a.handle=handle
+    cylinder(mut w,handle,MIRROR,STEEL,v(0.0,-0.07,0.0),0.016,0.149)
+    cylinder(mut w,handle,RUBBER,BLACK,zero(),0.028,0.147,rz(HALF))
+    cylinder(mut w,handle,ENAMEL,RED,zero(),0.029,0.106,rz(HALF))
+    for x in [-0.074f32,0.074] {
+        cylinder(mut w,handle,MIRROR,STEEL,v(x,0.0,0.0),0.029,0.008,rz(HALF))
+    }
+}
+
+fn make_transfer_bench(mut w: bxr.World,mut a: Dispenser,parent: bxr.Entity) {
+    let group=branch(mut w,parent)
+    a.base=group
+    let table=rack(mut w,group,v(0.0,0.0,-0.027),0.0,1.473)
+    soft(mut w,table,SATIN,BLACK,v(0.0,1.013,0.0),v(1.473,0.036,0.695))
+    box(mut w,table,ACCENT,WHITE,v(0.0,0.973,0.368),v(1.48,0.027,0.006))
+    for x in [-0.675f32,-0.136] {
+        cylinder(mut w,group,MIRROR,GRAY,v(x,1.431,-0.18),0.021,0.811)
+        cylinder(mut w,group,SATIN,BLACK,v(x,1.145,-0.18),0.037,0.231)
+    }
+    soft(mut w,group,SATIN,GRAPHITE,v(0.0,1.332,-0.267),v(1.425,0.624,0.058))
+    for i in 0..14u64 {
+        let x=i.to_f32()*0.094-0.642
+        box(mut w,group,RUBBER,BLACK,v(x,1.394,-0.237),v(0.012,0.429,0.009))
+    }
+    let monitor=v(-0.414,1.632,-0.071)
+    soft(mut w,group,RUBBER,BLACK,monitor,v(0.593,0.369,0.093))
+    label(mut w,group,FLOW_DISPLAY,monitor.add(v(0.0,0.0,0.048)),0.55,0.312)
+    a.lamp=piece(mut w,group,CYL,GLOW,AMBER,monitor.add(v(0.23,-0.165,0.046)),v(0.005,0.004,0.005),rx(HALF))
+    soft(mut w,group,ALLOY,STEEL,v(0.439,1.054,0.049),v(0.376,0.043,0.264))
+    soft(mut w,group,RUBBER,BLACK,v(0.439,1.073,0.049),v(0.359,0.009,0.247))
+    for x in [-0.613f32,0.606] {
+        box(mut w,group,ACCENT,WHITE,v(x,1.037,-0.155),v(0.169,0.012,0.022))
+    }
+    shadow(mut w,group,v(-0.023,1.034,0.09),1.487,0.612)
+    sight_tube(mut w,mut a)
+    jug_support(mut w,mut a)
+    jug_shell(mut w,mut a)
+    valve_shell(mut w,mut a)
+}
+
+fn move_transfer(mut w: bxr.World,mut a: Dispenser,parent: bxr.Entity,s: Shop,t: Transfer) {
+    if s.view!=FLUID_BAY {
+        if a.base!=VOID { w.despawn(a.base);a=Dispenser {} }
+        return
+    }
+    if a.base==VOID { make_transfer_bench(mut w,mut a,parent) }
+    let progress=smooth(clamp(t.neck/0.43,0.0,1.0))
+    let spout=v(blend(0.337,GAUGE_X,progress),blend(1.432,1.659,progress),blend(0.061,GAUGE_Z,progress))
+    w.set_pos(a.jug,spout)
+    let turn=rz(1.962*t.neck)
+    w.set_rot(a.jug,turn)
+    let pivot=spout.add(turn.mul_vec3(v(0.102,-0.225,0.0)))
+    let y=if t.filling { pivot.y } else { 1.191f32 }
+    let x=if t.filling { pivot.x } else { 0.441f32 }
+    let reach=maxf(0.01,0.598-x)
+    w.set_pos(a.saddle,v(0.604,y,-0.097))
+    w.set_pos(a.runner,v(x+reach*0.5,y,-0.141))
+    w.set_scale(a.runner,v(reach,0.062,0.038))
+    w.set_pos(a.feed,v(x+reach*0.5,y,-0.121))
+    w.set_scale(a.feed,v(reach,0.019,0.006))
+    w.set_pos(a.cradle,v(x,y,-0.14))
+    w.set_rot(a.cradle,turn)
+    w.set_color(a.cap,tint(JUG_TINT[t.bottle]))
+    w.set_shown(a.rail,t.filling)
+    w.set_shown(a.jug,t.filling)
+    w.set_shown(a.pump,t.filling && pump_count(t.component)>0)
+    w.set_pos(a.handle,v(0.0,0.264-0.083*sn(2.0*HALF*t.stroke/0.44),0.0))
+    w.set_rot(a.tap,rz((0.5-t.valve)*2.047))
+    w.set_color(a.lamp,tint(if transfer_result(t)==ERR_OK { 0x40ef99 } else { 0xff7020 }))
+    let h=t.level*GAUGE_HEIGHT
+    let good=FLUIDS[fluid_kind(t.component)]
+    let shade=if t.bad_mix { 0x804332u64 } else if t.filling { good } else { 0x593216u64 }
+    w.set_shown(a.fill,h>0.0001);w.set_shown(a.top,h>0.0001)
+    w.set_color(a.fill,tint(shade));w.set_color(a.top,tint(if t.bad_mix || !t.filling { 0x985623 } else { good }))
+    w.set_scale(a.fill,v(0.078,maxf(0.0001,h),0.078))
+    w.set_pos(a.fill,v(GAUGE_X,GAUGE_BOTTOM+h*0.5,GAUGE_Z))
+    w.set_pos(a.top,v(GAUGE_X,GAUGE_BOTTOM+h,GAUGE_Z))
+    w.set_shown(a.stream,t.flow>0.0001)
+    w.set_shown(a.drain,t.drain>0.0001)
+    w.set_shown(a.waste,t.catch>0.0)
+    if t.drain>0.0 {
+        let r=(0.003+0.017*std.f32.sqrt(t.drain))*(1.0+0.091*sn(t.time*37.0))
+        w.set_scale(a.drain,v(r,0.066,r));w.set_color(a.drain,tint(shade))
+        w.set_color(a.waste,tint(shade))
+    }
+    if t.flow>0.0 {
+        let r=(0.0017+0.017*std.f32.sqrt(t.flow))*(1.0+0.089*sn(t.time*23.0))
+        w.set_pos(a.stream,v(spout.x,spout.y-0.053,spout.z))
+        w.set_scale(a.stream,v(r,0.108,r))
+        w.set_color(a.stream,tint(FLUIDS[t.bottle]))
+    }
+    let trapped=t.strokes<pump_count(t.component) || t.stroke>0.0
+    for k in 0..a.bubbles.len() {
+        let show=t.filling && h>0.02 && (trapped || t.flow>0.0)
+        w.set_shown(a.bubbles[k],show)
+        if show {
+            let dot=k.to_f32()
+            let age=t.time*(0.31+0.08*(k%4).to_f32())+dot*0.698
+            let phase=age-std.f32.floor(age)
+            let x=0.046*sn(dot*22.6+0.2*sn(phase*13.0))
+            let z=std.f32.sqrt(0.078*0.078-x*x)
+            w.set_pos(a.bubbles[k],v(GAUGE_X+x,GAUGE_BOTTOM+phase*h,GAUGE_Z+z))
+        }
+    }
+}

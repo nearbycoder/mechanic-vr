@@ -178,5 +178,23 @@
       },
       "seconds": 7
     }
+  },
+  {
+    "name": "drain",
+    "args": {
+      "caption": {
+        "description": "Close-up isolated mechanical foley of used oil draining from a small pipe into an oil catch pan. Continuous thin wet stream and light splatter with gurgle, soft metal resonance. Dry workshop recording. No voices, music or additional sounds."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "plunger",
+    "args": {
+      "caption": {
+        "description": "Clean isolated foley of a single short hand pump stroke, rubber plunger with an air puff and small hollow spring clunk as the pump returns to rest. High detail, near, dry, one action. No voices or music."
+      },
+      "seconds": 2
+    }
   }
 ]

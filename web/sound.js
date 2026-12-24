@@ -22,6 +22,8 @@ const loops = {
   six: [3.339042, 7.57625, 0.256],
   asphalt: [0.486312, 6.698396],
   gravel: [3.735021, 6.769958],
+  fluid: [0.27, 3.79],
+  drain: [0.17, 4.88],
 };
 const driveSample = (car) =>
   car.electric
@@ -180,15 +182,17 @@ export class GarageAudio {
     const finishing = event === 'ok' || event === 'tool';
     const rig = this.a.s.view === 14;
     const name =
-      event === 'shift'
-        ? 'shift'
-        : rig && event === 'TEST' && tool === 20
-          ? 'airline'
-          : event === 'error'
-            ? 'meter'
-            : finishing
-              ? 'metal'
-              : work[tool] || 'metal';
+      event === 'plunger'
+        ? 'plunger'
+        : event === 'shift'
+          ? 'shift'
+          : rig && event === 'TEST' && tool === 20
+            ? 'airline'
+            : event === 'error'
+              ? 'meter'
+              : finishing
+                ? 'metal'
+                : work[tool] || 'metal';
     if (!this.cache[name]) this.preload([name]);
     const request = performance.now();
     const choice = starts[name] || [0];
@@ -196,7 +200,12 @@ export class GarageAudio {
     if (!(await this.cache[name]) || performance.now() - request > 450) return;
     const section = this.a.sweep?.last ?? -1;
     const at = this.a.s.view === 13 && section >= 0 ? 16 + section * 3 : 16;
-    const location = rig ? [-0.14, 1.32, 0.04] : Array.from(this.a.sim.meter.subarray(at, at + 3));
+    const location =
+      this.a.s.view === 15
+        ? [0.15, 1.284, 0.16]
+        : rig
+          ? [-0.14, 1.32, 0.04]
+          : Array.from(this.a.sim.meter.subarray(at, at + 3));
     const pitch = event === 'error' ? 0.659 : finishing ? 1.16 : 1 + ((this.counter % 3) - 1) * 0.052;
     const seconds = finishing ? 0.29 : clampTime(name, ms);
     this.spawn(
@@ -266,6 +275,28 @@ export class GarageAudio {
       this.slipAt = t + 0.59;
     }
   }
+  transfer(t, m) {
+    const active = this.volume > 0 && this.a.s.view === 15;
+    if (active && !this.cache.drain) this.preload(['drain', 'plunger', 'fluid']);
+    const name = active && (m[141] > 0.002 ? 'drain' : m[142] > 0.002 ? 'fluid' : null);
+    if (this.line && this.line.name !== name) {
+      this.stop(this.line);
+      this.line = null;
+    }
+    if (!name || !this.buf[name]) return;
+    const drain = name === 'drain';
+    if (!this.line)
+      this.line = this.spawn(
+        name,
+        0.26,
+        loops[name][0],
+        drain ? [-0.214, 1.123, 0.11] : [-0.049, 1.591, 0.081],
+        true,
+      );
+    const flow = Math.sqrt(drain ? m[141] : m[142]);
+    this.line.source.playbackRate.setTargetAtTime(0.77 + 0.44 * flow, t, 0.055);
+    this.line.level.gain.setTargetAtTime((drain ? 0.85 : 0.47) * flow, t, 0.081);
+  }
   frame(cam) {
     const { ac: c, a } = this;
     if (!c) return;
@@ -273,6 +304,7 @@ export class GarageAudio {
       listen = c.listener;
     const t = c.currentTime;
     this.motors(t, m);
+    this.transfer(t, m);
     if (!this.volume) return;
     if (a.s.view === 14) {
       if (!this.cache.airline) this.preload(['airline', 'shift', 'crank']);

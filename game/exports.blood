@@ -105,7 +105,7 @@ pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
 pub fn shop_action(h: u64,op: u32,a: u32,b: u32,c: u32) -> u32 {
     let (lease, s) = open(h)
     let result=action(mut s.game.shop,mut s.game.stand,op.to_u64(),a.to_u64(),b.to_u64(),c.to_u64())
-    if op.to_u64()!=DO_FUEL && op.to_u64()!=DO_HANDWHEEL {
+    if op.to_u64()!=DO_FUEL && op.to_u64()!=DO_HANDWHEEL && op.to_u64()!=DO_VALVE {
         if result==ERR_OK { animate(mut s.game,op.to_u64(),a.to_u64()) }
         s.game.shop.serial+=1
     }
@@ -133,7 +133,7 @@ pub fn shop_restore(h: u64, data: [u32]) -> u32 {
     let (lease,s)=open(h)
     save.today=s.game.shop.today
     save.serial=s.game.shop.serial+1
-    if save.view==DYNO || save.view==TRACK || save.view==SURFACE || save.view==CUTAWAY { save.view=0 }
+    if save.view==DYNO || save.view==TRACK || save.view==SURFACE || instrument_bay(save) { save.view=0;save.bench=0;save.focus=0 }
     s.game.shop=move save
     s.game.stand=Stand {}
     close(move lease,move s)
@@ -157,6 +157,9 @@ pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
     scene(s.game,mut data)
     if data.len()>=160 && s.game.shop.view==CUTAWAY {
         rig_meter(s.game.shop,s.game.stand.rig,mut data)
+    }
+    if data.len()>=160 && s.game.shop.view==FLUID_BAY {
+        transfer_meter(s.game.stand.transfer,mut data)
     }
     if data.len()>=26 && s.game.shop.view==DYNO {
         let r=s.game.stand

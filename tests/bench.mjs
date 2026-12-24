@@ -9,7 +9,7 @@ import { parts, prerequisites, partId, pinIndex, toolId, sockets } from '../web/
 import { key } from '../web/simulation.js';
 
 mkdirSync('.work/shots', { recursive: true });
-async function prepare(selected) {
+async function prepare(selected, remove = true) {
   const sim = await game();
   const { s } = sim;
   sim.require('ACCEPT', 1, 0);
@@ -30,6 +30,7 @@ async function prepare(selected) {
         sim.require('REMOVE', i);
       }
       sim.require('ASSIST', 1);
+      if (p === selected && !remove) return;
       sim.require('PULL');
     }
     strip(selected);
@@ -44,8 +45,8 @@ async function bench({ page: p, url }) {
       .first()
       .click();
   const snap = (name) => p.screenshot({ path: '.work/shots/bench-' + name + '.png' });
-  async function load(part) {
-    const order = await prepare(part);
+  async function load(part, remove = true) {
+    const order = await prepare(part, remove);
     await p.goto(url);
     await p.evaluate(
       ({ key, save }) => {
@@ -96,6 +97,71 @@ async function bench({ page: p, url }) {
       { points, view, selected },
     );
   }
+  await load(partId.coolant, false);
+  await click('transfer');
+  const meter = p.locator('.rig-meter');
+  await meter.getByText('Open drain').waitFor();
+  const [knob, open, jug, up, button, wrong, right] = await project(
+    [
+      [-0.361, 1.39, 0.231],
+      [-0.37, 1.163, 0.231],
+      [0.49, 1.265, 0.231],
+      [0.41, 1.566, 0.231],
+      [0.155, 1.297, 0.231],
+      [0.1735, 1.058, 0.319],
+      [0.3045, 1.058, 0.319],
+    ],
+    15,
+    partId.coolant,
+  );
+  await p.mouse.move(...knob);
+  await p.mouse.down();
+  await p.mouse.move(...open, { steps: 5 });
+  await meter.getByText('Draining').waitFor();
+  await snap('drain');
+  await meter.getByText('Circuit empty').waitFor();
+  await p.mouse.up();
+  await click('seal');
+  await p.reload();
+  await p.locator('#hud').waitFor();
+  await click('transfer');
+  await meter.getByText('Below target').waitFor();
+  await p.mouse.click(...wrong);
+  await meter.getByText('Check grade').waitFor();
+  await p.mouse.click(...right);
+  await meter.getByText('Below target').waitFor();
+  await p.mouse.move(...jug);
+  await p.mouse.down();
+  await p.mouse.move(...up, { steps: 7 });
+  await meter.getByText('Pouring').waitFor();
+  await p.waitForTimeout(970);
+  await snap('pour');
+  await p.waitForFunction(() => parseFloat(document.querySelector('.rig-meter b').textContent) > 90);
+  await p.mouse.up();
+  const settled = () =>
+    p.waitForFunction(() =>
+      /Bleed air|Below target|Overfilled/.test(document.querySelector('.rig-meter span')?.textContent),
+    );
+  await settled();
+  for (let k = 0; k < 6; k++) {
+    const status = await meter.locator('span').first().textContent();
+    if (status.startsWith('Bleed')) break;
+    await click(status === 'Overfilled' ? 'flow:2:5' : 'flow:3:5');
+    await p.waitForTimeout(1100);
+    await settled();
+  }
+  await meter.getByText('Bleed air · 0/2').waitFor();
+  await p.mouse.click(...button);
+  await meter.getByText('Bleed air · 1/2').waitFor();
+  await p.waitForTimeout(570);
+  await p.mouse.click(...button);
+  await meter.getByText('Ready to seal').waitFor();
+  await snap('purge');
+  await click('seal');
+  await p.locator('[data-do="service:SEAT"]').waitFor();
+  console.log(
+    'Drained coolant, reloaded empty, matched cartridge, poured and bled through direct world controls',
+  );
   await load();
   await click('rig:0');
   await p.locator('.rig-meter').waitFor();
