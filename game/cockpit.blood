@@ -6,6 +6,7 @@ struct Cockpit {
     root: bxr.Entity=VOID
     steering: bxr.Entity=VOID
     shift: bxr.Entity=VOID
+    caps: [bxr.Entity;2]=[VOID;2]
 }
 
 fn in_seat(s: Shop,vr: bool) -> bool {
@@ -33,12 +34,24 @@ fn dial(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,bike: bool) {
     soft(mut w,p,SATIN,BLACK,at.add(rot.mul_vec3(v(0.0,height*0.59,0.052))),v(width+0.04,0.018,0.115),rot)
 }
 
+/// Two round buttons light up on the dash once a run is over.
+fn dash_caps(mut w: bxr.World,shell: bxr.Entity,mut rig: Cockpit,b: Body) {
+    let place=Automobile {}
+    for i in 0..2u64 {
+        let at=dash_at(place,b,i)
+        let q=rx(-1.05)
+        cylinder(mut w,shell,MIRROR,STEEL,at.add(v(0.0,-0.006,0.004)),0.037,0.016,q)
+        rig.caps[i]=piece(mut w,shell,CYL,GLOW,if i==0 { 0x24d27a } else { AMBER },at,v(0.03,0.018,0.03),q)
+    }
+}
+
 fn driver_station(mut w: bxr.World,parent: bxr.Entity,b: Body) -> Cockpit {
     let shell=branch(mut w,parent)
     let hub=branch(mut w,shell)
     let shift=branch(mut w,shell)
     let rig=Cockpit { root:shell,steering:hub,shift }
     let eye=seat_point(b)
+    dash_caps(mut w,shell,mut rig,b)
     if b.bike {
         dial(mut w,shell,v(0.0,1.131,b.axle-0.294),true)
         let at=v(0.0,1.032,b.axle-0.284)
@@ -118,7 +131,8 @@ fn update_cockpit(mut w: bxr.World,mut c: Automobile,b: Body,s: Shop,r: Stand,vr
     w.set_shown(c.pilot.root,inside)
     if !b.bike { w.set_shown(c.exterior,!inside) }
     if !inside { return }
-    let q=if b.bike { ry(-r.turn*0.133) } else { rx(-1.173).mul(ry(-r.turn*1.498)) }
+    for i in 0..2u64 { w.set_shown(c.pilot.caps[i],r.done!=0) }
+    let q=if b.bike { ry(-r.turn*0.62) } else { rx(-1.173).mul(ry(-r.turn*1.498)) }
     w.set_rot(c.pilot.steering,q)
     if !b.bike {
         w.set_rot(c.pilot.shift,rz((r.gear.to_f32()-3.0)*0.076).mul(rx(if r.gear%2==1 { 0.136 } else { -0.136 })))

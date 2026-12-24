@@ -35,6 +35,17 @@ const write = (g, text, x, y, font, color, max, align = 'left') => {
   g.fillText(text, x, y, max);
 };
 
+const star = (g, x, y, r, color) => {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2,
+      k = i % 2 ? r * 0.44 : r;
+    g.lineTo(x + k * Math.cos(a), y + k * Math.sin(a));
+  }
+  g.fill();
+};
+
 export class Cards {
   constructor(r) {
     this.r = r;
@@ -130,6 +141,87 @@ export class Cards {
       write(g, o.locked ? o.lock : 'PAYS', 24, h - 62, face(23, 800), '#5c626c', w - 48);
       if (!o.locked) write(g, money(o.pay), 24, h - 22, face(45, 800), '#0d7a45', w - 48);
       if (!o.locked) write(g, o.level, w - 24, h - 24, face(23), '#5c626c', 170, 'right');
+    });
+  }
+  /** A suspect: what it would have done, and the stamp once it is cleared. */
+  suspect(i, o) {
+    this.put(55 + i, 400, 516, 'suspect' + JSON.stringify(o), (g, w, h) => {
+      g.fillStyle = o.out ? '#c9c4b8' : '#f7f3e8';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#1c5f8a';
+      g.fillRect(0, 0, w, 14);
+      write(g, 'SUSPECT ' + 'ABC'[i], 24, 82, face(24, 800), '#1c5f8a', w - 48);
+      g.font = face(41, 800);
+      const name = wrap(g, o.name, w - 48, 2);
+      name.forEach((row, k) => write(g, row, 24, 134 + k * 44, face(41, 800), '#14181f', w - 48));
+      const top = 134 + (name.length - 1) * 44 + 24;
+      g.fillStyle = '#d5cfc0';
+      g.fillRect(24, top, w - 48, 2);
+      write(g, 'IF IT FAILED', 24, top + 42, face(21, 800), '#5c626c', w - 48);
+      g.font = face(33, 500);
+      wrap(g, o.sign, w - 48, 5).forEach((row, k) =>
+        write(g, row, 24, top + 86 + k * 42, face(33, 500), '#242a33', w - 48),
+      );
+      if (!o.out) return;
+      g.save();
+      g.translate(w / 2, h - 92);
+      g.rotate(-0.13);
+      g.strokeStyle = '#b3142b';
+      g.lineWidth = 7;
+      g.strokeRect(-168, -44, 336, 82);
+      write(g, 'RULED OUT', 0, 16, face(48, 800), '#b3142b', 320, 'center');
+      g.restore();
+    });
+  }
+  /** A choice of what to do with the car next. */
+  ticket(i, o) {
+    this.put(55 + i, 400, 516, 'ticket' + JSON.stringify(o), (g, w, h) => {
+      g.fillStyle = '#f7f3e8';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = o.tone;
+      g.fillRect(0, 0, w, 104);
+      write(g, o.head, 24, 84, face(32, 800), '#ffffff', w - 48);
+      g.font = face(46, 800);
+      wrap(g, o.title, w - 48, 2).forEach((row, k) =>
+        write(g, row, 24, 174 + k * 50, face(46, 800), '#14181f', w - 48),
+      );
+      g.font = face(32, 500);
+      wrap(g, o.text, w - 48, 3).forEach((row, k) =>
+        write(g, row, 24, 290 + k * 42, face(32, 500), '#242a33', w - 48),
+      );
+      write(g, o.foot, 24, h - 34, face(o.foot.length > 9 ? 29 : 52, 800), o.tone, w - 48);
+    });
+  }
+  /** The bill, on the instructor's card. */
+  receipt(o) {
+    this.put(51, 820, 410, 'bill' + JSON.stringify(o), (g, w, h) => {
+      round(g, 0, 0, w, h, 34, 'rgba(12,15,21,.95)');
+      write(g, 'PAID  ·  ' + o.name.toUpperCase(), 44, 62, face(25, 800), '#9fdcf5', w - 330);
+      write(g, o.pay, 40, 152, face(92, 800), '#5dffa9', 400);
+      o.lines.slice(0, 4).forEach(([a, b], i) => {
+        write(g, a, 44, 206 + i * 38, face(28, 500), '#c4ceda', 260);
+        write(g, b, 420, 206 + i * 38, face(28, 700), '#ffffff', 130, 'right');
+      });
+      if (o.stars)
+        ['Right call', 'Clean work', 'Road proven'].forEach((name, i) => {
+          const y = 104 + i * 66;
+          star(g, 506, y, 25, o.stars[i] ? '#ffc53b' : '#303947');
+          write(g, name, 546, y + 11, face(31, 700), o.stars[i] ? '#ffffff' : '#8391a3', 240);
+        });
+      if (o.streak > 1) write(g, o.streak + ' clean in a row', 546, 300, face(27, 700), '#ffc53b', 240);
+      write(g, o.rank, 44, h - 46, face(27, 800), o.up ? '#ffc53b' : '#ffffff', 380);
+      if (o.next) write(g, o.next, w - 44, h - 46, face(24, 500), '#9fb0c4', 370, 'right');
+      round(g, 44, h - 30, w - 88, 10, 5, '#2a323e');
+      round(g, 44, h - 30, Math.max(10, (w - 88) * o.share), 10, 5, o.up ? '#ffc53b' : '#54cdf5');
+    });
+  }
+  /** The plate beside the ignition key. */
+  plate() {
+    this.put(59, 384, 130, 'key', (g, w, h) => {
+      g.fillStyle = '#1a1e25';
+      g.fillRect(0, 0, w, h);
+      write(g, 'IGN', 30, 84, face(52, 800), '#ffc65c', 190);
+      write(g, 'REV', w - 30, 84, face(52, 800), '#ff6b73', 130, 'right');
     });
   }
   bar() {

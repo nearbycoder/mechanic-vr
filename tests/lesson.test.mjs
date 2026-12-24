@@ -23,6 +23,7 @@ test('the instructor has words for every situation, in short sentences', () => {
   for (const [, id] of coach.matchAll(/\bat\('([\w.]+)'/g)) if (id !== 'none') assert.ok(lines[id], id);
   for (const kind of ['pliers', 'driver', 'torque', 'ratchet']) assert.ok(lines[kind + '.take']);
   for (const kind of ['gauge', 'meter']) assert.ok(lines[kind + '.take']);
+  for (const step of ['sand', 'spray', 'polish', 'weld']) assert.ok(lines['body.' + step]);
   for (const id of lesson) assert.ok(lines[id], id);
   for (const [id, line] of Object.entries(lines)) {
     for (const text of [line.text, line.hand ?? ''])

@@ -11,6 +11,7 @@ const LAMP_HAZE: u64=55
 
 struct Lamps {
     state: u64=255
+    volts: f32=1.0
     spill: bxr.Entity=VOID
 }
 fn light_stock(mut w: bxr.World) {
@@ -38,9 +39,9 @@ fn light_switch(mut w: bxr.World,mut lamps: Lamps,s: Shop,r: Stand) {
     let tail=[0.117f32,0.397,1.131,6.8]
     let low=[0.202f32,0.788,4.283,4.283]
     let haze=[0.0f32,0.066,0.31,0.31]
-    w.update_material(mat(TAIL),bxr.Material { shade:0,color:scale(tail[level]) })
-    w.update_material(mat(HEAD),bxr.Material { shade:0,color:scale(low[level]) })
-    w.update_material(mat(LAMP_HAZE),decal(5,haze[level],bxr.abi.MATF_ADDITIVE|bxr.abi.MATF_NO_DEPTH_WRITE))
+    w.update_material(mat(TAIL),bxr.Material { shade:0,color:scale(tail[level]*lamps.volts) })
+    w.update_material(mat(HEAD),bxr.Material { shade:0,color:scale(low[level]*lamps.volts) })
+    w.update_material(mat(LAMP_HAZE),decal(5,minf(1.0,haze[level]*lamps.volts),bxr.abi.MATF_ADDITIVE|bxr.abi.MATF_NO_DEPTH_WRITE))
     w.set_shown(lamps.spill,level==3)
 }
 

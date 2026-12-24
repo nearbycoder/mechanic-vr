@@ -188,6 +188,34 @@ function partList(s, i) {
           : '',
   );
 }
+/** The starter key, and what the engine gave away when it was last turned. */
+function keyRow(a) {
+  const told = a.cases?.sound;
+  return btn('Turn the key', 'key', 'wrench', told ? told[0] : 'Listen');
+}
+/** Three parts that could explain the complaint, each with its own sign. */
+function suspectRows(a) {
+  const { question } = a.cases ?? {};
+  if (!question) return [];
+  const told = a.cases.sound;
+  return [
+    title('Which one is it?', told ? told[0] : ''),
+    note(told ? told[1] : 'Turn the key and listen, then make your call.'),
+    ...a.cases
+      .cards()
+      .map((card, i) =>
+        btn(
+          card.name,
+          'suspect:' + i,
+          'search',
+          card.out ? 'Ruled out' : '',
+          card.out ? 'ok' : '',
+          card.sign,
+        ),
+      ),
+    keyRow(a),
+  ];
+}
 function workRows(a, manual = false) {
   const { s } = a;
   const rows = [];
@@ -218,6 +246,7 @@ function workRows(a, manual = false) {
     return [
       title('Investigation', '+' + money(Math.max(0, 240 - 15 * s.tests))),
       note(hint(s, step)),
+      ...suspectRows(a),
       primary('Inspect components', 'page:catalog', 'search'),
       row('Tests performed', s.tests),
       ...s.parts.flatMap((x, i) => (x.known === 1 && x.health ? [partList(s, i)] : [])),
@@ -234,6 +263,7 @@ function workRows(a, manual = false) {
     rows.push(
       title(dyno ? 'Verification' : 'Road test', s.hp + ' hp'),
       note(hint(s, step)),
+      dyno && keyRow(a),
       primary(
         dyno ? 'Start dynamometer' : 'Choose a course',
         dyno ? 'dyno' : 'page:course',
@@ -261,6 +291,15 @@ function workRows(a, manual = false) {
     if (personal) rows.push(btn('Sell vehicle', 'finish:0', 'cash'));
     return rows;
   }
+  // The player makes the call. The work order only names the part once they
+  // have, or when they ask for the test to be done.
+  const doubt = !manual && step === 'TEST' && suspectRows(a);
+  if (doubt?.length)
+    return [
+      ...doubt,
+      primary('Test it for me', 'service:' + step),
+      link('View test procedure', 'page:method', 'help'),
+    ];
   if (!manual && p !== s.selected) return [primary('Locate ' + label(s, p), 'guide', 'focus')];
   const moving = step === 'TIGHTEN' || step === 'REMOVE',
     test = step === 'TEST',
@@ -268,6 +307,7 @@ function workRows(a, manual = false) {
     tire = step === 'BALANCE';
   const equip = id !== s.tool && !(step === 'REMOVE' && s.tool === toolId.impact && id === toolId.ratchet);
   const reserve = step === 'REPLACE' && !d.stock && s.mode !== 1;
+  if (!manual && step === 'SCAN') rows.push(keyRow(a));
   if (!manual && step !== 'SCAN')
     rows.push(
       title('Next operation', part?.code && d.known === 2 ? part.code : systems[part.system]),
@@ -692,7 +732,7 @@ export function screen(a) {
   if (page === 'service' && s.active) {
     return card(head(s), nextTitle(s), [
       s.mode === 4 && bar('Time left', 1 - s.seconds / s.limit, duration(s.limit - s.seconds), 'time'),
-      (!s.scanned || s.mode === 3 || s.mode === 5) && cue(complaint(s)),
+      (!s.scanned || s.mode === 3 || s.mode === 5 || a.cases?.question) && cue(complaint(s)),
       s.scanned &&
         s.mode !== 3 &&
         s.mode !== 5 &&
@@ -1724,7 +1764,16 @@ export function screen(a) {
         ),
         s.award &&
           note('Manufacturer medal earned. Your payment includes a ' + money(s.award) + ' award.', 'ok'),
+        ...(a.bill?.stars >= 0 && !a.bill.free
+          ? [
+              ['Right call', a.bill.call],
+              ['Clean work', a.bill.clean],
+              ['Road proven', a.bill.road],
+            ].map(([text, done]) => row(text, done ? '★' : '☆', done ? 'ok' : ''))
+          : []),
         row('Payment', money(s.nextPay), 'ok'),
+        a.bill?.bonus > 0 && row('Of that, first-test bonus', money(a.bill.bonus), 'ok'),
+        a.bill?.tip > 0 && row('Of that, road test tip', money(a.bill.tip), 'ok'),
         row('Costs', money(s.costs)),
         row('Net change', money(s.nextPay - s.costs)),
         row('Experience', '+' + s.nextXp + ' XP'),

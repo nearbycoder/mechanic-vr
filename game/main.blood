@@ -6,6 +6,8 @@ pub struct Game {
     listing: Shop=Shop {}
     inspecting: bool=false
     stand: Stand=Stand {}
+    motor: Ignition=Ignition {}
+    rival: Rival=Rival {}
     rollers: Rollers=Rollers {}
     lab: Inspection=Inspection {}
     dispenser: Dispenser=Dispenser {}
@@ -48,6 +50,12 @@ fn finishes(mut w: bxr.World,s: Shop) {
 pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     g.age+=f.dt
     tick(mut g.shop,mut g.stand,f.dt)
+    run_rival(mut g.rival,mut g.shop,g.stand,f.dt)
+    if g.pilots.len()>0 && g.pilots[0].cell.on {
+        g.motor.want=g.pilots[0].cell.key
+        g.motor.rev=if g.pilots[0].cell.held[REV] { 1.0 } else { 0.0 }
+    }
+    run_ignition(mut g.motor,g.shop,f.dt)
     if f.view_count==0 { return }
     if !g.ready {
         mesh_stock(mut w)
@@ -78,6 +86,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         if dirty { finishes(mut w,scene) }
         arrange_bay(mut w,g,scene)
     }
+    if !g.inspecting { rock_car(mut w,mut g.car,scene,g.motor) }
     if vr || (entered && g.pilots.len()>0) {
         bay_walls(mut g.pilots[0],w,g.bay,g.car,scene)
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
@@ -87,6 +96,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     move_transfer(mut w,mut g.dispenser,g.bay.room,scene,g.stand.transfer)
     run_meter(mut w,mut g.meterShell,g.bay.room,scene,g.stand.dmm,f.dt)
     run_course(mut w,mut g.road,g.bay.panorama,scene,g.stand,dirty,vr)
+    draw_rival(mut w,mut g.rival,g.road.road,scene,g.stand,b,vr)
     coating_passes(mut w,mut g.passes,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)
     cycle_machines(mut w,g,scene)

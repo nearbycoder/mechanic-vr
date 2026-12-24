@@ -25,6 +25,10 @@ const AIM_SPOT: u64=18
 const AIM_ARM: u64=19
 const AIM_HEIGHT: u64=20
 const AIM_WHEEL: u64=21
+const AIM_KEY: u64=22
+const AIM_RIM: u64=23
+const AIM_DASH: u64=24
+const AIM_PASS: u64=25
 
 const SHOW_GRAB: u64=1
 const SHOW_LOOSEN: u64=2
@@ -38,6 +42,7 @@ const SHOW_TOUCH: u64=9
 const SHOW_SQUEEZE: u64=10
 const SHOW_SLIDE: u64=11
 const SHOW_STRETCH: u64=12
+const SHOW_TWIST: u64=13
 const DOTS: u64=11
 
 struct Coach {
@@ -85,6 +90,7 @@ fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
         if i!=NO_PART { return slot_handle(cell,i) }
     }
     if kind==AIM_BOLT && c.fastener<6 { return c.marks[c.fastener] }
+    if kind==AIM_PART && q>=P_RAIL { return locate(c,pass_point(profile(c.model),q,if q==P_DETAIL { 1 } else { 0 })) }
     if kind==AIM_BOLT || kind==AIM_PART { return c.focus.add(c.aim.scale(c.parts[q].depth*c.small*c.parts[q].magnify)) }
     if kind==AIM_MOUNT { return mount_at(c,s) }
     if kind==AIM_MAT { return cell.rest }
@@ -94,7 +100,16 @@ fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
     if kind==AIM_GO { return cell.at.point(button_at(0)) }
     if kind==AIM_TABLET { return cell.at.point(button_at(1)) }
     if kind==AIM_LIFT { return cell.at.point(button_at(2)) }
-    if kind==AIM_CLIP { return clip_pose(cell,0).pos }
+    if kind==AIM_CLIP { let i=cell.ctl[CTL_SPOT].to_u64(); return clip_pose(cell,if i>2 { 1 } else { i }).pos }
+    if kind==AIM_KEY { return key_grip(cell) }
+    if kind==AIM_RIM { return wheel_frame(c,profile(s.vehicle)).point(v(if option(s,5) { 0.2 } else { -0.2 },0.02,0.0)) }
+    if kind==AIM_PASS {
+        let done=coverage(s,s.selected)
+        let i=0u64
+        while i<7 && flag(done,i) { i+=1 }
+        return locate(c,pass_point(profile(s.vehicle),s.selected,i))
+    }
+    if kind==AIM_DASH { return dash_at(c,profile(s.vehicle),if cell.ctl[CTL_SPOT]==1.0 { 1 } else { 0 }) }
     if kind==AIM_LEVER { return v(DIAL_X-RAIL_WIDTH*0.5,DIAL_Y,DIAL_Z) }
     if kind==AIM_BAR { return cell.at.point(v(0.412,0.041,0.0)) }
     if kind==AIM_STOW { return cell.at.point(v(-0.2,0.05,-0.02)) }
@@ -109,7 +124,7 @@ fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
 }
 
 fn on_cart(kind: u64) -> bool {
-    kind==AIM_TOOL || kind==AIM_GO || kind==AIM_TABLET || kind==AIM_LIFT || kind==AIM_BAR || kind==AIM_STOW || kind==AIM_SCREEN || kind==AIM_HEIGHT
+    kind==AIM_TOOL || kind==AIM_KEY || kind==AIM_GO || kind==AIM_TABLET || kind==AIM_LIFT || kind==AIM_BAR || kind==AIM_STOW || kind==AIM_SCREEN || kind==AIM_HEIGHT
 }
 
 /// Eased cycle with a short hold at each end, so the pose can be read.
@@ -162,7 +177,7 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
             let yaw=std.f32.atan2(-to.x,-to.z)
             goal=look+clamp(bxr.input.wrap_angle(yaw-look),-0.44,0.44)
         }
-        goal+=0.2*p.cell.side
+        if kind==AIM_RIM || kind==AIM_DASH { goal=0.0 } else { goal+=0.2*p.cell.side }
         if on_cart(kind) {
             // Beside the monitor, on the side of the work, never over it.
             let d=p.cell.at.point(v(0.0,0.4,-0.22)).sub(head)
@@ -176,8 +191,10 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
         let far=to.length()
         let slope=if kind==AIM_NONE || kind==AIM_CAR { -0.13f32 }
             else if kind==AIM_SPOT { 0.15f32 }
-            else { clamp(std.f32.atan2(to.y,std.f32.hypot(to.x,to.z))+0.4,-0.47,0.13) }
+            else { clamp(std.f32.atan2(to.y,std.f32.hypot(to.x,to.z))+(if kind==AIM_CLIP { 0.52 } else { 0.4f32 }),-0.47,if kind==AIM_CLIP { 0.2 } else { 0.13 }) }
         let depth=clamp(far*0.83,0.43,0.72)
+        // In the car it floats over the hood, clear of the gauges and wheel.
+        if kind==AIM_RIM || kind==AIM_DASH { slope=0.13; depth=0.78 }
         let offset=ry(p.coach.yaw).mul_vec3(v(0.0,sn(slope),-cs(slope)).scale(depth))
         let goal_at=head.add(offset)
         p.coach.place=if p.coach.set && !p.arriving { p.coach.place.lerp(goal_at,minf(1.0,f.dt*7.0)) } else { goal_at }
@@ -191,7 +208,9 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
     let arrived=show!=SHOW_LOOSEN && show!=SHOW_TIGHTEN && show!=SHOW_STRETCH &&
         minf(p.cell.poke[0].sub(at).length(),p.cell.poke[1].sub(at).length())<0.17
     let ghosting=pointed && show!=0 && visible && p.coach.age>0.55 && !arrived && (!arcs_done(p) || show==SHOW_STRETCH)
-    let mark=pointed && kind!=AIM_CAR && kind!=AIM_SCREEN && kind!=AIM_ARM
+    // An arrow over one of the suspects would give the answer away.
+    let open=kind==AIM_CLIP && p.cell.ctl[CTL_SPOT]>2.5
+    let mark=pointed && !open && kind!=AIM_CAR && kind!=AIM_SCREEN && kind!=AIM_ARM
     w.set_shown(p.coach.marker,mark)
     w.set_shown(p.coach.ring,mark && kind!=AIM_BOLT)
     if mark {
@@ -256,6 +275,10 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
     } else if show==SHOW_GRAB {
         pos=at.add(near.scale(0.17*(1.0-go))).add(v(0.0,0.02+0.075*(1.0-go),0.0))
         grab=smooth(clamp((t-0.66)*7.0,0.0,1.0))
+    } else if show==SHOW_TWIST {
+        pos=at.add(near.scale(0.012))
+        grab=1.0
+        q=turned.mul(rz(-1.0*go)).mul(rx(-0.12))
     } else if show==SHOW_PULL {
         let out=if c.aim.y.abs()>0.6 { v(0.0,if c.aim.y<0.0 { -1.0 } else { 1.0 },0.0) } else { c.aim }
         pos=at.add(out.scale(0.03+0.23*go)).add(near.scale(0.02))

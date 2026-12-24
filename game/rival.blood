@@ -1,0 +1,188 @@
+/// The car as it came in. Its worn parts are kept from the moment the order
+/// was taken, so the road test can put that car back on the same course and
+/// the player can chase down what their own repair changed.
+namespace mechanic
+
+struct Rival {
+    past: Vec<u64>=[]
+    known: bool=false
+    view: u64=NO_PART
+    run: Stand=Stand {}
+    ail: u64=0
+    hp: [f32;2]=[0.0f32;2]
+    stop: [f32;2]=[0.0f32;2]
+    time: [f32;2]=[0.0f32;2]
+    grip: [f32;2]=[1.0f32;2]
+    ride: [f32;2]=[1.0f32;2]
+    passed: bool=false
+    root: bxr.Entity=VOID
+    shell: bxr.Entity=VOID
+    lamps: bxr.Entity=VOID
+    model: u64=NO_PART
+}
+
+fn swap_past(mut g: Rival,mut s: Shop) {
+    for i in 0..PARTS {
+        let now=s.parts[i].health
+        s.parts[i].health=g.past[i]
+        g.past[i]=now
+    }
+}
+
+/// One steady driver for both cars, so only the car makes the difference.
+fn drive_line(mut r: Stand,v: u64,dt: f32) {
+    let want=lane(r.gates,r.course)-r.side
+    let pace=(if r.course==1 { 21.0f32 } else { 27.0f32 })*r.grip
+    r.steering=clamp(want*0.62-r.lateral*0.21,-1.0,1.0)
+    r.throttle=if r.speed<pace { 0.94 } else { 0.24 }
+    r.brake=if r.speed>pace*1.12 { 0.5 } else { 0.0 }
+    r.clock+=dt
+    on_road(mut r,v,dt)
+}
+
+fn lap_time(from: Stand,v: u64) -> f32 {
+    let r=from.clone()
+    for _ in 0..3000u64 {
+        if r.done!=0 { return r.clock }
+        drive_line(mut r,v,0.02)
+    }
+    60.0
+}
+
+/// Metres from 100 km/h to rest with the brakes fully on.
+fn stopping(r: Stand) -> f32 {
+    let a=r.braking*(if r.course==1 { 5.7f32 } else { 8.2f32 })*r.grip*1.38+0.3
+    27.778*27.778/(2.0*a)
+}
+
+fn fresh_run(s: Shop,course: u64) -> Stand {
+    let band=power_band(s)
+    let r=Stand { hp:status(s).hp.to_f32(),redline:redline(s.vehicle),course,band,rpm:band.idle }
+    road_spec(s,mut r)
+    r
+}
+
+fn set_grid(mut g: Rival,mut s: Shop,course: u64) {
+    let now=fresh_run(s,course)
+    swap_past(mut g,mut s)
+    let old=fresh_run(s,course)
+    g.ail=ailment(s)
+    swap_past(mut g,mut s)
+    g.hp=[old.hp,now.hp]
+    g.stop=[stopping(old),stopping(now)]
+    g.grip=[old.grip,now.grip]
+    g.ride=[old.damping,now.damping]
+    let dead=g.ail>=AIL_DEAD && g.ail<=AIL_STALL
+    g.time=[if dead { 0.0 } else { lap_time(old,s.vehicle) },lap_time(now,s.vehicle)]
+    g.run=old
+    g.passed=false
+    if dead {
+        // It never got this far under its own power.
+        g.run.distance=70.0;g.run.side=4.35
+    } else {
+        // The old car leaves first. A tidy run catches it before the flag.
+        let head=clamp(g.time[0]-g.time[1]+1.1,1.4,5.5)
+        while head>0.0 { drive_line(mut g.run,s.vehicle,0.02); head-=0.02 }
+    }
+}
+
+fn run_rival(mut g: Rival,mut s: Shop,r: Stand,dt: f32) {
+    if s.active==0 || s.view!=TRACK { g.view=s.view; return }
+    if !g.known { return }
+    if g.view!=TRACK || (r.clock==0.0 && g.run.clock>5.6 && !r.started) { g.view=TRACK; set_grid(mut g,mut s,r.course) }
+    if !r.started || r.done!=0 { return }
+    if g.ail<AIL_DEAD || g.ail>AIL_STALL {
+        let left=minf(dt,0.15)
+        while left>0.0 && g.run.done==0 { let step=minf(left,0.016); drive_line(mut g.run,s.vehicle,step); left-=step }
+    }
+    if r.distance>g.run.distance+0.5 && g.run.done==0 { g.passed=true }
+}
+
+fn build_rival(mut w: bxr.World,mut g: Rival,road: bxr.Entity,b: Body) {
+    if g.root!=VOID { w.despawn(g.root) }
+    let root=branch(mut w,road)
+    g.root=root
+    g.model=b.id
+    let long=b.long*2.0
+    if b.bike {
+        soft(mut w,root,LENS,WHITE,v(0.0,0.74,0.0),v(0.31,0.52,1.36))
+        soft(mut w,root,LENS,WHITE,v(0.0,1.22,0.1),v(0.4,0.62,0.42))
+        for z in [-b.axle,b.axle] { cylinder(mut w,root,LENS,WHITE,v(0.0,b.tire,z),b.tire,0.14,rz(HALF)) }
+    } else {
+        soft(mut w,root,LENS,WHITE,v(0.0,(b.sill+b.deck)*0.5,0.0),v(b.wide*1.93,b.deck-b.sill,long*0.985))
+        soft(mut w,root,LENS,WHITE,v(0.0,(b.deck+b.high)*0.5,b.long*0.08),v(b.wide*1.5,b.high-b.deck,long*0.44))
+        for x in [-1.0f32,1.0] { for z in [-1.0f32,1.0] {
+            cylinder(mut w,root,LENS,WHITE,v(x*b.wide*0.9,b.tire,z*b.axle),b.tire,0.21,rz(HALF))
+        } }
+    }
+    let lamps=branch(mut w,root)
+    g.lamps=lamps
+    for x in [-1.0f32,1.0] {
+        let at=if b.bike { v(x*0.05,0.92,0.74) } else { v(x*b.wide*0.72,b.deck-0.14,b.long+0.015) }
+        soft(mut w,lamps,GLOW,0xff2a22,at,if b.bike { v(0.09,0.07,0.03) } else { v(0.29,0.1,0.035) })
+    }
+}
+
+fn draw_rival(mut w: bxr.World,mut g: Rival,road: bxr.Entity,s: Shop,r: Stand,b: Body,vr: bool) {
+    let gap=r.distance-g.run.distance
+    let side=(g.run.side-r.side).abs()
+    // Pass through it cleanly instead of filling the cabin with blue glass.
+    let clear=gap.abs()>b.long*1.9 || side>b.wide*2.1
+    let shown=g.known && s.active==1 && s.view==TRACK && !on_table(s,vr) && gap> -150.0 && gap<16.0 && clear
+    if !shown { if g.root!=VOID && w.shown(g.root) { w.set_shown(g.root,false) }; return }
+    if g.root==VOID || g.model!=b.id { build_rival(mut w,mut g,road,b) }
+    w.set_shown(g.root,true)
+    w.set_pos(g.root,v(g.run.side,0.0,gap))
+    w.set_rot(g.root,ry(-g.run.lateral*0.014))
+    let dead=g.ail>=AIL_DEAD && g.ail<=AIL_STALL
+    w.set_shown(g.lamps,!dead || sn(r.clock*7.0)>0.0)
+}
+
+@export("shop_past")
+pub fn shop_past(h: u64,data: [u32]) {
+    let (lease,g)=open(h)
+    let ok=data.len()==PARTS
+    if ok { for n in data { if n>100 { ok=false } } }
+    g.game.rival.known=ok
+    g.game.rival.view=NO_PART
+    if ok {
+        g.game.rival.past=[]
+        for n in data { g.game.rival.past.push(n.to_u64()) }
+    }
+    close(move lease,move g)
+}
+
+/// The dyno curve of the car as it came in, in the layout of `shop_curve`.
+@export("shop_past_curve")
+pub fn shop_past_curve(h: u64,mut out: [f32]) -> u32 {
+    let n=out.len()/2
+    if n<2 || n>2048 { return 0 }
+    let (lease,s)=open(h)
+    let ok=s.game.rival.known
+    if ok {
+        swap_past(mut s.game.rival,mut s.game.shop)
+        let hp=status(s.game.shop).hp.to_f32()
+        let a=ailment(s.game.shop)
+        let band=power_band(s.game.shop)
+        swap_past(mut s.game.rival,mut s.game.shop)
+        if a>=AIL_DEAD && a<=AIL_SLOW { hp=0.0 }
+        let limit=redline(s.game.shop.vehicle)
+        for i in 0..n {
+            let k=i.to_f32()/(n-1).to_f32()
+            out[i*2]=hp*output_at(band,k,limit)
+            out[i*2+1]=shaft_torque(band,hp,k*limit,limit)
+        }
+    }
+    close(move lease,move s)
+    if ok { 1 } else { 0 }
+}
+
+/// Words 270 to 285: before and after, then where the old car is now.
+fn rival_meter(g: Rival,mut d: [f32]) {
+    d[270]=if g.known && g.time[1]>0.0 { 1.0 } else { 0.0 }
+    d[271]=g.ail.to_f32()
+    for i in 0..2u64 {
+        d[272+i]=g.hp[i];d[274+i]=g.stop[i];d[276+i]=g.time[i];d[278+i]=g.grip[i];d[280+i]=g.ride[i]
+    }
+    d[282]=g.run.distance;d[283]=g.run.side;d[284]=g.run.speed;d[285]=if g.passed { 1.0 } else { 0.0 }
+}

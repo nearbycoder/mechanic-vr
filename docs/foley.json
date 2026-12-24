@@ -223,5 +223,115 @@
       },
       "seconds": 6
     }
+  },
+  {
+    "name": "starter",
+    "args": {
+      "provider": "moss",
+      "seed": 11,
+      "caption": {
+        "description": "Close-up recording under an open car hood: an old V8 car starter motor cranking steadily, rhythmic heavy rr-rr-rr-rr-rr churning of the starter turning the engine over continuously, the engine never catches. Dry isolated foley, no music, no voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "clicks",
+    "args": {
+      "provider": "moss",
+      "seed": 12,
+      "caption": {
+        "description": "Close-up foley of a car with a dead battery: the starter solenoid relay clicks rapidly and weakly, tick-tick-tick-tick-tick-tick at a fast regular rate, continuous machine-gun relay clicking, no engine turning. Dry, isolated, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "squeal",
+    "args": {
+      "provider": "moss",
+      "seed": 14,
+      "caption": {
+        "description": "A car engine accessory belt slipping: a continuous loud high-pitched rubber belt squeal and chirp over a pulley, steady tone, close-up isolated foley, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "knock",
+    "args": {
+      "provider": "moss",
+      "seed": 15,
+      "caption": {
+        "description": "Engine rod knock: a deep hollow metallic knocking, regular fast repetitive hammer knocks from the bottom of an engine block, close-up isolated, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "creak",
+    "args": {
+      "provider": "moss",
+      "seed": 16,
+      "caption": {
+        "description": "Foley: a long steel wrench straining against a seized rusty bolt, slow metal groaning, tense creaking and squeaking under rising force, close microphone, dry, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "crack",
+    "args": {
+      "provider": "moss",
+      "seed": 17,
+      "caption": {
+        "description": "Foley: a seized rusty steel bolt suddenly breaks loose with one single very loud sharp metallic crack and snap, then silence. Repeated three times, spaced two seconds apart. Punchy dry close microphone, no music, no voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "seat",
+    "args": {
+      "provider": "moss",
+      "seed": 18,
+      "caption": {
+        "description": "Foley: a heavy solid metal car part drops into its mount with one deep satisfying clunk and a short metallic lock click, then silence. Three separate times, two seconds apart. Weighty low-end thud, dry close microphone, no music, no voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "hood",
+    "args": {
+      "provider": "moss",
+      "seed": 19,
+      "caption": {
+        "description": "Foley: a heavy car hood closing, a solid deep metal slam with a latch click, then silence. Two times, two seconds apart. Dry close microphone, no music, no voice."
+      },
+      "seconds": 5
+    }
+  },
+  {
+    "name": "cash",
+    "args": {
+      "provider": "moss",
+      "seed": 20,
+      "caption": {
+        "description": "Foley: an old mechanical cash register, a crisp lever press, the bell rings once with a bright ding and the drawer slides open with coins jingling, then a heavy rubber stamp hits paper. Dry close microphone, no music, no voice."
+      },
+      "seconds": 6
+    }
+  },
+  {
+    "name": "keyturn",
+    "args": {
+      "provider": "moss",
+      "seed": 21,
+      "caption": {
+        "description": "Foley: a car key turning in an old ignition lock barrel, three distinct crisp metallic key clicks spaced one second apart. Very close dry microphone, no music, no voice."
+      },
+      "seconds": 4
+    }
   }
 ]

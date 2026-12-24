@@ -57,6 +57,7 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
     const pressed = new Set();
     const drive = app.s.view === 7,
       dyno = app.s.view === 6;
+    const seated = work.on && drive && !!(app.s.settings & 2048) && !(app.s.settings & 128);
     let lever = false;
     let throttle = 0,
       brake = 0,
@@ -84,7 +85,10 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
           if (app.s.active && app.s.view > 4) app.station(2, app.s.view);
           else app.station(3);
         }
-        if (edge & 8 && drive) work.showPad();
+        if (edge & 8 && drive) {
+          if (m[13]) work.dash(0);
+          else work.showPad();
+        }
       } else if (edge & 16 || edge & 32) {
         app.station(0);
         tablet.invalidate(true);
@@ -108,7 +112,14 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
           // Guided work is physical. Choosing a part by pointing is only
           // for a player who has turned the instructor off.
           const part = m[offset + 2] | 0;
-          if (down && !pad && !(app.s.settings & 1) && part < parts.length && part !== app.s.selected)
+          if (app.s.view === 13) {
+            // The trigger runs the gun, and the panel shows where it landed.
+            if (down && m[196] === h && work.held === app.s.selectedTool) {
+              app.sim.run('TOOL', work.held);
+              app.sweep = { source: name, last: -1, sound: -1000 };
+              hand.cmd = '@spray';
+            }
+          } else if (down && !pad && !(app.s.settings & 1) && part < parts.length && part !== app.s.selected)
             app.stageInput({ part, bolt: 255 }, name);
         } else if (!pad && app.s.view === 16) {
           if (app.stageInput({ part: m[offset + 2], bolt: m[offset + 3] }, name)) hand.cmd = '@probe';
@@ -164,8 +175,15 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       }
       if (app.stroke?.source === name) app.motion(m[offset + 10], m[offset + 11]);
       if (live && !pad && !hand.cmd) {
-        if (h === 1) throttle = value * 100;
-        if (h === 0) brake = value * 100;
+        // With bare hands the grip on the wheel is the pedal. Letting go slows
+        // the car, so nobody has to pinch and steer at the same time.
+        if (seated && m[offset + 14]) {
+          if (m[245] > 0) throttle = 88;
+          else if (m[28]) brake = 45;
+        } else {
+          if (h === 1) throttle = value * 100;
+          if (h === 0) brake = value * 100;
+        }
         if (Math.abs(m[offset + 8]) > Math.abs(steer)) steer = m[offset + 8];
       }
       hand.held = held;
@@ -176,13 +194,21 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       // The two grip positions are in the rig's world frame. A higher
       // left hand tilts the wheel clockwise. Releasing either grip returns
       // control to the sticks. A pinch remains a pedal on tracked hands.
-      if (hands[0].grab && hands[1].grab && m[68] && m[92] && !m[78] && !m[102]) {
+      if (seated) {
+        if (m[245] > 0) steer = m[244];
+      } else if (hands[0].grab && hands[1].grab && m[68] && m[92] && !m[78] && !m[102]) {
         const tilt = Math.atan2(m[80] - m[104], Math.max(0.16, Math.abs(m[103] - m[79])));
         steer = clamp(tilt * 1.32, -1, 1);
       }
       app.fuel(
         pressed.has('@gas') ? 90 : throttle,
-        pressed.has('@left') ? -95 : pressed.has('@right') ? 95 : Math.abs(steer) < 0.135 ? 0 : steer * 100,
+        pressed.has('@left')
+          ? -95
+          : pressed.has('@right')
+            ? 95
+            : Math.abs(steer) < (seated ? 0.02 : 0.135)
+              ? 0
+              : steer * 100,
         pressed.has('@brake') ? 100 : brake,
       );
     } else if (!m[13] && dyno) {

@@ -1,6 +1,7 @@
 import * as a from '../vendor/blood-xr/host/abi.js';
 import { createGLRenderer } from '../vendor/blood-xr/host/gl/renderer.js';
 import { sockets } from '../content/tools.mjs';
+import { rows } from './difference.js';
 import { registration, signature, marque, sidewall } from './badges.js';
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -577,9 +578,47 @@ export function cluster(r, m, s, now = performance.now()) {
   const color = s.car.electric ? '#52e0ff' : '#ff3348',
     rpm = m[0] / m[9];
   g.textAlign = 'center';
+  const change = m[13] ? rows(m) : [];
+  if (change.length) {
+    // The run is over: show what the repair changed, and what each button does.
+    g.font = 'bold 19px sans-serif';
+    g.textAlign = 'left';
+    g.fillStyle = '#8fa2b8';
+    g.fillText('CAME IN', 214, 27);
+    g.fillText('NOW', 384, 27);
+    change.slice(0, 4).forEach(([name, a, b, good], i) => {
+      const y = 57 + i * 29;
+      g.font = 'bold 21px sans-serif';
+      g.fillStyle = '#c9d6e4';
+      g.fillText(name, 20, y, 180);
+      g.fillStyle = '#ff7e86';
+      g.fillText(a, 214, y, 156);
+      g.fillStyle = good ? '#5dffa9' : '#ffffff';
+      g.fillText(b, 384, y, 120);
+    });
+    g.font = 'bold 18px sans-serif';
+    g.fillStyle = '#24d27a';
+    g.fillText('GREEN  Roll home', 20, 180);
+    g.fillStyle = '#ffb53b';
+    g.textAlign = 'right';
+    g.fillText('AMBER  Run again', 492, 180);
+    return r.setTexture(30, canvas);
+  }
   g.fillStyle = '#d9edf9';
   g.font = 'bold 15px monospace';
-  g.fillText(s.car.make.toUpperCase() + '   /   ' + s.car.name.toUpperCase(), width / 2, 24, 380);
+  const gap = m[282] - m[5];
+  if (m[270] && m[28]) {
+    // The car as it came in, somewhere ahead or already in the mirror.
+    g.fillStyle = m[285] || gap < 0 ? '#5dffa9' : '#ff9aa1';
+    g.fillText(
+      m[285] || gap < 0
+        ? 'OLD CAR   ' + Math.abs(gap).toFixed(0) + ' m BEHIND'
+        : 'OLD CAR   ' + gap.toFixed(0) + ' m AHEAD',
+      width / 2,
+      24,
+      380,
+    );
+  } else g.fillText(s.car.make.toUpperCase() + '   /   ' + s.car.name.toUpperCase(), width / 2, 24, 380);
   const count = 38;
   for (let i = 0; i < count; i++) {
     const edge = i > count * 0.846;

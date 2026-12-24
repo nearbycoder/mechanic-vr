@@ -7,6 +7,20 @@ struct Effort {
     traced: bool=false
     angle: f32=0.0
     travel: f32=0.0
+    // How hard a seized bolt is being pulled, and whether it has let go.
+    strain: f32=0.0
+    broke: bool=false
+    // Where the handle really is. It lags a hand that pulls on a stuck bolt.
+    shown: f32=0.0
+}
+
+/// How far the hand has to load the wrench before the bolt cracks loose.
+/// Bigger bolts hold longer, and rust adds to all of them.
+fn breakaway(s: Shop) -> f32 {
+    let p=s.selected
+    if PART_NM[p]==0 || s.tool!=T_RATCHET { return 0.0 }
+    let rust=if CAR_SHAPE[s.vehicle]==SH_BARN { 0.13f32 } else if CAR_YEAR[s.vehicle]<1980 { 0.06f32 } else { 0.0f32 }
+    clamp(0.24+0.0013*PART_NM[p].to_f32()+rust,0.24,0.56)
 }
 
 fn follow_stroke(mut e: Effort,s: Shop,step: u64,distance: f32,roll: f32) -> f32 {
@@ -22,7 +36,21 @@ fn follow_stroke(mut e: Effort,s: Shop,step: u64,distance: f32,roll: f32) -> f32
         let p=s.selected
         let resistance=if s.tool==T_DRIVER { 1.37f32 }
             else if step==STEP_TIGHTEN { 0.83+0.0031*PART_NM[p].to_f32() } else { 1.104f32 }
-        return clamp(e.travel*std.f32.sqrt(reach)/resistance,0.0,1.0)
+        let pulled=e.travel*std.f32.sqrt(reach)
+        let hold=if step==STEP_REMOVE { breakaway(s) } else { 0.0f32 }
+        if hold>0.0 {
+            // It gives nothing, creaks, then lets go all at once.
+            e.strain=clamp(pulled/hold,0.0,1.0)
+            if e.strain>=1.0 { e.broke=true }
+            if !e.broke {
+                e.shown=e.angle*0.13
+                return 0.1*e.strain
+            }
+            e.shown+=(e.angle-e.shown)*0.4
+            return clamp(0.12+0.88*(pulled-hold)/(resistance-hold),0.0,1.0)
+        }
+        e.shown=e.angle
+        return clamp(pulled/resistance,0.0,1.0)
     }
     e.travel=maxf(e.travel,distance)
     let span=if step==STEP_SEAT || step==STEP_PULL {

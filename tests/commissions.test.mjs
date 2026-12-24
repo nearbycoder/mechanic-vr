@@ -12,7 +12,8 @@ const reason = (code) => problems[code][0];
 test('earn every commission, verify all chosen faults and archive all medals without editing the save', async (t) => {
   const sim = await game(),
     { s } = sim;
-  let totalSteps = 0;
+  let totalSteps = 0,
+    calls = 0;
   assert.equal(reason(sim.run('ACCEPT', 0, 3 + count)), 'INVALID');
   assert.equal(reason(sim.run('ACCEPT', 0, 3 + n)), 'LOCKED');
   assert.equal(sim.quote(0, 3 + n).lock, 96);
@@ -47,14 +48,18 @@ test('earn every commission, verify all chosen faults and archive all medals wit
       assert(s.hp >= s.powerGoal);
     }
     verify(sim);
+    // No more tests than parts serviced: every call was right the first time.
+    const right = !s.fresh && s.tests > 0 && s.tests <= s.service;
+    calls += Number(right);
     sim.require('FINISH');
     assert.equal(s.fleet[v].book, level);
     assert.equal(s.commissions, count - todo.size + 1);
-    assert.equal(s.nextPay, reward + s.award);
+    assert.equal(s.nextPay, reward + s.award + (right ? Math.floor(reward / 8) : 0));
     assert.equal(s.award, level === 4 ? 1000 + 250 * s.car.rank : 0);
     assert(sim.restore(sim.save()));
     todo.delete(offer);
   }
+  assert(calls > 0);
   t.diagnostic(totalSteps + ' service actions and ' + s.roadWins + ' road tests');
   assert.equal(s.medals, 2 ** n - 1);
   assert.equal(s.commissions, count);
@@ -82,6 +87,7 @@ test('earn every commission, verify all chosen faults and archive all medals wit
   sim.require('FINISH');
   assert.equal(s.award, 0);
   assert.equal(s.commissions, count);
-  assert.equal(s.nextPay, s.reward);
+  assert(s.tests > 0 && s.tests <= s.service);
+  assert.equal(s.nextPay, s.reward + Math.floor(s.reward / 8));
   assert(sim.restore(sim.save()));
 });

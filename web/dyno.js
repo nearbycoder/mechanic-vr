@@ -47,14 +47,20 @@ export class PowerChart {
     this.next = 0;
     this.done = false;
     this.samples = app.sim.curve();
+    // The same car before the repair, when its arrival was recorded.
+    this.past = app.sim.pastCurve();
+    if (this.past && !this.past.some((n, i) => Math.abs(n - this.samples[i]) > 1)) this.past = null;
     this.max = Math.max(...this.samples);
     const step = this.max < 210 ? 20 : this.max < 510 ? 50 : 100;
     this.max = Math.ceil((this.max * 1.046) / (4 * step)) * 4 * step;
-    this.paths = colors.map((_, i) => {
-      const p = new Path2D();
-      for (let j = 0; j < 65; j++) p.lineTo(X(j / 64), this.y(this.samples[2 * j + i]));
-      return p;
-    });
+    const trace = (from) =>
+      colors.map((_, i) => {
+        const p = new Path2D();
+        for (let j = 0; j < 65; j++) p.lineTo(X(j / 64), this.y(from[2 * j + i]));
+        return p;
+      });
+    this.paths = trace(this.samples);
+    if (this.past) this.old = trace(this.past)[0];
     // Touch anywhere on the plot to set an RPM target. Keep the small
     // physical lever usable without needing precise screen coordinates.
     const scrub = (e) => {
@@ -139,6 +145,15 @@ export class PowerChart {
       c.stroke(this.paths[j]);
       c.restore();
     }
+    if (this.old) {
+      c.lineWidth = 3;
+      c.strokeStyle = '#aeb9c6';
+      c.setLineDash([3, 5]);
+      c.stroke(this.old);
+      c.setLineDash([]);
+      const dead = Math.max(...this.past) < 1;
+      label(c, dead ? 'BEFORE: WOULD NOT START' : 'BEFORE', X(0.04), dead ? B - 10 : T + 22, '#c4ceda');
+    }
     line(c, X(k), T - 3, X(k), B, band, 2.5);
     for (let j = 0; j < 2; j++) {
       c.beginPath();
@@ -150,6 +165,7 @@ export class PowerChart {
       c.stroke();
     }
     const t = Math.round(a.throttle);
+    const gain = this.past ? Math.round(m[8] - Math.max(...this.past.filter((_, i) => !(i % 2)))) : 0;
     label(
       c,
       this.done ? 'RUN VERIFIED' : k > 0.92 ? 'EASE OFF' : k >= 0.72 ? 'HOLD STEADY' : 'RAISE RPM',
@@ -159,7 +175,9 @@ export class PowerChart {
     );
     label(
       c,
-      this.done ? 'PEAK   ' + Math.round(m[8]) + ' HP' : t + '%   THROTTLE',
+      this.done
+        ? (gain > 1 ? '+' + gain + ' HP    ' : '') + 'PEAK   ' + Math.round(m[8]) + ' HP'
+        : t + '%   THROTTLE',
       615,
       345,
       light,

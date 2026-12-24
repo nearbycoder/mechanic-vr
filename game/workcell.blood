@@ -11,6 +11,8 @@ const CRATE_TAG: u64=76
 const CLIPS: u64=77
 const BAR_TEXT: u64=80
 const HOLO: u64=81
+const KEY_PLATE: u64=82
+const MIST: u64=83
 
 const HOLD_NONE: u64=0
 const HOLD_TOOL: u64=1
@@ -18,6 +20,8 @@ const HOLD_PART: u64=2
 const HOLD_HOOD: u64=3
 const HOLD_CLIP: u64=4
 const HOLD_CART: u64=5
+const HOLD_KEY: u64=6
+const HOLD_WHEEL: u64=7
 
 // Event kinds. The host reads them in order from a ring of eight.
 const EV_TOOL: u64=1
@@ -52,10 +56,15 @@ const CTL_TAKE: u64=11
 const CTL_REFUSE: u64=12
 const CTL_PORT: u64=13
 const CTL_SPOT: u64=14
-const CTL_WORDS: u64=16
+const CTL_KEY: u64=16
+const CTL_DASH: u64=17
+const CTL_WORDS: u64=20
 
 const PORT: u64=250
-const BUTTONS: u64=6
+const BUTTONS: u64=7
+const REV: u64=6
+// Dash buttons share the button event. They only exist inside the car.
+const DASH: u64=8
 const SLOTS: u64=9
 
 @derive(Copy)
@@ -85,10 +94,24 @@ struct Workcell {
     tag: bxr.Entity=VOID
     clips: [bxr.Entity;3]=[VOID;3]
     rack: bxr.Entity=VOID
-    caps: [bxr.Entity;6]=[VOID;6]
-    down: [f32;6]=[0.0f32;6]
-    held: [bool;6]=[false;6]
-    ctl: [f32;16]=[0.0f32;16]
+    caps: [bxr.Entity;7]=[VOID;7]
+    down: [f32;7]=[0.0f32;7]
+    held: [bool;7]=[false;7]
+    ctl: [f32;20]=[0.0f32;20]
+    // The remote starter: the key in its barrel and how long it was held.
+    barrel: bxr.Entity=VOID
+    glow: bxr.Entity=VOID
+    key: f32=0.0
+    turned: f32=0.0
+    // The steering wheel under one or two hands.
+    steer: f32=0.0
+    rim: [f32;2]=[0.0f32;2]
+    dash: [bool;2]=[false;2]
+    // A part that has just dropped home, and the ring that says so.
+    flash: f32=0.0
+    flash_at: math.Vec3=math.Vec3.ZERO
+    flash_rot: math.Quat=math.Quat.IDENTITY
+    flash_size: f32=0.1
     ring: [f32;32]=[0.0f32;32]
     seq: u64=0
     home: bxr.input.Pose=bxr.input.Pose.IDENTITY
@@ -156,7 +179,7 @@ fn hands_on(s: Shop,vr: bool) -> bool { vr && !option(s,12) }
 
 /// Views where the car is in reach and every step is done with a held tool.
 fn work_view(s: Shop) -> bool {
-    s.active==1 && s.view<=4 && !wheel_station(s) && !harness_station(s)
+    s.active==1 && (s.view<=4 || s.view==SURFACE) && !wheel_station(s) && !harness_station(s)
 }
 
 fn tray_slot(i: u64) -> Slot {
@@ -197,13 +220,40 @@ fn slot_handle(cell: Workcell,i: u64) -> math.Vec3 {
     slot_pose(cell,i).point(tool_handle(slot_tool(cell,i)).scale(tray_slot(i).size))
 }
 
+/// The starter box stands beside the monitor. Its key faces the player.
+const KEY_AT: math.Vec3=math.Vec3 { x: -0.327,y:0.268,z: -0.176 }
+fn key_grip(cell: Workcell) -> math.Vec3 { cell.at.point(KEY_AT.add(v(0.0,0.012,0.078))) }
+
 fn button_at(i: u64) -> math.Vec3 {
+    if i==REV { return KEY_AT.add(v(0.0,0.088,-0.012)) }
     let x=[-0.297f32,-0.098,0.022,0.112,0.223,0.313]
     v(x[i],0.046,0.247)
 }
 
 fn cap_color(i: u64) -> u64 {
-    if i==0 { 0x24d27a } else if i==1 { 0x54cdf5 } else if i<4 { AMBER } else { 0xc3a5ff }
+    if i==REV { 0xff3b2f } else if i==0 { 0x24d27a } else if i==1 { 0x54cdf5 } else if i<4 { AMBER } else { 0xc3a5ff }
+}
+
+fn starter_box(mut w: bxr.World,cart: bxr.Entity,mut cell: Workcell) {
+    let at=KEY_AT
+    rod(mut w,cart,ALLOY,STEEL,v(at.x,0.004,at.z-0.02),v(at.x,at.y,at.z-0.02),0.0085)
+    soft(mut w,cart,ENAMEL,RED,at,v(0.124,0.148,0.068))
+    soft(mut w,cart,SATIN,0x14171d,at.add(v(0.0,0.0,0.029)),v(0.11,0.134,0.016))
+    label(mut w,cart,KEY_PLATE,at.add(v(0.0,-0.045,0.0385)),0.1,0.034)
+    // A coiled lead runs down to the car.
+    wire(mut w,cart,RUBBER,BLACK,at.add(v(-0.04,-0.07,0.0)),at.add(v(-0.13,-0.16,0.03)),v(at.x-0.05,-0.02,-0.12),0.0066)
+    let face=at.add(v(0.0,0.012,0.037))
+    cylinder(mut w,cart,MIRROR,LIGHT,face,0.031,0.012,rx(HALF))
+    cylinder(mut w,cart,SATIN,BLACK,face.add(v(0.0,0.0,0.005)),0.0235,0.008,rx(HALF))
+    cell.glow=piece(mut w,cart,LOOP,GLOW,0xffc24a,face.add(v(0.0,0.0,0.004)),scale(0.037),rx(HALF))
+    let key=branch(mut w,cart)
+    w.set_pos(key,face)
+    cell.barrel=key
+    box(mut w,key,MIRROR,BRASS,v(0.0,0.0,0.017),v(0.0036,0.013,0.028))
+    soft(mut w,key,SATIN,0x16181d,v(0.0,0.0,0.043),v(0.012,0.044,0.034))
+    box(mut w,key,ENAMEL,RED,v(0.0,0.0,0.0605),v(0.0126,0.026,0.002))
+    band(mut w,key,MIRROR,LIGHT,v(0.0,-0.028,0.052),0.011,rz(HALF))
+    soft(mut w,key,ENAMEL,AMBER,v(0.0,-0.052,0.054),v(0.004,0.036,0.022))
 }
 
 fn build_workcell(mut w: bxr.World,parent: bxr.Entity) -> Workcell {
@@ -234,7 +284,7 @@ fn build_workcell(mut w: bxr.World,parent: bxr.Entity) -> Workcell {
     soft(mut w,cart,SATIN,0x1a1e25,v(0.0,0.012,0.256),v(0.752,0.062,0.108))
     label(mut w,cart,BAR_TEXT,v(0.0,0.0436,0.256),0.728,0.098,rx(-HALF))
     for i in 0..BUTTONS {
-        let radius=if i==0 { 0.038f32 } else { 0.021f32 }
+        let radius=if i==0 { 0.038f32 } else if i==REV { 0.027f32 } else { 0.021f32 }
         cylinder(mut w,cart,TRIM,STEEL,button_at(i).sub(v(0.0,0.003,0.0)),radius*1.16,0.009)
         cell.caps[i]=piece(mut w,cart,CYL,ENAMEL,cap_color(i),button_at(i),v(radius,0.02,radius))
     }
@@ -245,6 +295,7 @@ fn build_workcell(mut w: bxr.World,parent: bxr.Entity) -> Workcell {
     for x in [-0.143f32,0.143] {
         rod(mut w,cart,ALLOY,STEEL,v(x,0.004,-0.214),v(x,0.331,-0.232),0.0085)
     }
+    starter_box(mut w,cart,mut cell)
     // Grab this bar to place the cart somewhere more comfortable.
     rod(mut w,cart,RUBBER,BLACK,v(0.412,0.041,-0.104),v(0.412,0.041,0.104),0.014)
     for z in [-0.109f32,0.109] { rod(mut w,cart,MIRROR,LIGHT,v(0.367,0.012,z),v(0.412,0.041,z),0.0085) }
@@ -253,7 +304,7 @@ fn build_workcell(mut w: bxr.World,parent: bxr.Entity) -> Workcell {
     cylinder(mut w,pole,ALLOY,STEEL,v(0.0,0.5,0.0),0.023,1.0)
     cell.tray=branch(mut w,parent)
     for i in 1..22u64 {
-        if i==T_LIFT || i==T_DYNO || i==T_CHANGER || i==T_BALANCER || i==T_SANDER || i==T_POLISH || i==T_SPRAY || i>=TOOLS { continue }
+        if i==T_LIFT || i==T_DYNO || i==T_CHANGER || i==T_BALANCER || i>=TOOLS { continue }
         let node=branch(mut w,cell.tray)
         tool_shape(mut w,i,node)
         if i==T_PLIERS { for side in [-1.0f32,1.0] { let _=clamp_arm(mut w,node,side) } }
@@ -616,6 +667,10 @@ fn show_workcell(mut w: bxr.World,mut p: Pilot,j: Stage,k: Kit,c: Automobile,s: 
     w.set_shown(cell.halo,ringed)
     let named=working && cell.hot<TOOLS && slot_of_tool(cell,cell.hot)!=NO_PART
     w.set_shown(cell.tag,named)
+    w.set_rot(cell.barrel,rz(-0.93*cell.key))
+    let invited=cell.ctl[CTL_KEY]>0.0
+    w.set_shown(cell.glow,working && (invited || cell.key>0.1))
+    if invited { w.set_scale(cell.glow,scale(0.037+0.004*sn(cell.clock*6.0))) }
     if named {
         let at=slot_handle(cell,slot_of_tool(cell,cell.hot)).add(v(0.0,0.112,0.0))
         w.set_pos(cell.tag,at)
@@ -640,14 +695,21 @@ fn show_workcell(mut w: bxr.World,mut p: Pilot,j: Stage,k: Kit,c: Automobile,s: 
     if strap { w.set_pos(cell.strap,hood_edge(c)); w.set_rot(cell.strap,c.facing) }
     // A carried part shows the spot it belongs in.
     let carry=j.holding && s.parts[s.selected].state==ON_BENCH && s.selected!=P_HOOD
-    w.set_shown(cell.seat,working && carry)
+    w.set_shown(cell.seat,working && (carry || cell.flash>0.0))
+    if cell.flash>0.0 && !carry {
+        // It is home: the ring opens once and fades into the metal.
+        let t=1.0-cell.flash
+        w.set_pos(cell.seat,cell.flash_at)
+        w.set_rot(cell.seat,cell.flash_rot)
+        w.set_scale(cell.seat,scale(cell.flash_size*(0.92+0.85*t)).mul(v(1.0,1.0-0.9*t,1.0)))
+    }
     if carry {
         let m=c.parts[s.selected]
         w.set_pos(cell.seat,mount_at(c,s))
         w.set_rot(cell.seat,rot_axis(c.facing.mul_vec3(m.normal)))
         w.set_scale(cell.seat,scale(clamp(m.size*0.9,0.06,0.3)*(1.0+0.07*sn(cell.clock*6.0))))
     }
-    let cards=if s.active==0 { cell.ctl[CTL_CLIPS].to_u64() } else { 0u64 }
+    let cards=cell.ctl[CTL_CLIPS].to_u64()
     w.set_shown(cell.rack,cards>0)
     w.set_pos(cell.rack,cell.board.pos);w.set_rot(cell.rack,cell.board.rot)
     for i in 0..3u64 {
@@ -712,4 +774,9 @@ fn cell_meter(p: Pilot,j: Stage,mut d: [f32]) {
     laid(mut d,235,j.grip)
     laid(mut d,238,cell.poke[0])
     laid(mut d,241,cell.poke[1])
+    d[244]=cell.steer
+    d[245]=(if cell.hold[0]==HOLD_WHEEL { 1.0f32 } else { 0.0 })+(if cell.hold[1]==HOLD_WHEEL { 1.0f32 } else { 0.0 })
+    laid(mut d,246,key_grip(cell))
+    laid(mut d,249,cell.board.pos)
+    d[252]=bxr.input.heading(cell.board)
 }

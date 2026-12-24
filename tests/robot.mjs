@@ -31,11 +31,16 @@ export const robot = () => {
     get target() {
       return this.at(214);
     },
+    /** Every instruction that was on the card for at least one frame. */
+    seen: new Set(),
     palm(h) {
       return this.at(79 + h * 24);
     },
     async frames(n = 1) {
-      for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+      for (let i = 0; i < n; i++) {
+        await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+        this.seen.add(coach.id);
+      }
     },
     async until(fn, what, limit = 420) {
       for (let i = 0; i < limit; i++) {
@@ -245,6 +250,24 @@ export const robot = () => {
         this.pull(1, 0);
         return this.rest(1);
       }
+      if (goal === 'key') {
+        // Hold the key and roll the wrist, as the ghost glove does.
+        const h = this.free;
+        await this.grab(h, target);
+        await this.until(() => this.m[212 + h] === 6, 'the key to be held', 60);
+        const hand = this.hands[h];
+        const a = -this.yaw;
+        for (let i = 1; i <= 8; i++) {
+          const k = Math.sin(-0.07 * i);
+          hand.quaternion.set(Math.sin(a) * k, 0, Math.cos(a) * k, Math.cos(0.07 * i));
+          await this.frames(2);
+        }
+        await this.until(() => coach.id !== id, 'the engine to answer', 400);
+        hand.quaternion.set(0, 0, 0, 1);
+        return this.open(h);
+      }
+      if (goal === 'rim') return this.race(target);
+      if (goal === 'dash') return this.press(target);
       if (goal === 'go' || goal === 'tablet' || goal === 'lift') {
         await this.press(target);
         return this.until(() => !app.stroke, 'the machine to finish', 900);
@@ -265,11 +288,6 @@ export const robot = () => {
         // Lift it clear of the tray before anything else.
         return this.move(h, add(this.palm(h), [0, 0.1, 0]), { steps: 5 });
       }
-      if (id === 'stow') {
-        const h = this.m[196];
-        await this.move(h, add(target, [0, 0.08, 0]));
-        return this.open(h);
-      }
       if (id === 'scan.port' || id === 'meter.touch' || id === 'tool.touch') {
         const h = this.m[196];
         await this.move(h, target, { from: () => this.at(229) });
@@ -280,6 +298,8 @@ export const robot = () => {
         return this.until(() => coach.id !== id, 'the inspection to finish', 600);
       }
       if (goal === 'hood') {
+        // Both hands empty first: a tool finds its own way back to the cart.
+        if (this.m[196] < 2) await this.open(this.m[196]);
         const up = id === 'hood.open';
         const h = this.free;
         await this.grab(h, target);
@@ -290,6 +310,7 @@ export const robot = () => {
         await this.until(() => coach.id !== id, 'the hood to move', 300);
         return this.rest(h);
       }
+      if (goal === 'pass') return this.sweep();
       if (id === 'pliers.squeeze') return this.squeeze();
       if (id === 'driver.twist') return this.twist(app.s.nextStep === 'REMOVE' ? 1 : -1);
       if (goal === 'bolt') return this.swing(app.s.nextStep === 'REMOVE' ? 1 : -1);
@@ -338,14 +359,78 @@ export const robot = () => {
       if (id === 'walk') return this.walk(target);
       if (goal === 'clip') {
         const h = this.free;
-        await this.grab(h, target);
+        // It cannot read. It takes the leftmost card that is still open.
+        const cards = work.choices();
+        const i = cards.findIndex((c) => c.kind !== 'suspect' || !app.cases.ruledOut(c.part));
+        const card = this.clip(id === 'board' ? 0 : (this.want ?? i));
+        await this.look(card);
+        await this.grab(h, card);
         const from = this.palm(h);
-        const back = unit(sub(this.head, target));
-        for (let i = 1; i <= 12 && !app.s.active; i++)
+        const back = unit(sub(this.head, card));
+        const key = () => [app.s.active, app.s.view, app.cases.pick, coach.id].join();
+        const was = key();
+        for (let i = 1; i <= 12 && key() === was; i++)
           await this.move(h, add(from, back, 0.02 * i), { steps: 1 });
         return this.open(h);
       }
+      if (id === 'receipt') return this.until(() => coach.id !== id, 'the bill', 1400);
       throw Error('No idea what to do: ' + JSON.stringify(this.state()));
+    },
+    /** Hold the trigger and follow the marker along the panel. */
+    async sweep() {
+      const h = this.m[196];
+      const hand = this.hands[h];
+      const { id } = coach;
+      const aim = () => {
+        const p = this.room(this.palm(h)),
+          q = this.room(this.target);
+        const d = unit(sub(q, p));
+        const yaw = Math.atan2(-d[0], -d[2]) / 2,
+          tilt = Math.asin(d[1]) / 2;
+        const [sy, cy, sx, cx] = [Math.sin(yaw), Math.cos(yaw), Math.sin(tilt), Math.cos(tilt)];
+        hand.quaternion.set(cy * sx, sy * cx, -sy * sx, cy * cx);
+      };
+      // A bare hand relaxes first, then pinches. The tool stays put.
+      this.pull(h, 0);
+      aim();
+      await this.frames(8);
+      this.pull(h);
+      for (let i = 0; i < 500 && coach.id === id; i++) {
+        aim();
+        await this.frames();
+      }
+      this.pull(h, 0);
+      hand.quaternion.set(0, 0, 0, 1);
+      await this.frames(8);
+      if (coach.id === id) throw Error('The panel was never finished ' + app.s.surfaceBits);
+    },
+    /** Where a clipboard hangs, from the pose of the stand. */
+    clip(i) {
+      const [k, a] = [i - 1, this.m[252]];
+      const [x, z] = [0.291 * k, 0.071 * Math.abs(k)];
+      return add(this.at(249), [x * Math.cos(a) + z * Math.sin(a), 0, z * Math.cos(a) - x * Math.sin(a)]);
+    },
+    /** Hold the wheel at the side, pull the trigger and steer for each gate. */
+    async race(rim) {
+      const h = 1;
+      await this.grab(h, rim);
+      await this.until(() => this.m[245] > 0, 'the wheel to be held', 60);
+      if (!isHand) this.pull(h);
+      const from = this.palm(h);
+      for (let i = 0; i < 4000 && !this.m[13]; i++) {
+        const want = Math.max(-0.7, Math.min(0.7, (this.m[14] - this.m[4]) * 0.55));
+        const y = -0.2 * Math.sin(want * 1.4);
+        const at = add(from, [0, y, 0]);
+        const now = this.palm(h);
+        const step = sub(this.room(at), this.room(now)).map((n) => Math.max(-0.02, Math.min(0.02, n)));
+        const { x: px, y: py, z: pz } = this.hands[h].position;
+        this.hands[h].position.set(px + step[0], py + step[1], pz + step[2]);
+        await this.frames();
+      }
+      this.pull(h, 0);
+      await this.open(h);
+      if (!this.m[13]) throw Error('The drive never ended ' + JSON.stringify([...this.m.slice(0, 16)]));
+      return this.frames(20);
     },
     stick(x, y, h = 0) {
       this.hands[h].updateAxes('thumbstick', x, y);

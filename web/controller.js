@@ -32,6 +32,9 @@ import {
 import { FluidControls } from './fluid-controls.js';
 import { Probes } from './probes.js';
 import { handsOn, handView } from './hands.js';
+import { Past } from './past.js';
+import { Diagnosis } from './diagnosis.js';
+import { heard } from '../content/signs.mjs';
 
 const taskSteps = {
   SCAN: 'SCAN',
@@ -66,6 +69,7 @@ const gates = [
   'garage',
   'lesson',
 ];
+const count = (n) => n + (n === 1 ? ' fault code stored.' : ' fault codes stored.');
 const startingPose = () => [0, 0, 0, 0, 1, 0, 0];
 const modOptions = {
   WHEEL_STYLE: ['wheels', styles],
@@ -80,6 +84,8 @@ export class Workshop {
     this.fluid = new FluidControls(this);
     this.probes = new Probes(this);
     this.saves = new Saves(sim, (msg) => this.message(msg, 'error'));
+    this.past = new Past(this);
+    this.cases = new Diagnosis(this);
     this.page = 'service';
     this.resume = 'service';
     this.system = 0;
@@ -178,6 +184,7 @@ export class Workshop {
   run(op, ...args) {
     const result = this.sim.run(op, ...args);
     if (result) {
+      this.slips = (this.slips || 0) + 1;
       this.message(problems[result]?.[1] || 'That operation is unavailable.', 'error');
       this.hooks.feedback?.('error', this.s.tool);
       return false;
@@ -212,7 +219,11 @@ export class Workshop {
       : null;
     this.aim(!kind && this.s.focus ? 'part' : 'default');
   }
+  get hands() {
+    return handsOn(this);
+  }
   redraw(reset = false) {
+    this.past.sync();
     this.previewOffer();
     if (this.page === 'balance' || this.page === 'wiring')
       this.sim.fixture(this.sector, this.weight, this.lead);
@@ -337,6 +348,15 @@ export class Workshop {
     const { s } = this;
     if (!s.active || inTest(s)) return;
     const step = s.nextStep;
+    // The player's own suspicion comes before the plan.
+    const lead = this.hands ? this.cases.route() : null;
+    if (lead) {
+      const view = s.view;
+      if (s.selected !== lead.part && !this.run('SELECT', lead.part)) return;
+      const goal = this.viewFor(lead.step);
+      if (goal !== view || initial) this.view(goal, lead.part !== 0);
+      return;
+    }
     if (!guided(s) || step === 'SELECT' || (s.mode === 1 && ['DYNO', 'FINISH'].includes(step))) {
       if (initial) this.aim('view');
       return;
@@ -349,6 +369,14 @@ export class Workshop {
       }
       this.run('TOOL', 0);
       this.view(0);
+      return;
+    }
+    // Until the player has made a call, neither the camera nor the highlight
+    // may point at the culprit.
+    if (step === 'TEST' && this.cases.question) {
+      const door = s.car.bike ? partId.seat : partId.hood;
+      if (s.selected !== door) this.run('SELECT', door);
+      if (s.view !== 0 || s.focus || initial) this.view(0);
       return;
     }
     const old = s.selected,
@@ -463,6 +491,8 @@ export class Workshop {
       delta: [0, 0, 0],
       ...extra,
     };
+    // Nobody works on a running engine.
+    if (turning || step === 'PULL' || step === 'LIFT') this.sim.engineOff();
     this.sim.stroke(0.001, index);
     if (physical && turning) {
       this.sim.effort(step, 0, 0);
@@ -585,7 +615,7 @@ export class Workshop {
     if (!changed) return;
     const now = performance.now();
     if (now - sweep.sound > 240) {
-      this.hooks.feedback?.(step, tool, 315);
+      if (!this.hands) this.hooks.feedback?.(step, tool, 315);
       sweep.sound = now;
     } else this.hooks.pulse?.(0.17, 23);
     if (s.view !== 13) {
@@ -693,7 +723,10 @@ export class Workshop {
       const msg =
         w.step === 'SCAN'
           ? s.faults
-            ? String(s.parts.filter((p) => p.known === 2).length) + ' codes stored. Test the indicated parts.'
+            ? count(s.parts.filter((p) => p.known === 2).length) +
+              (this.cases.question
+                ? ' The code points at a system, not a part.'
+                : ' Test the indicated part.')
             : 'No active fault codes.'
           : w.step === 'TEST'
             ? label(s) + ' · ' + reading(s)
@@ -705,13 +738,28 @@ export class Workshop {
                 ? 'Cleaned. Finish the repair.'
                 : serviceLabel(s, w.step, s.selected, w.bolt) + ' ✓';
       this.message(msg, w.step === 'TEST' && bad(s.current) ? 'warn' : 'good');
-      this.hooks.feedback?.(w.step === 'TIGHTEN' && w.tool === toolId.torque ? 'detent' : 'ok', w.tool);
+      const shut = w.step === 'SEAT' && w.part === partId.hood;
+      this.hooks.feedback?.(
+        shut ? 'hood' : w.step === 'TIGHTEN' && w.tool === toolId.torque ? 'detent' : 'ok',
+        w.tool,
+      );
+      if (shut) this.hooks.pulse?.(0.9, 110);
       this.afterWork();
     } else this.redraw();
   }
   afterWork() {
     const { s } = this;
     if (['wiring', 'balance', 'surface'].includes(this.page)) this.page = this.resume;
+    if (
+      this.hands &&
+      guided(s) &&
+      ['SAND', 'SPRAY', 'POLISH', 'WELD'].includes(s.nextStep) &&
+      s.targetPart >= partId.rail
+    ) {
+      // From primer straight to color, without stepping away from the car.
+      this.openSurface(s.targetPart);
+      return this.save();
+    }
     if (this.page === 'service' && guided(s)) this.guide();
     else if (handsOn(this) && guided(s)) {
       this.page = 'service';
@@ -737,6 +785,9 @@ export class Workshop {
   }
   feedback() {
     const m = this.sim.meter;
+    const now = performance.now();
+    this.listen(now);
+    this.strain(now);
     if (this.s.view === 15) return this.fluid.update();
     if (this.s.view === 16) return this.probes.update();
     if (this.s.view === 14) {
@@ -838,6 +889,8 @@ export class Workshop {
     }
     const snapshot = this.sim.save();
     if (s.active && !this.run('ABANDON')) return;
+    this.slips = 0;
+    this.bill = null;
     if (!this.run('ACCEPT', mode, offer)) {
       this.sim.restore(snapshot);
       if (old !== free) this.saves.select(old);
@@ -939,6 +992,7 @@ export class Workshop {
         this.guide();
         break;
       case 'service':
+        if (param === 'TEST' && !this.hands) this.cases.concede();
         return this.charge(param);
       case 'bolt':
         return this.charge(this.step(), k);
@@ -956,6 +1010,12 @@ export class Workshop {
       case 'scan':
         if (run('TOOL', toolId.scanner)) this.charge('SCAN');
         return;
+      case 'key':
+        this.crank();
+        return;
+      case 'suspect':
+        this.cases.choose(k);
+        return;
       case 'system':
       case 'faultSystem':
         this.system = k;
@@ -963,6 +1023,7 @@ export class Workshop {
         return this.go('systems');
       case 'fault':
         if (run('CUSTOM_FAULT', k)) {
+          this.past.worsen();
           this.message('Fault introduced.', 'warn');
           return this.go('service');
         }
@@ -1073,6 +1134,8 @@ export class Workshop {
         break;
       case 'roadView': {
         const flags = (s.settings & ~2048 & (this.xr ? ~128 : 65535)) | (k === 2 ? 128 : k === 1 ? 2048 : 0);
+        prefs.seat = k !== 0;
+        this.oldSeat = null;
         if (run('OPTIONS', flags) && s.view === 7) {
           this.aim('view');
           this.station(2, 7);
@@ -1094,6 +1157,7 @@ export class Workshop {
         return;
       case 'park':
         if (run('PARK')) {
+          this.leaveSeat();
           this.hooks.feedback?.('park', 0);
           this.resetPose();
           this.go('service');
@@ -1102,9 +1166,11 @@ export class Workshop {
         }
         break;
       case 'finish':
+        this.bill = this.itemise();
         if (run('FINISH', k)) {
+          this.settle();
           this.message('Order closed.', 'good');
-          this.hooks.feedback?.('ok', 0);
+          this.hooks.feedback?.('cash', 0);
           this.resetPose();
           this.go('invoice');
           this.aim('default');
@@ -1304,7 +1370,110 @@ export class Workshop {
     this.redraw();
     this.save();
   }
+  /** Take the driver's seat for one road test, without changing the setting. */
+  takeSeat() {
+    const { s } = this;
+    if (!this.hands || !this.saves.prefs.seat || s.settings & (128 | 2048)) return;
+    if (this.run('OPTIONS', s.settings | 2048)) this.oldSeat = true;
+  }
+  leaveSeat() {
+    if (this.oldSeat) this.run('OPTIONS', this.s.settings & ~2048);
+    this.oldSeat = null;
+  }
+  /** What the finished work earned, before the ledger closes. */
+  itemise() {
+    const { s } = this;
+    const wage = [0, 4, 6].includes(s.mode);
+    const call = wage && !s.fresh && s.tests > 0 && s.tests <= s.service;
+    return {
+      reward: s.reward,
+      call: s.fresh ? s.tests <= s.service : call,
+      bonus: call ? Math.floor(s.reward / 8) : 0,
+      road: s.road > 0,
+      tip: s.road > 0 && !s.roadNeed ? Math.floor(s.reward / 10) : 0,
+      clean: !this.slips,
+      costs: s.costs,
+      rank: s.rank,
+      xp: s.xp,
+      car: s.vehicle,
+      free: s.mode === 1,
+    };
+  }
+  /** Stars are for the player alone. They never change what a job pays. */
+  settle() {
+    const { bill, s } = this;
+    const { prefs } = this.saves;
+    bill.stars = Number(bill.call) + Number(bill.clean) + Number(bill.road);
+    bill.pay = s.nextPay;
+    bill.gain = s.nextXp;
+    bill.at = performance.now();
+    if (!bill.free) {
+      prefs.streak = bill.call && bill.clean ? prefs.streak + 1 : 0;
+      prefs.top = Math.max(prefs.top, prefs.streak);
+    }
+    bill.streak = prefs.streak;
+    this.slips = 0;
+  }
+  /** Turn the key from a screen: hold it long enough to catch, then let go. */
+  crank() {
+    const { s } = this;
+    if (!s.active || s.view > 4 || this.stroke) return;
+    this.sim.key(1);
+    this.keyUntil = performance.now() + 1250;
+  }
+  /** Sound and touch follow the starter, the catch and the resting engine. */
+  listen(now) {
+    const m = this.sim.meter;
+    if (this.keyUntil && now > this.keyUntil) {
+      this.keyUntil = 0;
+      this.sim.key(0);
+    }
+    const phase = m[256] | 0;
+    if (phase !== this.engine) {
+      if (phase === 1) this.hooks.feedback?.('key', 0);
+      if (phase === 4) this.hooks.pulse?.(0.95, 150);
+      this.engine = phase;
+      this.shakeAt = 0;
+    }
+    const beat = [0, 0, 85, m[257] === 3 ? 330 : 118, 0][phase];
+    if (beat && now > (this.shakeAt || 0)) {
+      this.shakeAt = now + beat;
+      this.hooks.pulse?.(phase === 2 ? 0.34 : 0.62, phase === 2 ? 18 : 42);
+    }
+    if (m[261] !== this.heard) {
+      const news = m[261] > (this.heard || 0) || (m[261] && m[261] !== this.heard);
+      this.heard = m[261];
+      if (news) {
+        const [title, text] = heard[m[261] - 1];
+        this.message(title + '. ' + text, m[261] === 1 ? 'good' : 'warn');
+        this.redraw();
+      }
+    }
+  }
+  /** A stuck bolt creaks and shudders until it lets go all at once. */
+  strain(now) {
+    const m = this.sim.meter;
+    const w = this.stroke;
+    const [load, broke] = [m[266], m[267] > 0];
+    if (w?.physical && w.step === 'REMOVE' && load > 0.05 && load < 1 && !broke) {
+      if (load > 0.24 && now > (w.creakAt || 0)) {
+        w.creakAt = now + 760;
+        this.hooks.feedback?.('strain', w.tool);
+      }
+      if (now > (w.shakeAt || 0)) {
+        w.shakeAt = now + 96 - 58 * load;
+        this.hooks.pulse?.(0.12 + 0.6 * load, 20);
+      }
+    }
+    if (broke && !this.broke && w) {
+      this.hooks.feedback?.('break', w.tool);
+      this.hooks.pulse?.(1, 135);
+    }
+    this.broke = broke;
+  }
   startTest(view) {
+    if (view === 7) this.takeSeat();
+    this.sim.engineOff();
     this.lastGate = 0;
     this.lastContact = 0;
     this.frameUpdate = 0;

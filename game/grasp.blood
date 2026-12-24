@@ -37,13 +37,12 @@ fn offer(mut r: Reach,a: bxr.interact.Actor,kind: u64,item: u64,at: math.Vec3,ra
 fn seek(p: Pilot,c: Automobile,s: Shop,k: Kit,a: bxr.interact.Actor,h: u64) -> Reach {
     let r=Reach {}
     let cell=p.cell
-    if s.active==0 {
-        for i in 0..lowest(3,cell.ctl[CTL_CLIPS].to_u64()) {
-            offer(mut r,a,HOLD_CLIP,i,clip_pose(cell,i).pos,0.19,true)
-        }
+    for i in 0..lowest(3,cell.ctl[CTL_CLIPS].to_u64()) {
+        offer(mut r,a,HOLD_CLIP,i,clip_pose(cell,i).pos,0.19,true)
     }
     offer(mut r,a,HOLD_CART,0,cell.at.point(v(0.412,0.041,0.0)),0.068,false)
     if !cell.working { return r }
+    offer(mut r,a,HOLD_KEY,0,key_grip(cell),0.092,true)
     for i in 0..SLOTS {
         let t=slot_tool(cell,i)
         if t==NO_PART || cell.tool==t || (t==T_IMPACT && cell.ctl[CTL_IMPACT]==0.0) { continue }
@@ -76,6 +75,7 @@ fn seek(p: Pilot,c: Automobile,s: Shop,k: Kit,a: bxr.interact.Actor,h: u64) -> R
 
 fn clear_hands(mut p: Pilot,mut j: Stage,mut k: Kit) {
     p.cell.hold=[HOLD_NONE;2]
+    p.cell.key=0.0;p.cell.steer=0.0
     p.cell.bolt=[NO_PART;2]
     p.cell.touch=[NO_PART;2]
     p.cell.tool=T_HANDS
@@ -155,6 +155,7 @@ fn take(mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile,s: Shop,a: bxr.intera
         announce(mut p.cell,EV_HOOD,s.parts[P_HOOD].state,h)
         return
     }
+    if r.kind==HOLD_KEY { p.cell.hold[h]=HOLD_KEY; p.cell.turned=0.0; return }
     if r.kind==HOLD_CLIP { p.cell.hold[h]=HOLD_CLIP; announce(mut p.cell,EV_PICK,r.item,h); return }
     if r.kind==HOLD_CART {
         p.cell.hold[h]=HOLD_CART
@@ -173,6 +174,7 @@ fn let_go(mut p: Pilot,mut j: Stage,mut k: Kit,s: Shop,a: bxr.interact.Actor,h: 
         announce(mut p.cell,EV_DROP,p.cell.item[h],h)
     }
     if hold==HOLD_HOOD { j.lidHeld=false; announce(mut p.cell,EV_DROP,P_HOOD,h) }
+    if hold==HOLD_KEY { p.cell.key=0.0 }
     p.cell.hold[h]=HOLD_NONE
     p.cell.item[h]=NO_PART
     p.cell.cool[h]=0.12
@@ -247,7 +249,14 @@ fn work_touch(p: Pilot,c: Automobile,s: Shop,point: math.Vec3,h: u64) -> u64 {
     if p.cell.ctl[CTL_PORT]>0.0 && p.cell.tool==T_SCANNER {
         return if point.sub(port_at(c)).length()<0.135*slack { PORT } else { NO_PART }
     }
-    if s.focus==0 || s.selected==P_HOOD || s.selected>=P_RAIL || !c.parts[s.selected].visible { return NO_PART }
+    if s.selected>=P_RAIL {
+        // Bodywork is felt anywhere along the panel.
+        for i in 0..8u64 {
+            if point.sub(locate(c,pass_point(profile(c.model),s.selected,i))).length()<0.165*slack { return s.selected }
+        }
+        return NO_PART
+    }
+    if s.focus==0 || s.selected==P_HOOD || !c.parts[s.selected].visible { return NO_PART }
     let radius=clamp(c.fsize*0.84,0.034,0.24)+0.036
     let face=c.focus.add(c.aim.scale(c.parts[s.selected].depth*c.small*c.parts[s.selected].magnify))
     if point.sub(c.focus).length()<radius*slack || point.sub(face).length()<radius*0.83*slack { return s.selected }
@@ -272,9 +281,12 @@ fn press_buttons(mut p: Pilot,actors: [bxr.interact.Actor;2],dt: f32) {
         let pressed=false
         let hand=0u64
         let radius=if i==0 { 0.053f32 } else { 0.033f32 }
+        if i==REV && !p.cell.working { p.cell.held[i]=false; continue }
         for h in 0..2u64 {
             let a=actors[h]
             if !a.active || p.cell.hold[h]==HOLD_PART || p.cell.hold[h]==HOLD_CART { continue }
+            // A closed bare hand passing over the panel is reaching, not pushing.
+            if a.kind==bxr.abi.HAND_TRACKED_HAND && a.grab.held && !p.cell.held[i] { continue }
             let rel=p.cell.at.rot.conjugate().mul_vec3(press_point(a).sub(p.cell.at.pos)).sub(button_at(i))
             let flat=std.f32.sqrt(rel.x*rel.x+rel.z*rel.z)
             if flat<radius && rel.y<0.016 && rel.y> -0.058 { pressed=true; hand=h }
@@ -358,15 +370,25 @@ fn hand_step(mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile,s: Shop,f: bxr.i
         let pose=a.grip.compose(p.cell.bezel[h])
         j.part=q
         j.holding=true
-        j.grip=pose.pos
-        j.spin=pose.rot
         let state=s.parts[q].state
+        // A heavy part trails the hand, and one still in its seat hangs on.
+        let mass=clamp(c.parts[q].size*2.4,0.1,1.0)
+        let follow=if option(s,2) { 1.0f32 } else { minf(1.0,dt*blend(46.0,13.0,mass)) }
+        let to=if state!=ON_BENCH && p.cell.pulling { mount_at(c,s).lerp(pose.pos,0.24) } else { pose.pos }
+        j.grip=j.grip.lerp(to,follow)
+        j.spin=j.spin.nlerp(pose.rot,minf(1.0,follow*1.4))
         let gap=pose.pos.sub(mount_at(c,s)).length()
         let snug=0.085+clamp(c.parts[q].size*0.22,0.0,0.07)
         if state==ON_BENCH { p.cell.pulling=false }
         if state!=ON_BENCH && !p.cell.pulling {
             // The mount has it now.
             j.holding=false
+            j.fall=0.42;j.home=true
+            j.fall_pos=j.grip;j.fall_rot=j.spin
+            p.cell.flash=1.0
+            p.cell.flash_at=mount_at(c,s)
+            p.cell.flash_rot=rot_axis(c.facing.mul_vec3(c.parts[q].normal))
+            p.cell.flash_size=clamp(c.parts[q].size*0.9,0.06,0.3)
             p.cell.hold[h]=HOLD_NONE
             p.cell.cool[h]=0.3
             return none
@@ -385,6 +407,13 @@ fn hand_step(mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile,s: Shop,f: bxr.i
             p.cell.cool[h]=0.4
             return none
         }
+    } else if hold==HOLD_KEY {
+        // Twist the wrist, or simply hold on and the key turns by itself.
+        p.cell.turned+=dt
+        let spin=a.grip.rot.mul(p.cell.start[h].rot.conjugate())
+        let axis=p.cell.at.rot.mul_vec3(math.Vec3.Z)
+        let twist= -bxr.input.wrap_angle(2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(axis),spin.w))
+        p.cell.key=clamp(maxf(twist/0.56,(p.cell.turned-0.32)/0.3),0.0,1.0)
     } else if hold==HOLD_CLIP {
         let moved=a.grip.pos.sub(p.cell.start[h].pos).length()
         if moved>0.085 {
@@ -414,7 +443,83 @@ fn reach_point(p: Pilot,c: Automobile,s: Shop,r: Reach) -> math.Vec3 {
         if i!=NO_PART { return slot_handle(p.cell,i) }
     }
     if r.kind==HOLD_CLIP { return clip_pose(p.cell,r.item).pos }
+    if r.kind==HOLD_KEY { return key_grip(p.cell) }
     if r.kind==HOLD_CART { return p.cell.box.add(v(0.0,0.07,0.0)) }
     if r.kind==HOLD_HOOD { return hood_grip(c,s) }
     c.focus
+}
+
+// ── In the driver's seat ────────────────────────────────────────────
+
+/// Center and plane of the steering wheel, in the bay's own coordinates.
+fn wheel_frame(c: Automobile,b: Body) -> bxr.input.Pose {
+    if b.bike { return bxr.input.Pose { pos:locate(c,v(0.0,1.074,b.axle-0.407)),rot:c.facing } }
+    bxr.input.Pose { pos:locate(c,seat_point(b).add(v(0.0,-0.392,0.486))),rot:c.facing.mul(rx(-1.173)) }
+}
+fn dash_at(c: Automobile,b: Body,i: u64) -> math.Vec3 {
+    let x= -0.3-0.105*i.to_f32()
+    locate(c,if b.bike { v(x*0.6-0.02+0.21*i.to_f32(),1.2,b.axle-0.31) } else { seat_point(b).add(v(x,-0.3,0.53)) })
+}
+
+/// Take hold of the wheel anywhere on its rim. Both hands share the turn, and
+/// an empty wheel finds its own way back to straight ahead.
+fn drive_step(mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Frame,actors: [bxr.interact.Actor;2],finished: bool) {
+    let b=profile(s.vehicle)
+    let hub=wheel_frame(c,b)
+    let radius=if b.bike { 0.338f32 } else { 0.183f32 }
+    let lock=if b.bike { 0.62f32 } else { 1.498f32 }
+    let moved=0.0f32
+    let count=0.0f32
+    for h in 0..2u64 {
+        let a=actors[h]
+        let local=hub.rot.conjugate().mul_vec3(grab_point(a).sub(hub.pos))
+        let far=std.f32.hypot(local.x,local.z)
+        let angle=std.f32.atan2(-local.z,local.x)
+        let on=p.cell.hold[h]==HOLD_WHEEL
+        if !a.active || !a.grab.held || (on && (far<0.05 || far>0.62)) {
+            if on { p.cell.hold[h]=HOLD_NONE }
+            continue
+        }
+        if !on {
+            if a.grab.down && (far-radius).abs()<0.13 && local.y.abs()<0.15 {
+                p.cell.hold[h]=HOLD_WHEEL
+                p.cell.rim[h]=angle
+                announce(mut p.cell,EV_PICK,HOLD_WHEEL,h)
+            }
+            continue
+        }
+        moved+=bxr.input.wrap_angle(angle-p.cell.rim[h])
+        count+=1.0
+        p.cell.rim[h]=angle
+    }
+    if count>0.0 { p.cell.steer=clamp(p.cell.steer-moved/count/lock,-1.0,1.0) }
+    else { p.cell.steer=towards(p.cell.steer,0.0,f.dt*3.4) }
+    for i in 0..2u64 {
+        let at=dash_at(c,b,i)
+        let pressed=false
+        for h in 0..2u64 {
+            let a=actors[h]
+            if !finished || !a.active || p.cell.hold[h]==HOLD_WHEEL { continue }
+            if press_point(a).sub(at).length()<0.05 { pressed=true }
+            if a.select.down {
+                let to=at.sub(a.aim.pos)
+                let depth=a.aim.forward().dot(to)
+                if depth>0.08 && depth<1.6 && to.length_sq()-depth*depth<0.0034 { pressed=true }
+            }
+            if pressed && !p.cell.dash[i] { announce(mut p.cell,EV_BUTTON,DASH+i,h); p.cell.dash[i]=true }
+        }
+        p.cell.dash[i]=pressed
+    }
+}
+
+/// The glove closes on the rim, wherever the wheel has turned to.
+fn on_rim(p: Pilot,c: Automobile,s: Shop,h: u64,a: bxr.interact.Actor) -> bxr.interact.Actor {
+    let b=profile(s.vehicle)
+    let hub=wheel_frame(c,b)
+    let t=p.cell.rim[h]
+    let r=if b.bike { 0.338f32 } else { 0.183f32 }
+    let g=a
+    g.grip=bxr.input.Pose { pos:hub.point(v(cs(t)*r,0.012,-sn(t)*r)),rot:a.grip.rot }
+    g.grab.value=1.0
+    g
 }

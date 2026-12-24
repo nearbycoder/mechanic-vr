@@ -10,40 +10,10 @@
       "seed": 41,
       "seconds": 7.61
     },
-    "cart": {
-      "say": "Perfect. This is your tool cart, and it stays in reach wherever you go. Too high or too low? The purple buttons change your height. When it feels right, push the big green one.",
-      "seed": 41,
-      "seconds": 12.35
-    },
-    "grab": {
-      "say": "Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle, then squeeze the grip button and keep holding it.",
-      "seed": 41,
-      "seconds": 9.31
-    },
-    "grab-hand": {
-      "say": "Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle and close your fingers. It'll stay with you until you open your palm flat.",
-      "seed": 41,
-      "seconds": 11.51
-    },
-    "stow": {
-      "say": "That's all there is to holding a tool. Bring it back over the cart and let go. It finds its own spot.",
-      "seed": 41,
-      "seconds": 6.84
-    },
-    "scan.take": {
-      "say": "Here's the job. The owner turns the key and nothing happens. Before we touch a bolt, we ask the car what's wrong. Grab the scan tool.",
-      "seed": 41,
-      "seconds": 7.92
-    },
     "scan.port": {
       "say": "See the blue socket under the nose? Hold the scan tool against it until it finishes reading.",
       "seed": 41,
       "seconds": 5.99
-    },
-    "hood.open": {
-      "say": "Low voltage. Let’s get in there. Take the front edge of the hood with an empty hand, and lift. The struts do the rest.",
-      "seed": 41,
-      "seconds": 6.77
     },
     "meter.take": {
       "say": "Never trust a code on its own. Test it. Pick up the yellow multimeter.",
@@ -110,21 +80,6 @@
       "seed": 41,
       "seconds": 7.74
     },
-    "torque.next": {
-      "say": "Nice click. Now the next one.",
-      "seed": 41,
-      "seconds": 2.51
-    },
-    "hood.close": {
-      "say": "Always close up after yourself. Reach up, and pull the red strap down.",
-      "seed": 41,
-      "seconds": 4.7
-    },
-    "dyno.go": {
-      "say": "Now we prove it. Push the green button, and we'll put her on the rollers.",
-      "seed": 41,
-      "seconds": 4.33
-    },
     "dyno.lever": {
       "say": "Take the red throttle lever, and slide it to the right until the needle sits in the green. Then hold it there.",
       "seed": 41,
@@ -134,11 +89,6 @@
       "say": "Listen to that. She's healthy. Push green to roll her back.",
       "seed": 41,
       "seconds": 4.11
-    },
-    "finish": {
-      "say": "Green button one more time. That signs the work order, and gets you paid.",
-      "seed": 41,
-      "seconds": 5.09
     },
     "paid": {
       "say": "That's a finished repair, start to finish. Not bad at all.",
@@ -154,16 +104,6 @@
       "say": "You're not bolted down, either. Make an L with your thumb and finger, point it at the ring on the floor, and close your hand. You'll land right there, and the cart rolls after you.",
       "seed": 41,
       "seconds": 10.82
-    },
-    "tablet": {
-      "say": "One last thing. The blue button brings up your tablet. That's where upgrades, paint, your cars and your settings live. Press it now.",
-      "seed": 41,
-      "seconds": 6.33
-    },
-    "away": {
-      "say": "Press it again to put it away.",
-      "seed": 41,
-      "seconds": 2.29
     },
     "done": {
       "say": "New work orders hang right in front of you. Pull one off the stand whenever you're ready. The bay's yours.",
@@ -245,15 +185,145 @@
       "seed": 41,
       "seconds": 4.97
     },
-    "road": {
-      "say": "Last check is on the road. Push green and pick a course.",
+    "cart": {
+      "say": "Perfect. This is your tool cart, and it follows you around. The purple buttons change your height. When it feels right, push the big green one.",
       "seed": 41,
-      "seconds": 3.61
+      "seconds": 11.22
+    },
+    "scan.take": {
+      "say": "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Reach for the scan tool with the glowing ring, squeeze the grip, and keep holding.",
+      "seed": 41,
+      "seconds": 13.22
+    },
+    "hood.open": {
+      "say": "Low voltage. Let go of the scan tool over the cart, it finds its own spot. Then take the front edge of the hood with an empty hand, and lift.",
+      "seed": 41,
+      "seconds": 11.46
+    },
+    "torque.next": {
+      "say": "Nice click. One more.",
+      "seed": 41,
+      "seconds": 2.27
+    },
+    "hood.close": {
+      "say": "Ha! Listen to that. That was you. Now reach up, take the red strap, and close her up.",
+      "seed": 41,
+      "seconds": 6.95
+    },
+    "dyno.go": {
+      "say": "Now we prove it. Push the green button, and we'll put her on the rollers.",
+      "seed": 41,
+      "seconds": 4.33
+    },
+    "finish": {
+      "say": "Green button one more time. That signs the work order, and gets you paid.",
+      "seed": 41,
+      "seconds": 5.09
+    },
+    "tablet": {
+      "say": "One last thing. The blue button brings up your tablet. That's where upgrades, your cars and your settings live. Press it now.",
+      "seed": 41,
+      "seconds": 8.28
+    },
+    "road": {
+      "say": "This one has to be proven on the road. Pull a course off the stand, and get in.",
+      "seed": 41,
+      "seconds": 5.52
     },
     "choose": {
-      "say": "Nobody knows what's wrong with this one. Point at a part, pull the trigger, and test it.",
+      "say": "Nobody knows what's wrong with this one. Test what you suspect, and trust your ears.",
       "seed": 41,
-      "seconds": 5.45
+      "seconds": 5.3
+    },
+    "key.first": {
+      "say": "Now, let's hear her. See the key on the corner of the cart? Put your hand on it, squeeze the grip, and give it a turn.",
+      "seed": 41,
+      "seconds": 8.02
+    },
+    "key.first-hand": {
+      "say": "Now, let's hear her. See the key on the corner of the cart? Close your hand on it, and give it a turn.",
+      "seed": 41,
+      "seconds": 5.47
+    },
+    "key.listen": {
+      "say": "Before you touch anything, listen. Turn the key, and hear what's wrong.",
+      "seed": 41,
+      "seconds": 4.43
+    },
+    "scan.take-hand": {
+      "say": "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Close your hand on the scan tool. It'll stay with you until you open your palm flat.",
+      "seed": 41,
+      "seconds": 9.63
+    },
+    "key.again": {
+      "say": "This is the good part. Hands clear, and turn that key.",
+      "seed": 41,
+      "seconds": 4.17
+    },
+    "call": {
+      "say": "Now it's your turn to think. Three suspects on the stand. Remember what the engine told you, and what the owner said. Pull the one you'd put money on.",
+      "seed": 41,
+      "seconds": 8.83
+    },
+    "choice": {
+      "say": "She passed. You can hand her back now, or take her out first and feel what you fixed. Customers tip for that.",
+      "seed": 41,
+      "seconds": 6.67
+    },
+    "drive.start": {
+      "say": "Both hands on the wheel. Right trigger is gas, left is brake. That ghost ahead is this same car, the way it came in. Go and catch it.",
+      "seed": 41,
+      "seconds": 8.09
+    },
+    "drive.start-hand": {
+      "say": "Close your hands on the wheel, and she goes. Let go, and she slows down. That ghost ahead is this same car, the way it came in. Go and catch it.",
+      "seed": 41,
+      "seconds": 11.23
+    },
+    "drive.done": {
+      "say": "Feel the difference? You did that. Green rolls her home. Amber runs it again.",
+      "seed": 41,
+      "seconds": 5.8
+    },
+    "drive.missed": {
+      "say": "Close, but she needs four gates to pass. Press the amber button and give it another go.",
+      "seed": 41,
+      "seconds": 9.44
+    },
+    "body.take": {
+      "say": "Bodywork. The tool is on the front of the cart. Take it, and stand back a little.",
+      "seed": 41,
+      "seconds": 4.98
+    },
+    "body.sand": {
+      "say": "Hold the trigger, and run it along the amber rings, end to end. Take the old paint right back.",
+      "seed": 41,
+      "seconds": 6.26
+    },
+    "body.spray": {
+      "say": "Now the good part. The lift buttons pick your color. Then hold the trigger, and sweep in one smooth pass.",
+      "seed": 41,
+      "seconds": 6.73
+    },
+    "body.polish": {
+      "say": "Hold the trigger, and work the pad across the chrome until it shines.",
+      "seed": 41,
+      "seconds": 4.06
+    },
+    "body.weld": {
+      "say": "Rust has eaten right through here. Hold the trigger, and run a bead along the rail.",
+      "seed": 41,
+      "seconds": 4.62
+    },
+    "tune.kit": {
+      "say": "This customer wants more than stock. Push green, and we’ll fit a performance kit.",
+      "seed": 41,
+      "seconds": 5.75
+    },
+    "tune": {
+      "say": "Now trim the map with the lift buttons. Watch the horsepower. Too far, and it falls away again.",
+      "seed": 41,
+      "seconds": 8.5
     }
   },
   "speaker": "Mack",

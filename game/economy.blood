@@ -167,6 +167,14 @@ fn business(mut s: Shop, op: u64, a: u64,b: u64) -> u64 {
     ERR_INVALID
 }
 
+/// Every fault found without testing a healthy part. The first order teaches
+/// the tools and has no diagnosis to reward.
+fn call_bonus(s: Shop) -> u64 {
+    if s.fresh!=0 || !(s.mode==CAREER || s.mode==DAILY || s.mode==SPEED) { return 0 }
+    if s.tests==0 || s.tests>s.service { return 0 }
+    s.reward/8
+}
+
 fn finish_job(mut s: Shop, keep: u64) -> u64 {
     if s.mode==SANDBOX { s.active=0; s.parked=1; return ERR_OK }
     let state=status(s)
@@ -180,6 +188,10 @@ fn finish_job(mut s: Shop, keep: u64) -> u64 {
     if upgrade(s,7) && s.reward>0 { pay+=90 }
     if upgrade(s,8) { pay+=s.reward/8 }
     if s.mode==MYSTERY { pay+=240-lowest(240,s.tests*15) }
+    // The right call the first time, and a car proven on the road, are worth
+    // more to a customer than the repair alone.
+    pay+=call_bonus(s)
+    if s.road>0 && state.roadNeed==0 { pay+=s.reward/10 }
     if s.mode==SPEED {
         if s.seconds>=s.limit { return ERR_LATE }
         pay+=(s.limit-s.seconds)*3

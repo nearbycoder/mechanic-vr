@@ -5,6 +5,7 @@ import { durable } from '../content/schema.mjs';
 const sandbox = key + '.sandbox';
 const tag = key + '.last';
 const options = key + '.preferences';
+const count = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0);
 function playerPreferences(raw) {
   const prefs = raw ? JSON.parse(raw) : null;
   return {
@@ -15,6 +16,10 @@ function playerPreferences(raw) {
     trained: prefs?.trained === true,
     coach: prefs?.coach !== false,
     heard: Array.isArray(prefs?.heard) ? prefs.heard.filter((id) => typeof id === 'string').slice(0, 80) : [],
+    // Road tests in the headset start behind the wheel unless told otherwise.
+    seat: prefs?.seat !== false,
+    streak: count(prefs?.streak),
+    top: count(prefs?.top),
   };
 }
 export class Saves {

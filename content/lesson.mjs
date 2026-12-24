@@ -14,39 +14,10 @@ export const lines = {
     text: 'Stretch one arm straight out in front, then squeeze the trigger.',
     hand: 'Stretch one arm straight out in front, then pinch.',
   },
-  cart: {
-    title: 'Your tool cart',
-    say: 'Perfect. This is your tool cart, and it stays in reach wherever you go. Too high or too low? The purple buttons change your height. When it feels right, push the big green one.',
-    text: 'Purple buttons set your height. Push the green button when it feels right.',
-  },
-  grab: {
-    title: 'Pick up the ratchet',
-    say: 'Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle, then squeeze the grip button and keep holding it.',
-    text: 'Reach for the glowing handle. Squeeze and hold the grip button.',
-    hand: 'Reach for the glowing handle and close your hand. It stays until you open your palm.',
-    sayHand:
-      "Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle and close your fingers. It'll stay with you until you open your palm flat.",
-  },
-  stow: {
-    title: 'Put it back',
-    say: "That's all there is to holding a tool. Bring it back over the cart and let go. It finds its own spot.",
-    text: 'Hold it over the cart, then let go.',
-    hand: 'Hold it over the cart, then open your palm flat.',
-  },
-  'scan.take': {
-    title: 'Take the scan tool',
-    say: "Here's the job. The owner turns the key and nothing happens. Before we touch a bolt, we ask the car what's wrong. Grab the scan tool.",
-    text: 'Pick up the scan tool from the cart.',
-  },
   'scan.port': {
     title: 'Plug into the car',
     say: 'See the blue socket under the nose? Hold the scan tool against it until it finishes reading.',
     text: 'Hold the scan tool against the blue socket on the nose.',
-  },
-  'hood.open': {
-    title: 'Open the hood',
-    say: 'Low voltage. Let’s get in there. Take the front edge of the hood with an empty hand, and lift. The struts do the rest.',
-    text: 'Grab the front edge with an empty hand and lift.',
   },
   'meter.take': {
     title: 'Take the multimeter',
@@ -113,21 +84,6 @@ export const lines = {
     say: "Set it on the bolt, and pull clockwise this time. Stop when it clicks. That click means it's exactly tight enough.",
     text: 'Touch the socket to the bolt and swing clockwise until it clicks at {nm} Nm.',
   },
-  'torque.next': {
-    title: 'Tighten bolt {bolt} of {bolts}',
-    say: 'Nice click. Now the next one.',
-    text: 'Swing clockwise until it clicks at {nm} Nm.',
-  },
-  'hood.close': {
-    title: 'Close the hood',
-    say: 'Always close up after yourself. Reach up, and pull the red strap down.',
-    text: 'Grab the red strap and pull it down.',
-  },
-  'dyno.go': {
-    title: 'Prove the repair',
-    say: "Now we prove it. Push the green button, and we'll put her on the rollers.",
-    text: 'Push the green button to start the dyno.',
-  },
   'dyno.lever': {
     title: 'Bring up the power',
     say: 'Take the red throttle lever, and slide it to the right until the needle sits in the green. Then hold it there.',
@@ -137,11 +93,6 @@ export const lines = {
     title: 'She runs',
     say: "Listen to that. She's healthy. Push green to roll her back.",
     text: 'Push the green button to roll back into the bay.',
-  },
-  finish: {
-    title: 'Sign it off',
-    say: 'Green button one more time. That signs the work order, and gets you paid.',
-    text: 'Push the green button to sign the order.',
   },
   paid: {
     title: 'You got paid',
@@ -155,16 +106,6 @@ export const lines = {
     hand: 'Make an L with thumb and finger, aim at the ring, then close your hand. Green button skips.',
     sayHand:
       "You're not bolted down, either. Make an L with your thumb and finger, point it at the ring on the floor, and close your hand. You'll land right there, and the cart rolls after you.",
-  },
-  tablet: {
-    title: 'Your tablet',
-    say: "One last thing. The blue button brings up your tablet. That's where upgrades, paint, your cars and your settings live. Press it now.",
-    text: 'Press the blue button on the cart.',
-  },
-  away: {
-    title: 'Put it away',
-    say: 'Press it again to put it away.',
-    text: 'Press the blue button again.',
   },
   done: {
     title: 'The bay is yours',
@@ -253,14 +194,145 @@ export const lines = {
     say: 'This job has its own station. Your tablet has the details.',
     text: 'This station uses the tablet beside it.',
   },
+  cart: {
+    title: 'Your tool cart',
+    say: 'Perfect. This is your tool cart, and it follows you around. The purple buttons change your height. When it feels right, push the big green one.',
+    text: 'Purple buttons set your height. Push the green button when it feels right.',
+  },
+  'key.first': {
+    title: 'Turn the key',
+    say: "Now, let's hear her. See the key on the corner of the cart? Put your hand on it, squeeze the grip, and give it a turn.",
+    text: 'Put your hand on the key, squeeze the grip and turn your wrist.',
+    hand: 'Close your hand on the key and turn your wrist.',
+    sayHand:
+      "Now, let's hear her. See the key on the corner of the cart? Close your hand on it, and give it a turn.",
+  },
+  'key.listen': {
+    title: 'What does she say?',
+    say: "Before you touch anything, listen. Turn the key, and hear what's wrong.",
+    text: '“{complaint}” Turn the key and listen.',
+  },
+  'scan.take': {
+    title: 'Take the scan tool',
+    say: "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Reach for the scan tool with the glowing ring, squeeze the grip, and keep holding.",
+    text: '{sound}. Hold the grip on the glowing scan tool.',
+    hand: '{sound}. Close your hand on the scan tool. It stays until you open your palm.',
+    sayHand:
+      "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Close your hand on the scan tool. It'll stay with you until you open your palm flat.",
+  },
+  'hood.open': {
+    title: 'Open the hood',
+    say: 'Low voltage. Let go of the scan tool over the cart, it finds its own spot. Then take the front edge of the hood with an empty hand, and lift.',
+    text: 'Put the tool back over the cart. Grab the front edge of the hood and lift.',
+  },
+  'torque.next': {
+    title: 'Tighten bolt {bolt} of {bolts}',
+    say: 'Nice click. One more.',
+    text: 'Swing clockwise until it clicks at {nm} Nm.',
+  },
+  'key.again': {
+    title: 'Start her up',
+    say: 'This is the good part. Hands clear, and turn that key.',
+    text: 'Everything is back on. Turn the key and listen.',
+  },
+  'hood.close': {
+    title: 'Close the hood',
+    say: 'Ha! Listen to that. That was you. Now reach up, take the red strap, and close her up.',
+    text: 'Grab the red strap and pull it down.',
+  },
+  'dyno.go': {
+    title: 'Prove the repair',
+    say: "Now we prove it. Push the green button, and we'll put her on the rollers.",
+    text: 'Push the green button to start the dyno.',
+  },
+  finish: {
+    title: 'Sign it off',
+    say: 'Green button one more time. That signs the work order, and gets you paid.',
+    text: 'Push the green button to sign the order.',
+  },
+  tablet: {
+    title: 'Your tablet',
+    say: "One last thing. The blue button brings up your tablet. That's where upgrades, your cars and your settings live. Press it now.",
+    text: 'Press the blue button. Press it again to put the tablet away.',
+  },
+  // After the lesson: the calls, choices and drives of every later order.
+  call: {
+    title: 'Make the call',
+    say: "Now it's your turn to think. Three suspects on the stand. Remember what the engine told you, and what the owner said. Pull the one you'd put money on.",
+    text: '“{complaint}”',
+  },
+  choice: {
+    title: 'Your car, your call',
+    say: 'She passed. You can hand her back now, or take her out first and feel what you fixed. Customers tip for that.',
+    text: 'Hand it back now, or prove it on the road for a tip. Pull a card.',
+  },
   road: {
-    title: 'Road test',
-    say: 'Last check is on the road. Push green and pick a course.',
-    text: 'Push the green button and choose a course.',
+    title: 'Take it for a drive',
+    say: 'This one has to be proven on the road. Pull a course off the stand, and get in.',
+    text: 'Pull a course off the stand to get in.',
+  },
+  'drive.start': {
+    title: 'Take the wheel',
+    say: 'Both hands on the wheel. Right trigger is gas, left is brake. That ghost ahead is this same car, the way it came in. Go and catch it.',
+    text: 'Hold the wheel. Right trigger: gas. Left trigger: brake. Catch your ghost.',
+    hand: 'Close your hands on the wheel to drive. Let go to brake. Catch your ghost.',
+    sayHand:
+      'Close your hands on the wheel, and she goes. Let go, and she slows down. That ghost ahead is this same car, the way it came in. Go and catch it.',
+  },
+  'drive.go': { title: 'Drive', say: '', text: 'Pass four of the six gates.' },
+  'drive.done': {
+    title: 'That was your repair',
+    say: 'Feel the difference? You did that. Green rolls her home. Amber runs it again.',
+    text: '{change}',
+  },
+  'drive.missed': {
+    title: 'Too many missed gates',
+    say: 'Close, but she needs four gates to pass. Press the amber button and give it another go.',
+    text: 'Pass four of the six gates. The amber button runs it again.',
+  },
+  receipt: { title: 'Paid', say: '', text: 'The customer has the keys.' },
+  'body.take': {
+    title: 'Take the {tool}',
+    say: 'Bodywork. The tool is on the front of the cart. Take it, and stand back a little.',
+    text: 'Pick up the {tool} from the front of the cart.',
+  },
+  'body.sand': {
+    title: 'Sand it back',
+    say: 'Hold the trigger, and run it along the amber rings, end to end. Take the old paint right back.',
+    text: 'Hold the trigger and sweep along the amber rings, end to end.',
+    hand: 'Pinch and sweep along the amber rings, end to end.',
+  },
+  'body.spray': {
+    title: 'Lay the color: {paint}',
+    say: 'Now the good part. The lift buttons pick your color. Then hold the trigger, and sweep in one smooth pass.',
+    text: 'LIFT buttons change the color. Hold the trigger and sweep the whole side.',
+    hand: 'LIFT buttons change the color. Pinch and sweep the whole side.',
+  },
+  'body.polish': {
+    title: 'Bring back the shine',
+    say: 'Hold the trigger, and work the pad across the chrome until it shines.',
+    text: 'Hold the trigger and sweep across the amber rings.',
+    hand: 'Pinch and sweep across the amber rings.',
+  },
+  'body.weld': {
+    title: 'Close the metal',
+    say: 'Rust has eaten right through here. Hold the trigger, and run a bead along the rail.',
+    text: 'Hold the trigger and run a bead along the amber rings.',
+    hand: 'Pinch and run a bead along the amber rings.',
+  },
+  'tune.kit': {
+    title: 'More power, please',
+    say: 'This customer wants more than stock. Push green, and we’ll fit a performance kit.',
+    text: '{hp} of {goal} hp. Push the green button to fit a performance kit.',
+  },
+  tune: {
+    title: 'Find the sweet spot',
+    say: 'Now trim the map with the lift buttons. Watch the horsepower. Too far, and it falls away again.',
+    text: '{hp} of {goal} hp. Trim the map with the LIFT buttons.',
   },
   choose: {
     title: 'Find the fault',
-    say: "Nobody knows what's wrong with this one. Point at a part, pull the trigger, and test it.",
+    say: "Nobody knows what's wrong with this one. Test what you suspect, and trust your ears.",
     text: 'Push the green button for the component list.',
   },
 };
@@ -270,8 +342,7 @@ export const lesson = [
   'welcome',
   'fit',
   'cart',
-  'grab',
-  'stow',
+  'key.first',
   'scan.take',
   'scan.port',
   'hood.open',
@@ -287,6 +358,7 @@ export const lesson = [
   'torque.take',
   'torque.turn',
   'torque.next',
+  'key.again',
   'hood.close',
   'dyno.go',
   'dyno.lever',
@@ -295,6 +367,5 @@ export const lesson = [
   'paid',
   'walk',
   'tablet',
-  'away',
   'done',
 ];

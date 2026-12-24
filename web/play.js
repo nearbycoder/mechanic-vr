@@ -65,7 +65,8 @@ async function boot() {
       audio.play(event, tool, ms);
       if (event === 'pawl') return pulse(0.147, 13);
       if (event === 'detent') return pulse(0.89, 61);
-      if (event !== 'park' && event !== 'drive')
+      // These carry a touch of their own, matched to what the metal does.
+      if (!['park', 'drive', 'key', 'strain', 'break', 'cash', 'seat', 'hood'].includes(event))
         pulse(
           event === 'ok' ? 0.27 : event === 'error' ? 0.55 : tool === 2 ? 0.91 : 0.36,
           event === 'error' ? 115 : tool === 2 ? 144 : 43,

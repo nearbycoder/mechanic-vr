@@ -500,20 +500,27 @@ test('the real socket turns on a fixed seat, ratchet return preserves thread tra
   const m = sim.meter;
   const seat = [...m.subarray(24, 27)];
   const normal = [...m.subarray(20, 23)];
-  const stroke = (step, angle) => {
-    const f = sim.effort(step, 0, angle);
+  const stroke = (step, angle, share = 1) => {
+    // Once the bolt is free the handle catches up with the hand.
+    let f = sim.effort(step, 0, angle);
+    for (let i = 0; share === 1 && i < 16; i++) f = sim.effort(step, 0, angle);
     sim.stroke(Math.max(0.001, f), 0);
     eye(sim);
     assert.equal(m[130], 0);
-    near(m[134], angle);
+    near(m[134], angle * share);
     assert.deepEqual([...m.slice(24, 27)], seat);
     assert.deepEqual([...m.slice(138, 141)], seat);
     for (let i = 0; i < 3; i++) near(m[141 + i], m[144 + i], 1e-6);
     return f;
   };
-  assert.equal(stroke('REMOVE', -0.334), 0);
+  // Seized: the handle barely follows, and the thread does not move.
+  assert.equal(stroke('REMOVE', -0.334, 0.13), 0);
   near(m[132], 0);
-  assert(stroke('REMOVE', 0.23) > 0.42);
+  assert(stroke('REMOVE', -0.1, 0.13) < 0.1);
+  assert(m[266] > 0.6 && m[266] < 1);
+  assert.equal(m[267], 0);
+  assert(stroke('REMOVE', 0.23) > 0.35);
+  assert(m[267] > 0);
   const rise = m[132],
     spin = m[133],
     handle = m.slice(147, 150);
@@ -601,7 +608,8 @@ test('a socket can contact a bolt while the controller ray misses, and a free to
     const at = [mark[0] + Math.sin(rad) * 0.209, point[1] + 0.116, mark[2] + Math.cos(rad) * 0.209];
     move(at, 1, 7, 1);
     near(m[99], rad, 0.011);
-    const progress = sim.effort('REMOVE', 0, m[99]);
+    let progress = 0;
+    for (let i = 0; i < 16; i++) progress = sim.effort('REMOVE', 0, m[99]);
     sim.stroke(progress, 0);
     move(at, 1, 7, 1);
     near(m[153], 0.116);
@@ -609,7 +617,7 @@ test('a socket can contact a bolt while the controller ray misses, and a free to
     near(m[149], at[2], 0.003);
     return progress;
   };
-  const fraction = swing(0.59);
+  const fraction = swing(0.72);
   assert(fraction > 0.45 && fraction < 0.61);
   near(swing(0.13), fraction);
   sim.stroke();

@@ -40,6 +40,8 @@ struct Stage {
     fall: f32=0.0
     fall_pos: math.Vec3=math.Vec3.ZERO
     fall_rot: math.Quat=math.Quat.IDENTITY
+    // Falling into the mount instead of back to the mat.
+    home: bool=false
 }
 
 fn locate(c: Automobile,local: math.Vec3) -> math.Vec3 {
@@ -205,6 +207,7 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
         if !move_all && m.motion==travel && !testing && !atDesk && j.part!=p { continue }
         m.motion=if insta || (s.view==5 && m.state==d.state) { travel } else { towards(m.motion,travel,dt*2.59) }
         let drag=j.holding && p==j.part
+        if j.home && p==j.part && d.state!=ON_BENCH { m.motion=0.0 }
         let visible=part_visible(s,p,open || c.hood>0.0,atDesk && s.view!=10,selected && highlight) || m.motion>0.0 || drag
         if together {
             visible=c.parts[p-1].visible
@@ -246,7 +249,7 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
             pos=local_at(c,j.grip.add(j.offset))
             q=c.facing.conjugate().mul(j.spin)
         } else if j.fall>0.0 && p==j.part {
-            let t=smooth(1.0-j.fall)
+            let t=if j.home { let k=1.0-j.fall/0.42; k*k } else { smooth(1.0-j.fall) }
             pos=local_at(c,j.fall_pos).lerp(pos,t)
             q=c.facing.conjugate().mul(j.fall_rot).nlerp(q,t)
         }

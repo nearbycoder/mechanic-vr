@@ -182,6 +182,12 @@ pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
         for i in 0..64u64 { data[64+i]=s.game.pilots[0].cursor[i] }
         if data.len()>=248 { cell_meter(s.game.pilots[0],s.game.stage,mut data) }
     }
+    if data.len()>=288 {
+        ignition_meter(s.game.motor,s.game.shop,mut data)
+        rival_meter(s.game.rival,mut data)
+        data[266]=s.game.stage.effort.strain
+        data[267]=if s.game.stage.effort.broke { 1.0 } else { 0.0 }
+    }
     let id=s.game.shop.serial
     close(move lease,move s)
     id.to_u32()

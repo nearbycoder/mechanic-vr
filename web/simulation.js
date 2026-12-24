@@ -13,7 +13,8 @@ const total = saveWords + telemetry.length;
 // 64 service + 64 headset + frame-specific diagnostics. Never reclaim
 // the last bolt or a controller word for another device.
 // Words 160 and up carry the hands-first cart, its events and the instructor.
-const meterWords = 256;
+// From 256 on, the engine in the bay and the car as it came in.
+const meterWords = 288;
 export const currentDay = () => Math.floor(Date.now() / 86400000);
 export const key = 'mechanic-vr.shop.v1';
 
@@ -65,6 +66,7 @@ export class Simulation {
     this.quoteAt = x.e.blood_alloc(16 * 4, 16);
     this.meterAt = x.e.blood_alloc(meterWords * 4, 16);
     this.curveAt = x.e.blood_alloc(130 * 4, 16);
+    this.pastAt = x.e.blood_alloc(parts.length * 4, 16);
     this.snap = new Uint32Array(saveWords);
     this.s = { parts: parts.map(() => ({})), fleet: vehicles.map(() => ({})) };
     this.revision = 0;
@@ -158,6 +160,25 @@ export class Simulation {
   curve() {
     const { x } = this;
     x.e.shop_curve(x.h, this.curveAt, 130);
+    return new Float32Array(x.e.memory.buffer, this.curveAt, 130).slice();
+  }
+  /** The ignition key of the car in the bay, for players without a cart. */
+  key(turn = 0, rev = 0) {
+    this.x.e.shop_key(this.x.h, turn, rev);
+  }
+  engineOff() {
+    this.x.e.shop_engine_off(this.x.h);
+  }
+  /** Tell Blood how each part arrived, or nothing when it is not known. */
+  past(wear) {
+    const { x } = this;
+    if (wear) new Uint32Array(x.e.memory.buffer, this.pastAt, parts.length).set(wear);
+    x.e.shop_past(x.h, this.pastAt, wear ? parts.length : 0);
+  }
+  /** The dyno curve before the repair, or null. */
+  pastCurve() {
+    const { x } = this;
+    if (!x.e.shop_past_curve(x.h, this.curveAt, 130)) return null;
     return new Float32Array(x.e.memory.buffer, this.curveAt, 130).slice();
   }
   pose(x0 = 0, y = 0, z = 0, angle = 0, size = 1, turn = 0, tilt = 0) {

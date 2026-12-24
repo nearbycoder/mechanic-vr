@@ -4,6 +4,7 @@
 // stays quietly beside the work.
 import { lines, lesson } from '../content/lesson.mjs';
 import { Cards } from './cards.js';
+import { compare } from './difference.js';
 import { task, working, low, machines, PORT } from './hands.js';
 import {
   tools,
@@ -22,6 +23,9 @@ import {
   serviceLabel,
   modes,
   ranks,
+  upgradeList,
+  paintName,
+  paints,
 } from './jobs.js';
 
 const aim = {
@@ -47,6 +51,10 @@ const aim = {
   spot: 18,
   arm: 19,
   height: 20,
+  key: 22,
+  rim: 23,
+  dash: 24,
+  pass: 25,
 };
 const show = {
   none: 0,
@@ -62,18 +70,38 @@ const show = {
   squeeze: 10,
   slide: 11,
   stretch: 12,
+  twist: 13,
 };
-const intro = ['welcome', 'fit', 'cart', 'grab', 'stow'];
-const outro = ['paid', 'walk', 'tablet', 'away', 'done'];
+const intro = ['welcome', 'fit', 'cart'];
+const outro = ['paid', 'walk', 'tablet', 'done'];
 // A comfortable stretch from the neck to the palm for an average adult.
 const stretch = 0.6;
 const at = (id, target = 'none', ghost = 'none', tool = 0) => ({ id, target, ghost, tool });
+
+/** A good moment to turn the key, or '' when it has nothing new to say. */
+export function keyTime(app, work) {
+  const { s } = app,
+    m = app.sim.meter;
+  if (!working(s) || s.lift || work.busy || work.pad) return '';
+  if (!m[262] && !s.faults) {
+    const step = task(app).step;
+    if (['DYNO', 'FINISH', 'DRIVE'].includes(step)) return 'key.again';
+    if (step === 'SEAT' && s.selected === partId.hood && s.missing === 1) return 'key.again';
+  }
+  const early = s.nextStep === 'SCAN' || app.cases.question || s.nextStep === 'SELECT';
+  if (early && s.faults && !m[261] && !work.held) return work.solo ? 'key.first' : 'key.listen';
+  return '';
+}
 
 /** What the player should do now, from the state of the car and both hands. */
 export function situation(app, work) {
   const { s } = app,
     m = app.sim.meter;
-  if (!s.active) return at('board', 'clip', 'grab');
+  if (!s.active) return receipt(app) ? at('receipt', 'clip') : at('board', 'clip', 'grab');
+  if (s.view === 7) {
+    if (m[13]) return at(m[13] === 1 ? 'drive.done' : 'drive.missed', 'dash', 'press');
+    return m[28] ? at('drive.go') : at('drive.start', 'rim', 'grab');
+  }
   if (s.view === 6) {
     if (s.verified && m[13] === 1) return at('dyno.done', 'go', 'press');
     return m[13] ? at('dyno.go', 'go', 'press') : at('dyno.lever', 'lever', 'slide');
@@ -83,6 +111,9 @@ export function situation(app, work) {
   if (s.view === 5 && s.nextStep === 'PIN')
     return at(work.spot() < 3 ? 'wire.lead' : 'wire.pin', 'wheel', 'press');
   if (!working(s)) return work.primary() ? at('bench', 'go', 'press') : at('bench');
+  const ready = keyTime(app, work);
+  if (ready) return at(ready, 'key', 'twist');
+  if (app.cases.question && !work.busy) return at('call', 'clip', 'grab');
   const { step, part, tool } = task(app);
   const held = work.held,
     carrying = m[198] > 0;
@@ -95,10 +126,14 @@ export function situation(app, work) {
   if (part === partId.hood && step === 'PULL') return at('hood.open', 'hood', 'lift');
   if (part === partId.hood && step === 'SEAT') return at('hood.close', 'hood', 'lower');
   if (step === 'DYNO') return at('dyno.go', 'go', 'press');
-  if (step === 'FINISH') return at('finish', 'go', 'press');
-  if (step === 'DRIVE') return at('road', 'go', 'press');
+  if (step === 'FINISH')
+    return !work.solo && work.choices().length ? at('choice', 'clip', 'grab') : at('finish', 'go', 'press');
+  if (step === 'DRIVE') return at('road', 'clip', 'grab');
   if (step === 'SELECT') return at('choose', 'go', 'press');
-  if (['PIN', 'BALANCE', 'TUNE', 'SAND', 'SPRAY', 'POLISH'].includes(step)) return at('bench', 'go', 'press');
+  if (step === 'TUNE') return at(s.stage ? 'tune' : 'tune.kit', s.stage ? 'lift' : 'go', 'press');
+  if (s.view === 13)
+    return held === tool ? at(`body.${step.toLowerCase()}`, 'pass') : at('body.take', 'tool', 'grab', tool);
+  if (['PIN', 'BALANCE'].includes(step)) return at('bench', 'go', 'press');
   if (machines.has(tool))
     return carrying && s.current.state === 1 ? at('mat.hoist', 'mat', 'place') : at('machine', 'go', 'press');
   const first = step === 'REMOVE' || step === 'TIGHTEN';
@@ -128,12 +163,16 @@ export function situation(app, work) {
   return at('bench', 'go', 'press');
 }
 
+/** The bill stays up for a moment after a job, until the player moves on. */
+const receipt = (app) => app.page === 'invoice' && app.bill && performance.now() - app.bill.at < 14000;
+
 export class Coach {
   constructor(app, r, work) {
     this.app = app;
     this.work = work;
     this.cards = new Cards(r);
     this.cards.bar();
+    this.cards.plate();
     this.lesson = false;
     this.phase = '';
     this.id = '';
@@ -170,6 +209,7 @@ export class Coach {
     work.pad = false;
     this.lesson = true;
     this.phase = 'welcome';
+    work.solo = true;
     this.flags = {};
     this.peak = 0;
     this.id = '';
@@ -181,6 +221,7 @@ export class Coach {
   end(finished = true) {
     const { app } = this;
     this.lesson = false;
+    this.work.solo = false;
     this.phase = '';
     this.id = '';
     this.prefs.trained = true;
@@ -214,7 +255,7 @@ export class Coach {
       return false;
     }
     if (what === 1) {
-      if (['tablet', 'away'].includes(this.phase)) return true;
+      if (this.phase === 'tablet') return true;
       // Never trap anyone in a lesson. The tablet offers repeat and skip.
       this.app.page = this.work.pad ? 'service' : 'lesson';
       this.work.showPad();
@@ -227,7 +268,8 @@ export class Coach {
   hear(name, { text } = {}) {
     if (name === 'warning') this.warn(text);
     if (name === 'help') this.repeat();
-    if (name === 'tool' && this.phase === 'grab' && this.work.held !== toolId.ratchet)
+    const want = this.now.tool;
+    if (name === 'tool' && this.lesson && want && this.now.target === 'tool' && this.work.held !== want)
       this.warn('That’s the ' + low(tools[this.work.held].name) + '. Take the glowing one.');
   }
   warn(text) {
@@ -264,14 +306,12 @@ export class Coach {
     const { phase } = this;
     if (phase === 'welcome' && m[217] < 0.62 && quiet && age > 2600) this.phase = 'fit';
     else if (phase === 'fit' && this.measure()) this.phase = 'cart';
-    else if (phase === 'cart' && this.flags.go) this.phase = 'grab';
-    else if (phase === 'grab' && work.held === toolId.ratchet && age > 500) this.phase = 'stow';
-    else if (phase === 'stow' && !work.held && age > 500) this.phase = 'repair';
+    else if (phase === 'cart' && this.flags.go) this.phase = 'repair';
     else if (phase === 'repair' && !s.active) this.phase = 'paid';
     else if (phase === 'paid' && quiet && age > 2800) this.phase = 'walk';
     else if (phase === 'walk' && this.arrived(age)) this.phase = 'tablet';
-    else if (phase === 'tablet' && work.pad) this.phase = 'away';
-    else if (phase === 'away' && !work.pad && age > 400) this.phase = 'done';
+    else if (phase === 'tablet' && work.pad) this.flags.pad = true;
+    else if (phase === 'tablet' && this.flags.pad) this.phase = 'done';
     else if (phase === 'done' && ((quiet && age > 3200) || s.active)) this.end();
     if (this.phase !== phase && phase !== 'welcome' && this.lesson) app.hooks.feedback?.('ok', 0);
   }
@@ -309,10 +349,8 @@ export class Coach {
     if (phase === 'fit') return at('fit', 'arm', 'stretch');
     if (phase === 'walk') return at('walk', 'spot');
     if (phase === 'cart') return at('cart', 'go', 'press');
-    if (phase === 'grab') return at('grab', 'tool', 'grab', toolId.ratchet);
-    if (phase === 'stow') return at('stow', 'stow', 'place');
     if (phase === 'paid') return at('paid', 'screen');
-    if (phase === 'tablet' || phase === 'away') return at(phase, 'tablet', 'press');
+    if (phase === 'tablet') return at(phase, 'tablet', 'press');
     if (phase === 'done') return at('done', 'clip', 'grab');
     return situation(this.app, this.work);
   }
@@ -335,21 +373,31 @@ export class Coach {
       verb: step === 'TIGHTEN' ? 'Fit' : 'Release',
       way: step === 'TIGHTEN' ? 'clockwise' : 'counterclockwise',
       action: s.active ? serviceLabel(s, step) : '',
+      sound: app.cases.sound?.[0] ?? '',
+      told: app.cases.sound?.[1] ?? '',
+      complaint: s.active ? complaint(s) : '',
+      paint: paintName(s),
+      hp: s.hp,
+      goal: s.powerGoal,
+      change: compare(app.sim.meter).slice(0, 2).join(' '),
     };
     return text.replace(/\{(\w+)\}/g, (_, k) => words[k] ?? '');
   }
   mark(ctl) {
     const { now, app } = this;
-    const on = this.lesson || (this.prefs.coach && this.app.page !== 'surface');
+    const on = this.lesson || this.prefs.coach;
     ctl[5] = on ? aim[now.target] : 0;
     ctl[6] = on && (this.lesson || performance.now() - this.since > 2200) ? show[now.ghost] : 0;
     ctl[7] = Number(
       on &&
-        (!this.work.pad || this.phase === 'away' || app.s.view === 5) &&
+        (!this.work.pad || this.phase === 'tablet' || app.s.view === 5) &&
         now.id !== 'none' &&
-        this.app.s.view !== 7,
+        now.id !== 'drive.go',
     );
-    if (this.phase === 'grab' || this.phase === 'stow') ctl[0] = toolId.ratchet;
+    ctl[16] = Number(on && now.target === 'key');
+    // Three equal suspects: no arrow over any one of them.
+    if (['call', 'choice', 'road', 'receipt'].includes(now.id)) ctl[14] = 3;
+    if (now.id === 'drive.missed') ctl[14] = 1;
     if (this.lesson) {
       if (intro.includes(this.phase)) ctl[13] = 0;
       ctl[2] = this.phase === 'done' ? 3 : 0;
@@ -388,12 +436,95 @@ export class Coach {
     if (this.lesson && now - this.since > 16000 && now - this.spoken > 21000 && !app.stroke) this.speak(true);
     this.draw(now);
   }
+  /** What the job paid, counted up while the register rings. */
+  bill(now) {
+    const { app } = this,
+      { s, bill } = app;
+    const run = Math.min(1, Math.max(0, (now - this.since - 250) / 1100));
+    const step = [180, 600, 1350, 3000][bill.rank - 1];
+    const xp = bill.xp + bill.gain * run;
+    const up = s.rank > bill.rank;
+    const next = upgradeList.find((u, i) => u[3] > s.rank && !(s.upgrades & (1 << i)));
+    this.cards.receipt({
+      name: carName(vehicles[bill.car]),
+      pay: money(bill.pay * (1 - (1 - run) ** 3)),
+      lines: [
+        ['Labor', money(bill.pay - bill.bonus - bill.tip)],
+        bill.bonus ? ['Right first time', '+' + money(bill.bonus)] : null,
+        bill.tip ? ['Proven on the road', '+' + money(bill.tip)] : null,
+        bill.costs ? ['Parts', '−' + money(bill.costs)] : null,
+      ].filter(Boolean),
+      stars: bill.free
+        ? null
+        : [bill.call, bill.clean, bill.road].map((on, i) => on && now - this.since > 900 + i * 330),
+      streak: bill.streak,
+      rank: up ? 'New rank: ' + ranks[s.rank - 1] : ranks[bill.rank - 1],
+      up,
+      share: step ? Math.min(1, xp / step) : 1,
+      next: next && !up ? next[0] + ' at ' + ranks[next[3] - 1] : '',
+    });
+  }
+  /** Paper for the clipboard stand: orders, suspects, or where to go next. */
+  paper(now) {
+    const { app, work, cards } = this,
+      { s } = app;
+    const list = work.choices();
+    const kind = list[0]?.kind;
+    if (kind === 'suspect') return app.cases.cards().forEach((card, i) => cards.suspect(i, card));
+    if (kind === 'sign' || kind === 'road') {
+      const tip =
+        kind === 'sign' ? '+' + money(s.reward / 10) + ' if it runs right' : 'Required for this order';
+      return list.forEach((c, i) =>
+        cards.ticket(
+          i,
+          c.kind === 'sign'
+            ? {
+                head: 'SIGN IT OFF',
+                title: 'Hand it back',
+                text: 'Repaired and proven on the rollers.',
+                foot: money(s.reward),
+                tone: '#0d7a45',
+              }
+            : c.i
+              ? {
+                  head: 'ROAD TEST',
+                  title: 'Basin crossing',
+                  text: 'Wet gravel. Slides if you rush it.',
+                  foot: tip,
+                  tone: '#8a5a1c',
+                }
+              : {
+                  head: 'ROAD TEST',
+                  title: 'Cinder straight',
+                  text: 'Fast tarmac. Six gates.',
+                  foot: tip,
+                  tone: '#1c5f8a',
+                },
+        ),
+      );
+    }
+    if (kind !== 'order' || now < (this.ordersAt || 0)) return;
+    this.ordersAt = now + 900;
+    for (let i = 0; i < 3; i++) {
+      const q = app.sim.quote(0, i);
+      cards.order(i, {
+        car: carName(vehicles[q.vehicle]),
+        kind: modes[0][0],
+        note: parts[q.primary]?.clue || 'Customer reports a fault.',
+        pay: q.reward,
+        level: q.faults > 1 ? q.faults + ' faults' : '1 fault',
+        locked: !!q.lock,
+        lock: describeLock(q),
+      });
+    }
+  }
   draw(now) {
     const { app, work, cards } = this,
       { s } = app,
       m = app.sim.meter;
     const line = lines[this.id];
-    if (line) {
+    if (this.id === 'receipt' || (this.id === 'paid' && app.bill)) this.bill(now);
+    else if (line) {
       const place = lesson.indexOf(this.id);
       if (place > this.peak) this.peak = place;
       const w = app.stroke;
@@ -414,6 +545,7 @@ export class Coach {
     const primary = work.primary();
     const phys = work.physical();
     const plan = s.active ? task(app) : null;
+    const step = plan?.step;
     cards.monitor({
       head: s.active ? jobName(s).toUpperCase() : 'BLOOD WORKS',
       cash: money(s.cash),
@@ -430,7 +562,11 @@ export class Coach {
                 ? serviceLabel(s, plan.step, plan.part, plan.bolt)
                 : this.fill(line?.title || ''),
             ],
-            ['Tool', phys && plan.tool ? tools[plan.tool].name : phys ? 'Empty hand' : 'None'],
+            step === 'SPRAY'
+              ? ['▲▼ Color', paintName(s), paints[s.colorPick][1]]
+              : step === 'TUNE'
+                ? ['▲▼ Map', s.tune + ' · ' + s.hp + ' hp', s.hp >= s.powerGoal ? '#74e8ae' : '#ffbd59']
+                : ['Tool', phys && plan.tool ? tools[plan.tool].name : phys ? 'Empty hand' : 'None'],
             ['Faults left', String(s.faults), s.faults ? '#ffbd59' : '#74e8ae'],
           ]
         : [
@@ -440,22 +576,7 @@ export class Coach {
           ],
       go: phys ? 'Show me how' : primary?.text || (s.active ? '' : 'Take a work order'),
     });
-    if (!s.active && now > (this.ordersAt || 0)) {
-      this.ordersAt = now + 900;
-      for (let i = 0; i < 3; i++) {
-        const q = app.sim.quote(0, i);
-        const car = vehicles[q.vehicle];
-        cards.order(i, {
-          car: carName(car),
-          kind: modes[0][0],
-          note: parts[q.primary]?.clue || 'Customer reports a fault.',
-          pay: q.reward,
-          level: q.faults > 1 ? q.faults + ' faults' : '1 fault',
-          locked: !!q.lock,
-          lock: describeLock(q),
-        });
-      }
-    }
+    this.paper(now);
   }
 }
 export { intro, outro, PORT };

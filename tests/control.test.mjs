@@ -215,6 +215,9 @@ test('restored preferences are validated and applied alongside the active shop',
     quality: 99,
     switch: 'false',
     heard: [4],
+    seat: 'no',
+    streak: -3,
+    top: 'many',
     coach: 0,
     trained: 1,
   });
@@ -226,6 +229,9 @@ test('restored preferences are validated and applied alongside the active shop',
     trained: false,
     coach: true,
     heard: [],
+    seat: true,
+    streak: 0,
+    top: 0,
   });
 });
 
@@ -324,11 +330,19 @@ test('physical strokes accumulate only driving travel, stop on a short release a
   assert.equal(a.stroke.progress, 0);
   a.release('xr0');
   assert.equal(s.current.loose, 0);
+  // A stuck bolt holds against a light pull and gives nothing back.
+  assert(a.charge('REMOVE', 0, 'pointer'));
+  a.motion(0, 0.2);
+  a.progress(a.stroke.start + 300);
+  assert(a.stroke.progress > 0.03 && a.stroke.progress < 0.1);
+  assert.equal(a.sim.meter[267], 0);
+  a.release('pointer');
+  assert.equal(s.current.loose, 0);
   assert(a.charge('REMOVE', 0, 'pointer'));
   a.motion(0, 0.46);
   a.progress(a.stroke.start + 300);
   const partial = a.stroke.progress;
-  assert(partial > 0.4 && partial < 0.5);
+  assert(partial > 0.2 && partial < 0.4);
   a.motion(0, 0.03);
   a.progress(a.stroke.start + 12000);
   assert.equal(a.stroke.progress, partial);

@@ -61,23 +61,25 @@ const lesson = (device) => () =>
   enter(device, async (page) => {
     assert.equal(await page.evaluate(() => coach.lesson && coach.id), 'welcome');
     const trail = await follow(page, 'lesson-' + device, (now) => !now.lesson, 70);
+    const seen = await page.evaluate(() => [...bot.seen]);
     for (const id of [
       'fit',
       'cart',
-      'grab',
-      'stow',
+      'key.first',
+      'scan.take',
       'scan.port',
       'hood.open',
       'ratchet.turn',
       'pull',
       'seat',
       'torque.turn',
+      'key.again',
       'dyno.lever',
       'finish',
       'walk',
       'tablet',
     ])
-      assert.ok(trail.includes(id), 'The lesson never taught ' + id);
+      assert.ok(seen.includes(id), 'The lesson never taught ' + id + ': ' + trail.join(' '));
     const end = await page.evaluate(() => ({
       trained: app.saves.prefs.trained,
       reach: app.s.reach,
@@ -129,6 +131,103 @@ const job =
         assert.ok(health >= 75, 'The part was never repaired (' + health + ')');
         assert.ok(!(await page.evaluate(() => work.pad)), 'A repair needed the tablet');
         return trail.length + ' actions';
+      },
+      '?mode=free',
+    );
+
+/** Do the open order by command, up to and including its roller test. */
+const rush = (page) =>
+  page.evaluate(async () => {
+    const { sim, s } = app;
+    const lined = ['TEST', 'LIFT', 'REMOVE', 'PULL', 'SEAT', 'TIGHTEN', 'REPLACE'];
+    for (let i = 0; i < 200 && !['DYNO', 'DRIVE', 'FINISH'].includes(s.nextStep); i++) {
+      const step = s.nextStep;
+      sim.run('ASSIST', 1);
+      if (step === 'SCAN') (sim.run('TOOL', 8), sim.run('SCAN'));
+      else {
+        sim.run('SELECT', s.targetPart);
+        sim.run('ASSIST', 1);
+        if (step === 'REPLACE') sim.run('BUY', s.selected);
+        sim.run(lined.includes(step) ? step : 'FIX', step === 'LIFT' ? 2 : s.nextBolt);
+      }
+      app.redraw();
+    }
+    sim.run('TOOL', 15);
+    sim.run('DYNO');
+    for (let i = 0; i < 900 && !s.verified; i++) {
+      app.setLever(72);
+      await bot.frames();
+    }
+    app.act('park');
+    await bot.frames(60);
+  });
+
+/** A paid order: listen, make a wrong call, then the right one, and get the bill. */
+const career = () =>
+  enter('quest3', async (page) => {
+    const run = (fn, arg) => page.evaluate(fn, arg);
+    await run(() => coach.end());
+    await rush(page);
+    await follow(page, 'first-order', (now) => !now.active);
+    assert.equal(await run(() => app.s.jobs), 1);
+    // The next order is taken off the clipboard stand and asks for a call.
+    await follow(page, 'pick-order', (now) => now.id === 'call');
+    const truth = await run(() => app.cases.question.truth);
+    await run((truth) => (bot.want = app.cases.question.list.findIndex((p) => p !== truth)), truth);
+    const wrong = await follow(page, 'wrong-call', (now) => now.id === 'call' && now.step !== 'SCAN');
+    assert.equal(wrong.length, 0);
+    await run(() => bot.act());
+    const detour = await follow(page, 'wrong-test', (now) => now.id === 'call');
+    assert.ok(detour.length > 0, 'A wrong call has to be tested');
+    assert.equal(await run(() => app.cases.cards().filter((c) => c.out).length), 1);
+    await run((truth) => (bot.want = app.cases.question.list.indexOf(truth)), truth);
+    await run(() => bot.seen.clear());
+    const trail = await follow(page, 'right-call', (now) => ['DYNO', 'DRIVE'].includes(now.step));
+    assert.equal(await run((p) => app.s.parts[p].health, truth), 100);
+    assert.ok(!(await run(() => work.pad)), 'A repair needed the tablet');
+    assert.ok(await run(() => bot.seen.has('key.again')), 'The repaired engine was never started');
+    await run(() => bot.seen.clear());
+    // Hand it straight back. The bill counts the wrong call against the bonus.
+    await run(() => (bot.want = 0));
+    await follow(page, 'deliver', (now) => !now.active, 40);
+    const bill = await run(() => ({ jobs: app.s.jobs, ...app.bill }));
+    assert.equal(bill.jobs, 2);
+    assert.equal(bill.call, false);
+    assert.equal(bill.bonus, 0);
+    return trail.length + detour.length + ' actions';
+  });
+
+/** The payoff: drive the repaired car against itself with hands on the wheel. */
+const payoff =
+  (vehicle, part, course, device = 'quest3') =>
+  () =>
+    enter(
+      device,
+      async (page) => {
+        const run = (fn, arg) => page.evaluate(fn, arg);
+        await order(page, vehicle, part);
+        await run(() => (app.past.sync(), app.past.worsen()));
+        await rush(page);
+        const settings = await run(() => app.s.settings);
+        await run((course) => app.act('drive:' + course), course);
+        await run(() => bot.frames(60));
+        assert.equal(await run(() => coach.id), 'drive.start');
+        assert.ok(await run(() => bot.m[270] > 0), 'There is no record of how the car arrived');
+        await run(() => bot.race(bot.target));
+        await run(() => bot.frames(40));
+        const end = await run(() => ({
+          id: coach.id,
+          gates: bot.m[10],
+          road: app.s.road,
+          m: [...bot.m.slice(270, 286)],
+        }));
+        assert.equal(end.id, 'drive.done', JSON.stringify(end));
+        assert.ok(end.gates >= 4 && end.road === 360);
+        assert.equal(end.m[15], 1, 'The car never passed its own ghost');
+        await run(() => bot.act());
+        await run(() => bot.frames(60));
+        assert.deepEqual(await run(() => [app.s.view, app.s.settings]), [0, settings]);
+        return end.gates + ' gates';
       },
       '?mode=free',
     );
@@ -219,6 +318,11 @@ const scenarios = {
   'job-brakes-hands': job(0, 103, 'android'),
   'job-traction': job(6, 97),
   'job-bike-chain': job(5, 76),
+  'job-paint': job(0, 139, 'quest3s'),
+  'job-weld-hands': job(1, 138, 'android'),
+  career,
+  'drive-tarmac': payoff(0, 106, 0),
+  'drive-gravel-hands': payoff(3, 103, 1, 'android'),
 };
 const wanted = process.argv[2] || '';
 const queue = Object.entries(scenarios).filter(([name]) => name.includes(wanted));

@@ -14,6 +14,13 @@ const clips = [
   'fluid',
   'garage',
   'motor',
+  'starter',
+  'clicks',
+  'creak',
+  'crack',
+  'seat',
+  'cash',
+  'keyturn',
 ];
 // Steady, phase-matched sections of the individual field-style takes.
 // Gains compensate for the very different levels of each recording.
@@ -26,6 +33,13 @@ const loops = {
   gravel: [3.735021, 6.769958],
   fluid: [0.27, 3.79],
   drain: [0.17, 4.88],
+  starter: [1.2, 5.2],
+  clicks: [0.25, 4.55],
+  squeal: [1.25, 4.7],
+  airline: [2.0, 3.4],
+  spray: [1.0, 1.45],
+  sander: [0.12, 4.6],
+  weld: [0.3, 3.9],
 };
 const driveSample = (car) =>
   car.electric
@@ -71,6 +85,22 @@ const starts = {
   spray: [0.12, 4.34],
   lift: [0.36],
   sander: [0.12, 2.34],
+  knock: [1.99, 2.78, 3.93],
+  creak: [0.25, 1.2, 2.1],
+  crack: [0.48, 3.17, 4.77],
+  seat: [0.27, 3.16],
+  hood: [1.02, 4.02],
+  cash: [4.27],
+  keyturn: [1.02, 3.05],
+};
+// One-shots with a volume and length of their own.
+const hits = {
+  key: ['keyturn', 0.5, 0.5],
+  strain: ['creak', 0.5, 0.95],
+  break: ['crack', 0.95, 0.7],
+  seat: ['seat', 0.9, 0.8],
+  hood: ['hood', 0.8, 1.1],
+  cash: ['cash', 0.75, 3.2],
 };
 export class GarageAudio {
   constructor(app) {
@@ -191,6 +221,16 @@ export class GarageAudio {
       const offset = starts[event][this.counter++ % starts[event].length];
       if (!(await this.cache[event])) return;
       this.spawn(event, release ? 0.34 : 0.71, offset, pos, false, release ? 0.165 : 0.33);
+      return;
+    }
+    if (hits[event]) {
+      const [clip, volume, seconds] = hits[event];
+      if (!this.cache[clip]) this.preload([clip]);
+      if (!(await this.cache[clip])) return;
+      const m = this.a.sim.meter;
+      const pos = event === 'cash' ? null : event === 'key' ? this.keyAt() : Array.from(m.subarray(16, 19));
+      const takes = starts[clip];
+      this.spawn(clip, volume, takes[this.counter++ % takes.length], pos, false, seconds);
       return;
     }
     const finishing = event === 'ok' || event === 'tool';
@@ -343,6 +383,80 @@ export class GarageAudio {
       this.slipAt = t + 0.59;
     }
   }
+  keyAt() {
+    const m = this.a.sim.meter;
+    return this.a.xr && m[161] ? Array.from(m.subarray(246, 249)) : [0.6, 1, 0.6];
+  }
+  /** The engine in the bay: starter, catch, idle and whatever ails it. */
+  bay(t, m) {
+    const { a } = this;
+    const { car } = a.s;
+    const live = this.volume > 0 && a.s.active && a.s.view <= 4;
+    const phase = live ? m[256] | 0 : 0,
+      ail = m[257] | 0;
+    const at = [0, 0.72, car.mid ? -0.9 : 1.1];
+    const swap = (slot, name, gain, place) => {
+      if (this[slot] && this[slot].name !== name) {
+        this.stop(this[slot]);
+        this[slot] = null;
+      }
+      if (!name) return null;
+      if (!this.cache[name]) this.preload([name]);
+      if (!this[slot] && this.buf[name]) this[slot] = this.spawn(name, gain, loops[name][0], place, true);
+      return this[slot];
+    };
+    const crank = swap('starting', { 2: 'clicks', 3: 'starter' }[phase], phase === 2 ? 0.55 : 0.6, at);
+    // A tired starter drags. A healthy one spins the engine over quickly.
+    if (crank && phase === 3) crank.source.playbackRate.setTargetAtTime(0.42 + m[258] / 420, t, 0.05);
+    const name = phase === 4 ? driveSample(car) : null;
+    const caught = phase === 4 && this.bayPhase !== 4;
+    this.bayPhase = phase;
+    const idle = swap('running', name, 0.05, at);
+    if (caught && !car.electric && this.buf[name])
+      this.spawn(name, ail ? 0.3 : 0.85, name === 'motor' ? 0.24 : 0.16, at, false, ail ? 1.3 : 2.5);
+    if (idle) {
+      const ratio = m[258] / Math.max(1000, m[264]);
+      const rough = ail === 5 || ail === 4 ? 1 - 0.75 * m[263] : 1;
+      idle.source.playbackRate.setTargetAtTime(0.66 + (name === 'twin' ? 1.27 : 1.94) * ratio, t, 0.05);
+      const load = (0.24 + 0.55 * ratio) * rough * (ail === 12 ? 1.8 : 1);
+      idle.level.gain.setTargetAtTime(loops[name][2] * load, t, 0.03);
+    }
+    const extra = swap('ailing', phase === 4 ? { 9: 'squeal', 13: 'airline' }[ail] : null, 0.05, at);
+    if (extra) {
+      const loud = ail === 9 ? 0.3 * Math.max(0.35, 1 - m[260] / 4) : 0.5;
+      extra.level.gain.setTargetAtTime(loud, t, 0.1);
+    }
+    // Knocks and taps keep time with the crankshaft.
+    const beat =
+      phase === 4 && { 7: ['knock', 0.7, 0.2], 8: ['pawl', 0.3, 0.09], 11: ['pawl', 0.4, 0.09] }[ail];
+    const rattle = phase === 4 && ail === 10 && m[260] < 1.6 && ['pawl', 0.42, 0.08];
+    const hit = beat || rattle;
+    if (hit && t >= (this.beatAt || 0)) {
+      if (!this.cache[hit[0]]) this.preload([hit[0]]);
+      const turns = Math.max(500, m[258]) / 60;
+      this.beatAt = t + (ail === 7 ? 2.4 / turns : ail === 10 ? 0.06 : 1.5 / turns);
+      const from = starts[hit[0]];
+      this.spawn(hit[0], hit[1], from[this.counter++ % from.length], at, false, hit[2], ail === 11 ? 1.5 : 1);
+    }
+  }
+  /** A gun, sander or torch sounds for as long as its trigger is held. */
+  finish(t) {
+    const { a } = this;
+    const live = this.volume > 0 && a.hands && a.s.view === 13 && a.sweep;
+    const name = live ? { 10: 'weld', 11: 'spray', 16: 'sander', 17: 'sander' }[a.s.tool] : null;
+    if (this.gun && this.gun.name !== name) {
+      this.stop(this.gun);
+      this.gun = null;
+    }
+    if (!name) return;
+    if (!this.cache[name]) this.preload([name]);
+    if (!this.gun && this.buf[name])
+      this.gun = this.spawn(name, { spray: 0.9, sander: 2.6, weld: 0.7 }[name], loops[name][0], null, true);
+    if (t > (this.buzzAt || 0)) {
+      this.buzzAt = t + 0.06;
+      a.hooks.pulse?.(name === 'spray' ? 0.09 : 0.24, 34);
+    }
+  }
   transfer(t, m) {
     const active = this.volume > 0 && this.a.s.view === 15;
     if (active && !this.cache.drain) this.preload(['drain', 'plunger', 'fluid']);
@@ -373,6 +487,8 @@ export class GarageAudio {
     const t = c.currentTime;
     this.motors(t, m);
     this.transfer(t, m);
+    this.bay(t, m);
+    this.finish(t);
     if (!this.volume) return;
     if (a.s.view === 16 && !this.cache.probe) this.preload(['probe', 'meter']);
     if (a.s.view === 14) {

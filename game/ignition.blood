@@ -1,0 +1,195 @@
+/// A remote starter on the cart. Turning the key lets the car describe its own
+/// fault: a dead click, a slow crank, a miss, a knock. The same key gives the
+/// first healthy start after the repair. Nothing here changes a work order.
+namespace mechanic
+
+const M_OFF: u64=0
+const M_DEAD: u64=1
+const M_CLICK: u64=2
+const M_CRANK: u64=3
+const M_RUN: u64=4
+
+const AIL_NONE: u64=0
+const AIL_DEAD: u64=1
+const AIL_CLICK: u64=2
+const AIL_SLOW: u64=3
+const AIL_STALL: u64=4
+const AIL_MISS: u64=5
+const AIL_HUNT: u64=6
+const AIL_KNOCK: u64=7
+const AIL_TAP: u64=8
+const AIL_SQUEAL: u64=9
+const AIL_RATTLE: u64=10
+const AIL_TICK: u64=11
+const AIL_ROAR: u64=12
+const AIL_HISS: u64=13
+const AIL_LAMP: u64=14
+const AIL_HOT: u64=15
+const AIL_OIL: u64=16
+const AIL_WHINE: u64=17
+const AIL_ROAD: u64=18
+const AIL_OPEN: u64=19
+
+struct Ignition {
+    want: f32=0.0
+    rev: f32=0.0
+    key: f32=0.0
+    armed: bool=true
+    phase: u64=0
+    ail: u64=0
+    clock: f32=0.0
+    rpm: f32=0.0
+    heard: u64=0
+    fit: bool=false
+    lean: f32=0.0
+    kick: f32=0.0
+    glow: f32=1.0
+    beat: f32=0.0
+}
+
+fn worn(s: Shop,p: u64) -> bool { s.parts[p].health>0 && s.parts[p].health<BAD }
+
+/// What one worn part sounds like from beside the car.
+fn part_sound(p: u64) -> u64 {
+    if p==P_FUSE || p==P_WIRING || p==P_PACK || p==P_ISOLATE || p==P_INVERTER { return AIL_DEAD }
+    if p==P_BATTERY { return AIL_CLICK }
+    if p==P_STARTER { return AIL_SLOW }
+    if p==P_IGNITION { return AIL_STALL }
+    if (p>=P_PLUG1 && p<=P_PLUG12) || p==P_VALVES_L || p==P_VALVES_R || p==P_HEAD_L || p==P_HEAD_R ||
+        p==P_GASKET_L || p==P_GASKET_R || (p>=P_ROD1 && p<=P_PISTON12 && p%2==1) { return AIL_MISS }
+    if p==P_CARB || p==P_INJECTORS || p==P_AIR { return AIL_HUNT }
+    if p==P_PLENUM || p==P_TURBO { return AIL_HISS }
+    if (p>=P_ROD1 && p<=P_PISTON12) || p==P_CRANK || p==P_CAM_L || p==P_CAM_R { return AIL_KNOCK }
+    if p==P_ROCKER_L || p==P_ROCKER_R { return AIL_TAP }
+    if p==P_BELT || p==P_PUMP { return AIL_SQUEAL }
+    if p==P_TIMING || p==P_CHAIN_TIME { return AIL_RATTLE }
+    if p==P_EXHAUST { return AIL_TICK }
+    if p==P_MUFFLER || p==P_PIPE { return AIL_ROAR }
+    if p==P_ALTERNATOR || p==P_PORT || p==P_CELLS { return AIL_LAMP }
+    if p==P_COOLANT || p==P_RADIATOR { return AIL_HOT }
+    if p==P_OIL || p==P_FILTER || p==P_SUMP || p==P_COVER_L || p==P_COVER_R { return AIL_OIL }
+    if p==P_REDUCER || p==P_MOTOR { return AIL_WHINE }
+    if p>=P_RAIL { return AIL_NONE }
+    AIL_ROAD
+}
+
+/// The loudest complaint wins. A car that cannot start hides everything else.
+fn ailment(s: Shop) -> u64 {
+    for i in 0..PARTS {
+        if i==P_HOOD || i==P_SEAT || s.parts[i].health==0 { continue }
+        if s.parts[i].state!=ON_CAR || s.parts[i].loose!=0 { return AIL_OPEN }
+    }
+    let best=AIL_NONE
+    for i in 0..PARTS {
+        if !worn(s,i) { continue }
+        let a=part_sound(i)
+        if a!=AIL_NONE && (best==AIL_NONE || a<best) { best=a }
+    }
+    best
+}
+
+fn key_view(s: Shop) -> bool { s.active==1 && s.view<=4 }
+
+fn shut_off(mut m: Ignition) { m.phase=M_OFF; m.clock=0.0; m.kick=0.0 }
+
+fn run_ignition(mut m: Ignition,s: Shop,dt: f32) {
+    if s.active==0 { m=Ignition {}; return }
+    if m.fit { for d in s.parts { if d.health>0 && d.state!=ON_CAR && d.loose!=0 { m.fit=false; break } } }
+    if !key_view(s) { m.want=0.0; m.rev=0.0; if m.phase!=M_OFF { shut_off(mut m) } }
+    m.key=towards(m.key,clamp(m.want,0.0,1.0),dt*(if m.want>m.key { 9.0 } else { 6.0 }))
+    if m.key<0.4 { m.armed=true }
+    m.clock+=dt
+    let limit=redline(s.vehicle)
+    let electric=CAR_CYL[s.vehicle]==0
+    if m.armed && m.key>0.86 {
+        m.armed=false
+        if m.phase==M_RUN { shut_off(mut m) }
+        else {
+            m.clock=0.0
+            m.ail=ailment(s)
+            m.phase=if m.ail==AIL_OPEN || m.ail==AIL_DEAD { M_DEAD } else if m.ail==AIL_CLICK { M_CLICK }
+                else if electric { M_RUN } else { M_CRANK }
+            m.kick=1.0
+        }
+    }
+    let held=m.key>0.5
+    let goal=0.0f32
+    if m.phase==M_DEAD {
+        if m.clock>0.9 { m.heard=m.ail+1; if !held { shut_off(mut m) } }
+    } else if m.phase==M_CLICK {
+        if m.clock>1.1 { m.heard=m.ail+1; if !held || m.clock>4.0 { shut_off(mut m) } }
+    } else if m.phase==M_CRANK {
+        let slow=m.ail==AIL_SLOW
+        goal=if slow { 66.0+34.0*sn(m.clock*7.1) } else { 214.0+58.0*sn(m.clock*27.0) }
+        if slow { if m.clock>1.9 { m.heard=m.ail+1; if !held || m.clock>5.0 { shut_off(mut m) } } }
+        else if m.clock>0.92 { m.phase=M_RUN; m.clock=0.0; m.kick=1.0 }
+    } else if m.phase==M_RUN {
+        let idle=if electric { 0.0f32 } else { limit*0.135 }
+        // The first breath flares, then the idle settles.
+        let flare=if electric { 0.0f32 } else { limit*(if m.ail==AIL_NONE { 0.46f32 } else { 0.2f32 })*smooth(m.clock/0.24)*(1.0-smooth((m.clock-0.32)/0.95)) }
+        goal=idle+flare+(limit*0.66-idle)*m.rev*(if m.ail==AIL_HUNT || m.ail==AIL_MISS || m.ail==AIL_STALL { 0.55 } else { 1.0 })
+        if m.ail==AIL_HUNT { goal*=1.0+0.24*sn(m.clock*3.1) }
+        if m.ail==AIL_MISS { m.beat+=dt*(2.0+m.rpm*0.0016); if m.beat>1.0 { m.beat-=1.0; m.kick=1.0; m.rpm*=0.86 } }
+        if m.clock>1.35 { m.heard=m.ail+1; if m.ail==AIL_NONE { m.fit=true } }
+        if m.ail==AIL_STALL && m.clock>2.1 { goal=0.0; if m.rpm<120.0 { shut_off(mut m) } }
+    }
+    let quick=if m.phase==M_OFF { 5.5f32 } else if goal>m.rpm { 8.5f32 } else { 3.1f32 }
+    m.rpm+=(goal-m.rpm)*minf(1.0,dt*quick)
+    if m.rpm<4.0 { m.rpm=0.0 }
+    m.kick=maxf(0.0,m.kick-dt*3.3)
+    // Lamps sag while the starter draws current, then come up bright.
+    let volts=if m.phase==M_CLICK { 0.34+0.22*sn(m.clock*71.0) } else if m.phase==M_CRANK { 0.45f32 }
+        else if m.phase==M_RUN { 1.0+1.25*(1.0-smooth(m.clock/0.8)) } else { 1.0f32 }
+    m.glow=blend(m.glow,volts,minf(1.0,dt*22.0))
+    // Torque rolls the body on its mounts. Idle only trembles.
+    let shake=if m.rpm<=0.0 { 0.0f32 } else if m.phase==M_CRANK { 0.0024*sn(m.clock*41.0) }
+        else { (0.00042+0.0000001*m.rpm)*sn(m.clock*63.0)+(if m.ail==AIL_MISS || m.ail==AIL_KNOCK { 0.0021*m.kick*sn(m.clock*37.0) } else { 0.0 }) }
+    let roll=if m.phase==M_RUN { 0.0000021*maxf(0.0,goal-m.rpm) } else { 0.0f32 }
+    m.lean=blend(m.lean,shake-roll-(if m.phase==M_RUN { 0.0048*m.kick } else { 0.0f32 }),minf(1.0,dt*34.0))
+}
+
+/// Rock the finished car on its springs. Bolts and hands use the rest pose.
+fn rock_car(mut w: bxr.World,mut c: Automobile,s: Shop,m: Ignition) {
+    let live=m.phase!=M_OFF || m.lean.abs()>0.00002
+    if key_view(s) && c.base!=VOID && !option(s,2) {
+        let q=if live { c.facing.mul(rz(m.lean)) } else { c.facing }
+        if live || c.rocking { w.set_rot(c.base,q) }
+        c.rocking=live
+    }
+    let level=if live { m.glow } else { 1.0f32 }
+    if (level-c.lamps.volts).abs()>0.02 || (level==1.0 && c.lamps.volts!=1.0) {
+        c.lamps.volts=level
+        c.lamps.state=255
+        light_switch(mut w,mut c.lamps,s,Stand {})
+    }
+}
+
+@export("shop_key")
+pub fn shop_key(h: u64,turn: f32,rev: f32) {
+    if !(turn>=0.0 && turn<=1.0 && rev>=0.0 && rev<=1.0) { return }
+    let (lease,g)=open(h)
+    g.game.motor.want=turn
+    g.game.motor.rev=rev
+    close(move lease,move g)
+}
+
+@export("shop_engine_off")
+pub fn shop_engine_off(h: u64) {
+    let (lease,g)=open(h)
+    if g.game.motor.phase!=M_OFF { shut_off(mut g.game.motor) }
+    close(move lease,move g)
+}
+
+/// Words 256 to 265 of the live meter.
+fn ignition_meter(m: Ignition,s: Shop,mut d: [f32]) {
+    d[256]=m.phase.to_f32()
+    d[257]=m.ail.to_f32()
+    d[258]=m.rpm
+    d[259]=m.key
+    d[260]=m.clock
+    d[261]=m.heard.to_f32()
+    d[262]=if m.fit { 1.0 } else { 0.0 }
+    d[263]=m.kick
+    d[264]=redline(s.vehicle)
+    d[265]=m.glow
+}

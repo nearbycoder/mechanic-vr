@@ -193,10 +193,10 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         at=v(0.0,0.0,1.164); targetY=1.61
     } else if s.view==SURFACE {
         if s.selected==P_DETAIL {
-            at=v(0.0,0.0,if b.bike { b.axle+0.724 } else { b.long+1.779 })
+            at=v(0.0,0.0,if b.bike { b.axle+0.724 } else { b.long+(if p.cell.on { 1.05 } else { 1.779 }) })
             targetY=if b.bike { 1.028 } else { b.deck+0.19 }
         } else {
-            at=v(if b.bike { 1.04 } else if s.selected==P_RAIL { 2.81 } else { b.wide+2.994 },0.0,0.0)
+            at=v(if b.bike { 1.04 } else if s.selected==P_RAIL { if p.cell.on { 1.9 } else { 2.81 } } else { b.wide+(if p.cell.on { 1.62 } else { 2.994 }) },0.0,0.0)
             yaw=HALF
             targetY=if b.bike && s.selected==P_RAIL { 1.67 } else if s.selected==P_RAIL { 0.913 } else { b.deck+0.27 }
         }
@@ -388,7 +388,9 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         if hands { walk_cart(mut p,s,f,step.sliding) }
         if hands { settle(mut p,mut w,c,s,f,step.sliding) }
     } else { p.arriving=false }
+    let driving=hands && in_seat(s,true)
     if hands { press_buttons(mut p,actors,f.dt) }
+    if driving { drive_step(mut p,c,s,f,actors,p.cell.ctl[CTL_DASH]>0.0) }
     p.cell.hot=NO_PART
     for h in 0..2u64 {
         let a=actors[h]
@@ -401,6 +403,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             actor.grip=bxr.input.Pose { pos:grip.pos,rot:if p.cell.tool==T_RATCHET || p.cell.tool==T_TORQUE { grip.rot } else { a.grip.rot } }
             actor.grab.value=1.0
         }
+        if p.cell.hold[h]==HOLD_WHEEL && a.kind!=bxr.abi.HAND_TRACKED_HAND { actor=on_rim(p,c,s,h,a) }
         draw_hand(mut w,p.gloves[h],f,actor,h)
         if p.tracker.hands[h].menu.down {
             if hands {
@@ -411,7 +414,11 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let bit=if active && !hands && k.pick==h { bit_contact(c,s,hand_tool(s.tool,a.grip).pos) } else { Hit {} }
         let near=if bit.part!=NO_PART { bit } else if active && s.view!=TRACK && !working { glove_contact(c,s,a) } else { Hit {} }
         let direct=near.part!=NO_PART
-        let hit=if direct { near } else if active && s.view!=TRACK && (!working || (!option(s,0) && p.cell.hold[h]==HOLD_NONE)) { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        let hit=if direct { near } else if active && s.view!=TRACK && (!working || (!option(s,0) && p.cell.hold[h]==HOLD_NONE) || (s.view==SURFACE && p.cell.hold[h]==HOLD_TOOL)) { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        if hands && s.view==SURFACE && k.pick==h {
+            k.flow=towards(k.flow,if a.select.held { 1.0 } else { 0.0 },f.dt*9.0)
+            k.reach=a.aim.pos.add(a.aim.forward().scale(if hit.part==NO_PART { 1.6 } else { minf(3.0,hit.distance) }))
+        }
         let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
         let touch=if p.seen && active && a.kind==bxr.abi.HAND_TRACKED_HAND { finger_hit(pad,a.tip) } else { v(-1.0,-1.0,0.0) }
         let poke=inside_pad(touch)
@@ -423,7 +430,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.bezel=a.grip.relative(pad)
         }
         let found=Reach {}
-        if hands {
+        if hands && !driving {
             found=hand_step(mut p,mut j,mut k,c,s,f,actors,h,over || p.hold==h)
             if found.kind==HOLD_TOOL { p.cell.hot=found.item; p.cell.hotHand=h }
         }
@@ -474,7 +481,8 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     w.set_pos(p.tablet,pad.pos)
     w.set_rot(p.tablet,pad.rot)
     w.set_shown(p.tablet,p.seen)
-    if j.fall>0.0 { j.fall=maxf(0.0,j.fall-f.dt*3.1) }
+    if j.fall>0.0 { j.fall=maxf(0.0,j.fall-f.dt*3.1) } else { j.home=false }
+    p.cell.flash=maxf(0.0,p.cell.flash-f.dt*2.7)
     show_workcell(mut w,mut p,j,k,c,s,f)
     run_coach(mut w,mut p,c,s,f)
     // Keep the active bolt and the gauge together when the user turns

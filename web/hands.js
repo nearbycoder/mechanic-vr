@@ -1,13 +1,26 @@
 // Hands-first play. Blood reports what each hand physically did; this file
 // turns it into the work-order command that a tablet button would have sent.
 // Eligibility and prices still come from Blood, so no shortcut exists here.
-import { tools, toolId, parts, partId, label, guided, has, bad, viewFor, isOpen, pinIndex } from './jobs.js';
+import {
+  paints,
+  tools,
+  toolId,
+  parts,
+  partId,
+  label,
+  guided,
+  has,
+  bad,
+  viewFor,
+  isOpen,
+  pinIndex,
+} from './jobs.js';
 
 export const PORT = 250;
 /** Mid-sentence, without flattening 12 V or ECU. */
 export const low = (name) => name.replace(/\b[A-Z][a-z]+/g, (w) => w.toLowerCase());
 const NOBODY = 255;
-const WORDS = 16;
+const WORDS = 20;
 const events = [
   '',
   'tool',
@@ -29,21 +42,18 @@ const turning = ['REMOVE', 'TIGHTEN'];
 // Steps finished by resting a tool on the work and keeping it there.
 const resting = ['TEST', 'WASH', 'WELD', 'FIX', 'FILL', 'PULL', 'SEAT'];
 /** Shop machines. They stand on the floor, so the green button runs them. */
-export const machines = new Set([
-  toolId.lift,
-  toolId.hoist,
-  toolId.dyno,
-  toolId.changer,
-  toolId.balancer,
-  toolId.sander,
-]);
+export const machines = new Set([toolId.lift, toolId.hoist, toolId.dyno, toolId.changer, toolId.balancer]);
 
 export const handsOn = (app) => app.xr && !(app.s.settings & 4096);
-export const working = (s) => s.active && s.view <= 4;
+/** Views where the car is in reach. Bodywork is one of them. */
+export const working = (s) => s.active && (s.view <= 4 || s.view === 13);
+export const bodywork = ['SAND', 'SPRAY', 'POLISH', 'WELD'];
 
 /** The step to work on now, whether the player is guided or chose a part. */
 export function task(app) {
   const { s } = app;
+  const lead = app.cases.route();
+  if (lead) return lead;
   const plan = guided(s);
   return plan
     ? { step: s.nextStep, part: s.targetPart, tool: s.nextTool, bolt: s.nextBolt }
@@ -188,9 +198,9 @@ export class HandWork {
       return;
     }
     if (!this.equip(app.s.nextTool === toolId.hands || !guided(s) ? 0 : s.nextTool)) return;
+    app.hooks.feedback?.('seat', 0);
     this.perform('SEAT');
-    this.pulse(h, 0.82, 72);
-    app.hooks.feedback?.('thunk', 0);
+    this.pulse(h, 1, 96);
   }
   crate(p, h) {
     const { app } = this;
@@ -216,6 +226,9 @@ export class HandWork {
   }
   button(id, h) {
     this.pulse(h, 0.6, 28);
+    // The throttle blip is all sound and motion. Blood already has it.
+    if (id === 6) return;
+    if (id > 7) return this.dash(id - 8);
     this.app.hooks.feedback?.('tool', 0);
     if (id < 4 && this.gate && !this.gate(id)) return;
     if (id === 0) this.go();
@@ -224,39 +237,68 @@ export class HandWork {
     if (id === 3) this.raise(-1);
     if (id > 3) this.app.act('height:' + (id === 4 ? 4 : -4));
   }
+  /** The two buttons beside the wheel, lit once a run is over. */
+  dash(id) {
+    const { app } = this;
+    if (app.s.view !== 7 || !app.sim.meter[13]) return;
+    app.act(id ? 'drive:' + app.course : 'park');
+  }
+  /** What hangs on the clipboard stand right now. */
+  choices() {
+    const { app } = this,
+      { s } = app;
+    if (!s.active) return this.hideClips ? [] : [0, 1, 2].map((i) => ({ kind: 'order', i }));
+    if (!working(s) || app.stroke || this.busy || !['service', 'part'].includes(app.page)) return [];
+    if (app.cases.question) return app.cases.question.list.map((part, i) => ({ kind: 'suspect', i, part }));
+    const step = guided(s) ? s.nextStep : '';
+    const roads = [
+      { kind: 'road', i: 0 },
+      { kind: 'road', i: 1 },
+    ];
+    if (step === 'DRIVE') return roads;
+    if (step === 'FINISH' && !s.road && ![1, 7, 8].includes(s.mode))
+      return [{ kind: 'sign', i: 0 }, ...roads];
+    return [];
+  }
   clip(i, h) {
     const { app } = this;
-    if (app.s.active || (this.gate && !this.gate('clip'))) return;
+    if (this.gate && !this.gate('clip')) return;
+    const choice = this.choices()[i];
+    if (!choice) return;
     this.pulse(h, 0.5, 60);
+    if (choice.kind === 'suspect') {
+      if (app.cases.choose(i)) app.hooks.feedback?.('tool', 0);
+      else this.say('That one is already ruled out.');
+      return;
+    }
+    if (choice.kind === 'sign') return app.act('finish:1');
+    if (choice.kind === 'road') return app.act('drive:' + choice.i);
     app.mode = 0;
     app.enter(0, i);
     app.hooks.feedback?.('ok', 0);
   }
-  pick() {}
+  pick(kind, h) {
+    this.pulse(h, 0.45, 34);
+  }
 
   /** The green button runs whatever has no physical control of its own. */
   primary() {
     const { app } = this;
+    if (app.s.active && working(app.s) && guided(app.s) && app.s.nextStep === 'TUNE' && !app.pad) {
+      const kit = app.s.stage + 1;
+      return app.s.hp >= app.s.powerGoal || kit > 3
+        ? null
+        : { text: 'Fit stage ' + kit + ' kit', cmd: 'stage:' + kit };
+    }
     if (!app.s.active) return app.page === 'invoice' ? { text: 'Next work order', cmd: 'page:board' } : null;
     return app.model?.items.find((i) => i.mood === 'primary') || null;
   }
   physical() {
     const { app } = this;
-    if (!working(app.s) || !['service', 'part'].includes(app.page)) return false;
+    if (!working(app.s) || !['service', 'part', 'surface'].includes(app.page)) return false;
     const { step, tool } = task(app);
     if (machines.has(tool) && step !== 'LIFT') return false;
-    return ![
-      'DYNO',
-      'DRIVE',
-      'FINISH',
-      'TUNE',
-      'SELECT',
-      'PIN',
-      'BALANCE',
-      'SAND',
-      'SPRAY',
-      'POLISH',
-    ].includes(step);
+    return !['DYNO', 'DRIVE', 'FINISH', 'TUNE', 'SELECT', 'PIN', 'BALANCE'].includes(step);
   }
   go() {
     const { app } = this;
@@ -285,6 +327,10 @@ export class HandWork {
       { s } = app;
     if (!working(s) || app.stroke) return;
     const { step } = task(app);
+    // Two buttons, whatever the job turns: the lift, the color or the map.
+    if (step === 'SPRAY') return app.act('paint:' + this.shade(way));
+    if (step === 'TUNE') return app.act('tune:' + way * 2);
+    if (s.view === 13) return;
     const deep = guided(s) ? parts[s.targetPart]?.lift : s.part.lift;
     const next = way > 0 ? (deep || s.lift >= 2 ? 3 : 2) : s.lift === 3 && !deep ? 2 : 0;
     if (next === s.lift) return;
@@ -298,6 +344,17 @@ export class HandWork {
     app.afterWork();
     if (!guided(s)) app.view(handView(s, s.manualStep), !!s.focus);
     this.tell('lift', { level: next });
+  }
+
+  /** The next color this shop can mix, or the one the order asks for. */
+  shade(way) {
+    const { s } = this.app;
+    if (s.commission === 4) return s.paintGoal;
+    const pearl = s.mode === 1 || has(s, 4);
+    let k = s.colorPick;
+    do k = (k + way + paints.length) % paints.length;
+    while (paints[k][2] === 'pearl' && !pearl);
+    return k;
   }
 
   // A probe, washer or welder works for as long as it rests on the part.
@@ -374,6 +431,11 @@ export class HandWork {
   station() {
     const { app } = this,
       { s } = app;
+    // Bodywork starts by itself: the panel is masked and the tool is out.
+    if (s.active && s.view <= 4 && !app.stroke && ['service', 'part'].includes(app.page)) {
+      const plan = task(app);
+      if (bodywork.includes(plan.step) && plan.part >= partId.rail) return app.openSurface(plan.part);
+    }
     const { step, tool } = s.active && s.view === 5 && !app.stroke ? task(app) : {};
     const page = { PIN: 'wiring', BALANCE: 'balance' }[step];
     if (!page) {
@@ -441,7 +503,8 @@ export class HandWork {
       plan.step === 'REPLACE' || (s.current.state === 1 && bad(s.current) && s.current.known === 1);
     // The wiring jig and the balancer are worked by touch, without a panel.
     const touched = s.view === 5 && ['PIN', 'BALANCE'].includes(plan.step);
-    const station = s.active && (!working(s) || app.page === 'surface') && s.view !== 6 && !touched;
+    const seated = s.view === 7 && !!(s.settings & 2048) && !(s.settings & 128);
+    const station = s.active && !working(s) && s.view !== 6 && !touched && !seated;
     const wanted = this.pad || station || (s.view === 6 && this.pad);
     ctl[0] = need && !machines.has(need) ? need : NOBODY;
     ctl[1] = Number(
@@ -451,9 +514,9 @@ export class HandWork {
         s.part.fault &&
         !['PIN', 'BALANCE'].includes(plan.step),
     );
-    ctl[2] = s.active || this.pad || this.hideClips ? 0 : 3;
+    ctl[2] = this.pad ? 0 : this.choices().length;
     ctl[3] = phys ? 1 : this.primary() || !s.active ? 2 : 0;
-    ctl[4] = plan.step === 'LIFT' ? 2 : 1;
+    ctl[4] = ['LIFT', 'TUNE'].includes(plan.step) ? 2 : 1;
     ctl[8] = need || NOBODY;
     ctl[9] = Number(s.mode === 1 || has(s, 0));
     ctl[10] = Number(wanted);
@@ -462,6 +525,8 @@ export class HandWork {
       working(s) && !s.scanned && s.mode !== 3 && (plan.step === 'SCAN' || this.held === toolId.scanner),
     );
     ctl[14] = Math.max(0, this.spot());
+    ctl[16] = 0;
+    ctl[17] = Number(s.view === 7 && sim.meter[13] > 0);
     if (this.mark) this.mark(ctl);
     const { x } = sim;
     new Float32Array(x.e.memory.buffer, this.at, WORDS).set(ctl);

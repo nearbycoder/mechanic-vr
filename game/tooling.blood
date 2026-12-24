@@ -32,6 +32,18 @@ struct Kit {
     home_from: bxr.input.Pose=bxr.input.Pose.IDENTITY
     home_to: bxr.input.Pose=bxr.input.Pose.IDENTITY
     pose: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    // One burst of grit from a bolt that breaks loose or a part that lands.
+    puff: f32=0.0
+    puff_at: math.Vec3=math.Vec3.ZERO
+    puff_rot: math.Quat=math.Quat.IDENTITY
+    rusty: bool=false
+    broke: bool=false
+    homing: bool=false
+    // The gun, sander or torch at work: strength, and where it reaches.
+    flow: f32=0.0
+    reach: math.Vec3=math.Vec3.ZERO
+    mist: bxr.Entity=VOID
+    core: bxr.Entity=VOID
 }
 
 fn socket_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
@@ -274,6 +286,8 @@ fn load_tools(mut w: bxr.World) -> Kit {
     let location=root(mut w)
     let sparks=root(mut w)
     let kit=Kit { location,sparks,studio:root(mut w),tray:root(mut w),dot:piece(mut w,sparks,QUAD,HALO,WHITE,zero(),scale(0.3)) }
+    kit.mist=piece(mut w,root(mut w),CONE,MIST,WHITE,zero(),scale(0.1))
+    kit.core=piece(mut w,root(mut w),CONE,MIST,WHITE,zero(),scale(0.1))
     kit.extension=branch(mut w,location)
     cylinder(mut w,kit.extension,MIRROR,LIGHT,v(0.0,-0.5,0.0),0.0082,1.04)
     for n in [-0.93f32,-0.894,-0.82,-0.142,-0.103] {
@@ -332,6 +346,66 @@ fn sparks_at(mut w: bxr.World,k: Kit,effect: u64,at: math.Vec3,q: math.Quat,time
             w.set_color(e,tint(if i%3==0 { 0xffad29 } else { 0xffe49e }))
             w.set_scale(e,v(0.002,0.038*(1.0-t),0.002))
         }
+    }
+}
+
+/// What leaves the tool while its trigger is held over the bodywork.
+fn apply_finish(mut w: bxr.World,mut k: Kit,s: Shop,age: f32,dt: f32) {
+    if k.pick>=2 || k.flow<=0.01 { return }
+    let t=k.current
+    let from=k.pose.pos
+    let to=k.reach.sub(from)
+    let long=clamp(to.length(),0.05,3.4)
+    let dir=to.try_normalize() ?? math.Vec3.X
+    if t==T_SPRAY {
+        // A cone opens from the nozzle, with a denser core that flickers.
+        let q=rot_axis(dir.neg())
+        let wide=0.085*long+0.03
+        for i in 0..2u64 {
+            let e=if i==0 { k.mist } else { k.core }
+            let pulse=1.0+0.07*sn(age*(61.0+23.0*i.to_f32()))
+            let r=wide*(if i==0 { 1.0f32 } else { 0.5 })*pulse
+            w.set_shown(e,true)
+            w.set_pos(e,from.add(dir.scale(long*0.5)))
+            w.set_rot(e,q)
+            w.set_scale(e,v(r,long*k.flow,r))
+            w.set_color(e,tint(finish_tint(s)))
+        }
+        return
+    }
+    if t==T_POLISH { return }
+    sparks_at(mut w,k,if t==T_WELDER { T_WELDER } else { T_SANDER },k.reach,rot_axis(dir.neg()),age)
+}
+
+/// The color in the cup, or gray primer while the panel is being prepared.
+fn finish_tint(s: Shop) -> u64 { PALETTE[s.colorPick] }
+
+fn burst(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,dt: f32) {
+    let at=c.focus.add(c.aim.scale(c.parts[s.selected].depth*c.small*0.6))
+    if j.effort.broke && !k.broke { k.puff=1.0;k.rusty=true;k.puff_at=if c.turning.index<6 { c.turning.seat } else { at };k.puff_rot=rot_axis(c.aim) }
+    if k.homing && !j.home { k.puff=0.8;k.rusty=false;k.puff_at=at;k.puff_rot=rot_axis(c.aim) }
+    k.broke=j.effort.broke
+    k.homing=j.home
+    if k.puff<=0.0 || option(s,2) { return }
+    k.puff-=dt*(if k.rusty { 2.1 } else { 2.9 })
+    let t=clamp(1.0-k.puff,0.0,1.0)
+    w.set_shown(k.sparks,k.puff>0.0)
+    w.set_shown(k.dot,false)
+    w.set_pos(k.sparks,k.puff_at)
+    w.set_rot(k.sparks,k.puff_rot)
+    let wide=if k.rusty { 0.085f32 } else { clamp(c.fsize*0.9,0.05,0.24) }
+    for i in 0..k.particles.len() {
+        let a=i.to_f32()*2.399
+        let far=0.45+0.55*std.f32.rem_euclid(i.to_f32()*0.618,1.0)
+        let r=wide*far*std.f32.sqrt(t)*(if k.rusty { 1.0f32 } else { 1.25f32 })
+        let hot=k.rusty && i%4==0
+        let up=if k.rusty { 0.11*far*t*(1.15-t) } else { 0.018*t }
+        let e=k.particles[i]
+        w.set_pos(e,v(r*cs(a),up,r*sn(a)))
+        w.set_rot(e,rot_axis(v(cs(a),0.8,sn(a))))
+        w.set_material(e,mat(if hot { GLOW } else { ROUGH }))
+        w.set_color(e,tint(if hot { 0xffb45a } else if k.rusty { 0xa85a2a } else { 0x8d939c }))
+        w.set_scale(e,if hot { v(0.0014,0.02*(1.0-t),0.0014) } else { scale(0.0052*(1.0-t)*far) })
     }
 }
 
@@ -394,8 +468,12 @@ fn carry_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f3
 }
 
 fn deploy_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f32,dt: f32) {
-    if j.hands && s.active==1 && s.view<=4 {
+    w.set_shown(k.mist,false)
+    w.set_shown(k.core,false)
+    if j.hands && s.active==1 && (s.view<=4 || s.view==SURFACE) {
         carry_tool(mut w,mut k,j,c,s,age,dt)
+        if s.view==SURFACE { apply_finish(mut w,mut k,s,age,dt) }
+        burst(mut w,mut k,j,c,s,dt)
         return
     }
     let gallery=s.view==10

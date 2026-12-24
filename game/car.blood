@@ -91,6 +91,7 @@ struct Automobile {
     exterior: bxr.Entity=VOID
     pilot: Cockpit=Cockpit {}
     lamps: Lamps=Lamps {}
+    rocking: bool=false
     motor: bxr.Entity=VOID
     spoiler: bxr.Entity=VOID
     graphics: bxr.Entity=VOID
