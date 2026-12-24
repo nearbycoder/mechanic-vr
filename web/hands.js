@@ -45,6 +45,9 @@ const resting = ['TEST', 'WASH', 'WELD', 'FIX', 'FILL', 'PULL', 'SEAT'];
 export const machines = new Set([toolId.lift, toolId.hoist, toolId.dyno, toolId.changer, toolId.balancer]);
 
 export const handsOn = (app) => app.xr && !(app.s.settings & 4096);
+/** Draining and refilling happen at their own station, unless a switch does it. */
+export const wet = (app, { step, part }) =>
+  parts[part]?.tool === toolId.drain && ['PULL', 'SEAT', 'FILL'].includes(step) && !app.saves.prefs.switch;
 /** Views where the car is in reach. Bodywork is one of them. */
 export const working = (s) => s.active && (s.view <= 4 || s.view === 13);
 export const bodywork = ['SAND', 'SPRAY', 'POLISH', 'WELD'];
@@ -298,6 +301,7 @@ export class HandWork {
     if (!working(app.s) || !['service', 'part', 'surface'].includes(app.page)) return false;
     const { step, tool } = task(app);
     if (machines.has(tool) && step !== 'LIFT') return false;
+    if (wet(app, task(app))) return false;
     return !['DYNO', 'DRIVE', 'FINISH', 'TUNE', 'SELECT', 'PIN', 'BALANCE'].includes(step);
   }
   go() {
@@ -314,13 +318,17 @@ export class HandWork {
       if (this.equip(plan.tool)) app.charge(plan.step, plan.bolt ?? NOBODY, 'button');
       return;
     }
+    if (plan && wet(app, plan) && ['service', 'part'].includes(app.page)) {
+      if (this.equip(plan.tool)) app.act('transfer');
+      return;
+    }
     const item = this.primary();
     if (!item) {
       if (!app.s.active) this.showPad(true);
       return;
     }
     app.act(item.cmd);
-    if (/^(page:(?!service|board)|transfer|surface|meter)/.test(item.cmd)) this.showPad(true);
+    if (/^page:(?!service|board)/.test(item.cmd)) this.showPad(true);
   }
   raise(way) {
     const { app } = this,
@@ -501,8 +509,11 @@ export class HandWork {
     const need = s.active && phys ? plan.tool : 0;
     const bench =
       plan.step === 'REPLACE' || (s.current.state === 1 && bad(s.current) && s.current.known === 1);
-    // The wiring jig and the balancer are worked by touch, without a panel.
-    const touched = s.view === 5 && ['PIN', 'BALANCE'].includes(plan.step);
+    // These stations are worked by touch, without a panel.
+    const touched =
+      s.view === 15 ||
+      (s.view === 16 && guided(s)) ||
+      (s.view === 5 && ['PIN', 'BALANCE'].includes(plan.step));
     const seated = s.view === 7 && !!(s.settings & 2048) && !(s.settings & 128);
     const station = s.active && !working(s) && s.view !== 6 && !touched && !seated;
     const wanted = this.pad || station || (s.view === 6 && this.pad);

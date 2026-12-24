@@ -581,27 +581,32 @@ export function cluster(r, m, s, now = performance.now()) {
   const change = m[13] ? rows(m) : [];
   if (change.length) {
     // The run is over: show what the repair changed, and what each button does.
-    g.font = 'bold 19px sans-serif';
+    const big = change.length < 4;
+    const step = big ? 38 : 35;
+    g.font = 'bold 20px sans-serif';
     g.textAlign = 'left';
-    g.fillStyle = '#8fa2b8';
-    g.fillText('CAME IN', 214, 27);
-    g.fillText('NOW', 384, 27);
+    g.fillStyle = '#9fb0c4';
+    g.fillText('CAME IN', 224, 27);
+    g.fillText('NOW', 392, 27);
     change.slice(0, 4).forEach(([name, a, b, good], i) => {
-      const y = 57 + i * 29;
-      g.font = 'bold 21px sans-serif';
-      g.fillStyle = '#c9d6e4';
-      g.fillText(name, 20, y, 180);
+      const y = 63 + i * step;
+      g.font = 'bold 25px sans-serif';
+      g.fillStyle = '#dbe5f0';
+      g.fillText(name, 16, y, 200);
+      g.font = 'bold 29px sans-serif';
       g.fillStyle = '#ff7e86';
-      g.fillText(a, 214, y, 156);
+      g.fillText(a, 224, y, 156);
       g.fillStyle = good ? '#5dffa9' : '#ffffff';
-      g.fillText(b, 384, y, 120);
+      g.fillText(b, 392, y, 112);
     });
-    g.font = 'bold 18px sans-serif';
-    g.fillStyle = '#24d27a';
-    g.fillText('GREEN  Roll home', 20, 180);
-    g.fillStyle = '#ffb53b';
-    g.textAlign = 'right';
-    g.fillText('AMBER  Run again', 492, 180);
+    if (big) {
+      g.font = 'bold 19px sans-serif';
+      g.fillStyle = '#24d27a';
+      g.fillText('GREEN  Roll home', 16, 182);
+      g.fillStyle = '#ffb53b';
+      g.textAlign = 'right';
+      g.fillText('AMBER  Run again', 496, 182);
+    }
     return r.setTexture(30, canvas);
   }
   g.fillStyle = '#d9edf9';

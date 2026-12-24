@@ -115,12 +115,19 @@ fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
     let h=Hit {}
     let p=s.selected
     if s.view==CIRCUIT {
+        let mark=range_hit(s,press_point(a),0.0)
+        if mark.part!=NO_PART { return mark }
         return dmm_touch(s,if a.kind==bxr.abi.HAND_TRACKED_HAND { a.pinch } else { a.grip.pos })
     }
     if s.view==FLUID_BAY {
         let at=if a.kind==bxr.abi.HAND_TRACKED_HAND { a.pinch } else { a.grip.pos }
-        let key=fluid_key(s,at,0.0)
-        if key.part!=NO_PART { return key }
+        // Keys and the plunger answer to a fingertip, handles to a closed hand.
+        for tip in [press_point(a),at] {
+            let key=fluid_key(s,tip,0.0)
+            if key.part!=NO_PART { return key }
+        }
+        let push=fluid_contact(s,press_point(a),0.0)
+        if push.bolt==BLEED_HANDLE { return push }
         return fluid_contact(s,at,0.0)
     }
     if s.view==CUTAWAY {
@@ -319,6 +326,9 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         p.cell.seq=0
         p.hand=NO_PART;p.hold=NO_PART
     }
+    // Coming home from the road, the rollers or a bench: stand at the job
+    // again, not where the seat used to be.
+    let home=hands && !entered && p.old_view>3 && s.view<=3
     if p.old_view!=s.view || p.miniature!=on_table(s,vr) || p.driver!=in_seat(s,vr) {
         p.miniature=on_table(s,vr)
         p.driver=in_seat(s,vr)
@@ -330,7 +340,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     if hands {
         // Command stations from the host still work. In the bay they mean
         // "put this job in front of me", wherever the car is standing.
-        let ask=p.next!=NO_PART && s.view<=3 && p.next<=12
+        let ask=home || (p.next!=NO_PART && s.view<=3 && p.next<=12)
         if ask { p.next=NO_PART }
         if s.view<=3 || s.active==0 { follow_job(mut p,mut w,c,s,f,ask || entered,entered) }
         let shown=p.cell.ctl[CTL_TABLET]

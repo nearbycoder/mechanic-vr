@@ -29,6 +29,7 @@ const AIM_KEY: u64=22
 const AIM_RIM: u64=23
 const AIM_DASH: u64=24
 const AIM_PASS: u64=25
+const AIM_CONTROL: u64=26
 
 const SHOW_GRAB: u64=1
 const SHOW_LOOSEN: u64=2
@@ -82,6 +83,21 @@ fn build_coach(mut w: bxr.World,parent: bxr.Entity) -> Coach {
     t
 }
 
+/// The handles, jacks and marks of the fluid station and the test panel, by
+/// the same numbers their contacts report.
+fn control_at(id: u64) -> math.Vec3 {
+    if id==VALVE_HANDLE { return v(-0.41,1.392,FLOW_Z+0.02) }
+    if id==JUG_HANDLE { return v(0.462,1.292,FLOW_Z+0.02) }
+    if id==BLEED_HANDLE { return v(0.165,1.29,FLOW_Z+0.02) }
+    if id>=BOTTLE_RACK && id<BOTTLE_RACK+4 {
+        return reservoir_key().add(rx(-0.859).mul_vec3(v(-0.196+0.131*(id-BOTTLE_RACK).to_f32(),0.0,0.012)))
+    }
+    if id>=RANGE_DIAL { return dial_mark(lowest(3,id-RANGE_DIAL)) }
+    if id>=PROBE_RACK { return probe_at(id-PROBE_RACK) }
+    if id>=JACK { return jack_point(id-JACK) }
+    math.Vec3.ZERO
+}
+
 fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
     let kind=cell.ctl[CTL_TARGET].to_u64()
     let q=s.selected
@@ -109,6 +125,7 @@ fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
         while i<7 && flag(done,i) { i+=1 }
         return locate(c,pass_point(profile(s.vehicle),s.selected,i))
     }
+    if kind==AIM_CONTROL { return control_at(cell.ctl[CTL_SPOT].to_u64()) }
     if kind==AIM_DASH { return dash_at(c,profile(s.vehicle),if cell.ctl[CTL_SPOT]==1.0 { 1 } else { 0 }) }
     if kind==AIM_LEVER { return v(DIAL_X-RAIL_WIDTH*0.5,DIAL_Y,DIAL_Z) }
     if kind==AIM_BAR { return cell.at.point(v(0.412,0.041,0.0)) }
@@ -177,7 +194,7 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
             let yaw=std.f32.atan2(-to.x,-to.z)
             goal=look+clamp(bxr.input.wrap_angle(yaw-look),-0.44,0.44)
         }
-        if kind==AIM_RIM || kind==AIM_DASH { goal=0.0 } else { goal+=0.2*p.cell.side }
+        if kind==AIM_RIM || kind==AIM_DASH { goal=0.0 } else if kind!=AIM_CONTROL { goal+=0.2*p.cell.side }
         if on_cart(kind) {
             // Beside the monitor, on the side of the work, never over it.
             let d=p.cell.at.point(v(0.0,0.4,-0.22)).sub(head)
@@ -195,6 +212,8 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
         let depth=clamp(far*0.83,0.43,0.72)
         // In the car it floats over the hood, clear of the gauges and wheel.
         if kind==AIM_RIM || kind==AIM_DASH { slope=0.13; depth=0.78 }
+        // Above the panel and its jacks, where nothing has to be read or reached.
+        if kind==AIM_CONTROL { slope=0.4; depth=0.7 }
         let offset=ry(p.coach.yaw).mul_vec3(v(0.0,sn(slope),-cs(slope)).scale(depth))
         let goal_at=head.add(offset)
         p.coach.place=if p.coach.set && !p.arriving { p.coach.place.lerp(goal_at,minf(1.0,f.dt*7.0)) } else { goal_at }

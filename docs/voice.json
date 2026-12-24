@@ -180,6 +180,71 @@
       "seed": 41,
       "seconds": 3.3
     },
+    "fluid.out": {
+      "say": "This one gets wet. Push green, and we’ll roll over to the fluid station.",
+      "seed": 41,
+      "seconds": 3.94
+    },
+    "fluid.in": {
+      "say": "Time for the fresh stuff. Push green, and we’ll go fill it.",
+      "seed": 41,
+      "seconds": 3.79
+    },
+    "fluid.drain": {
+      "say": "Old fluid out first. Pull the red lever down, and hold it until the glass runs dry.",
+      "seed": 41,
+      "seconds": 4.59
+    },
+    "fluid.grade": {
+      "say": "Check the grade before you pour. The right one is marked.",
+      "seed": 41,
+      "seconds": 3.63
+    },
+    "fluid.pour": {
+      "say": "Now lift the jug to pour, and watch the glass. Let go when it reaches the green rings.",
+      "seed": 41,
+      "seconds": 8.31
+    },
+    "fluid.over": {
+      "say": "A bit too much. Draw some back off with the minus button on your tablet.",
+      "seed": 41,
+      "seconds": 6.36
+    },
+    "fluid.bleed": {
+      "say": "There is air in the line. Push the red plunger, let it come back, and push it again.",
+      "seed": 41,
+      "seconds": 8.08
+    },
+    "fluid.seal": {
+      "say": "That’s the one. Push green to close it up.",
+      "seed": 41,
+      "seconds": 3.49
+    },
+    "meter.dial": {
+      "say": "Set the meter before you touch anything. Tap the marked range on the dial.",
+      "seed": 41,
+      "seconds": 5.95
+    },
+    "meter.black": {
+      "say": "Take the black probe out of its holder, and carry it to the marked jack.",
+      "seed": 41,
+      "seconds": 3.92
+    },
+    "meter.red": {
+      "say": "Now the red one, to the other side.",
+      "seed": 41,
+      "seconds": 2.52
+    },
+    "meter.feed": {
+      "say": "There is nothing coming in here, so the fault is further back. Test the battery, the fuse and the harness first.",
+      "seed": 41,
+      "seconds": 10.9
+    },
+    "meter.log": {
+      "say": "There’s your number. Push green to write it down.",
+      "seed": 41,
+      "seconds": 3.95
+    },
     "bench": {
       "say": "This job has its own station. Your tablet has the details.",
       "seed": 41,
@@ -190,10 +255,30 @@
       "seed": 41,
       "seconds": 11.22
     },
+    "key.first": {
+      "say": "Now, let's hear her. See the key on the corner of the cart? Put your hand on it, squeeze the grip, and give it a turn.",
+      "seed": 41,
+      "seconds": 8.02
+    },
+    "key.first-hand": {
+      "say": "Now, let's hear her. See the key on the corner of the cart? Close your hand on it, and give it a turn.",
+      "seed": 41,
+      "seconds": 5.47
+    },
+    "key.listen": {
+      "say": "Before you touch anything, listen. Turn the key, and hear what's wrong.",
+      "seed": 41,
+      "seconds": 4.43
+    },
     "scan.take": {
       "say": "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Reach for the scan tool with the glowing ring, squeeze the grip, and keep holding.",
       "seed": 41,
       "seconds": 13.22
+    },
+    "scan.take-hand": {
+      "say": "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Close your hand on the scan tool. It'll stay with you until you open your palm flat.",
+      "seed": 41,
+      "seconds": 9.63
     },
     "hood.open": {
       "say": "Low voltage. Let go of the scan tool over the cart, it finds its own spot. Then take the front edge of the hood with an empty hand, and lift.",
@@ -204,6 +289,11 @@
       "say": "Nice click. One more.",
       "seed": 41,
       "seconds": 2.27
+    },
+    "key.again": {
+      "say": "This is the good part. Hands clear, and turn that key.",
+      "seed": 41,
+      "seconds": 4.17
     },
     "hood.close": {
       "say": "Ha! Listen to that. That was you. Now reach up, take the red strap, and close her up.",
@@ -225,41 +315,6 @@
       "seed": 41,
       "seconds": 8.28
     },
-    "road": {
-      "say": "This one has to be proven on the road. Pull a course off the stand, and get in.",
-      "seed": 41,
-      "seconds": 5.52
-    },
-    "choose": {
-      "say": "Nobody knows what's wrong with this one. Test what you suspect, and trust your ears.",
-      "seed": 41,
-      "seconds": 5.3
-    },
-    "key.first": {
-      "say": "Now, let's hear her. See the key on the corner of the cart? Put your hand on it, squeeze the grip, and give it a turn.",
-      "seed": 41,
-      "seconds": 8.02
-    },
-    "key.first-hand": {
-      "say": "Now, let's hear her. See the key on the corner of the cart? Close your hand on it, and give it a turn.",
-      "seed": 41,
-      "seconds": 5.47
-    },
-    "key.listen": {
-      "say": "Before you touch anything, listen. Turn the key, and hear what's wrong.",
-      "seed": 41,
-      "seconds": 4.43
-    },
-    "scan.take-hand": {
-      "say": "Hear that clicking? She wants to start, but there's no strength behind it. Let's ask the car. Close your hand on the scan tool. It'll stay with you until you open your palm flat.",
-      "seed": 41,
-      "seconds": 9.63
-    },
-    "key.again": {
-      "say": "This is the good part. Hands clear, and turn that key.",
-      "seed": 41,
-      "seconds": 4.17
-    },
     "call": {
       "say": "Now it's your turn to think. Three suspects on the stand. Remember what the engine told you, and what the owner said. Pull the one you'd put money on.",
       "seed": 41,
@@ -269,6 +324,11 @@
       "say": "She passed. You can hand her back now, or take her out first and feel what you fixed. Customers tip for that.",
       "seed": 41,
       "seconds": 6.67
+    },
+    "road": {
+      "say": "This one has to be proven on the road. Pull a course off the stand, and get in.",
+      "seed": 41,
+      "seconds": 5.52
     },
     "drive.start": {
       "say": "Both hands on the wheel. Right trigger is gas, left is brake. That ghost ahead is this same car, the way it came in. Go and catch it.",
@@ -324,6 +384,11 @@
       "say": "Now trim the map with the lift buttons. Watch the horsepower. Too far, and it falls away again.",
       "seed": 41,
       "seconds": 8.5
+    },
+    "choose": {
+      "say": "Nobody knows what's wrong with this one. Test what you suspect, and trust your ears.",
+      "seed": 41,
+      "seconds": 5.3
     }
   },
   "speaker": "Mack",

@@ -1,0 +1,22 @@
+/// Two soft boxes tell the surface shader where light has trouble getting in:
+/// the engine bay and the cabin. They follow the car through lifts and turns
+/// and cost a few instructions a pixel instead of another pass.
+namespace mechanic
+
+fn cavity(c: Automobile,low: math.Vec3,high: math.Vec3) -> bxr.Room {
+    let half=c.facing.mul_vec3(high.sub(low).scale(0.5*c.small))
+    bxr.Room { center:locate(c,low.lerp(high,0.5)),half:v(half.x.abs(),half.y.abs(),half.z.abs()) }
+}
+
+fn shade_cavities(mut w: bxr.World,c: Automobile,s: Shop,b: Body) {
+    let bay=bxr.Room {}
+    let cabin=bxr.Room {}
+    if (s.view<=3 || s.view==8 || s.view==SURFACE || s.view==DYNO || s.view==TRACK) && !b.bike {
+        let nose=if b.mid { -b.long+0.09 } else { b.hinge }
+        let wall=if b.mid { b.back } else { b.long-0.09 }
+        bay=cavity(c,v(-b.wide*0.9,b.sill-0.06,minf(nose,wall)),v(b.wide*0.9,b.deck+0.02,maxf(nose,wall)))
+        cabin=cavity(c,v(-b.wide*0.88,b.sill,b.back-0.05),v(b.wide*0.88,b.high+0.01,b.front+0.05))
+    }
+    w.env.rooms[6]=bay
+    w.env.rooms[7]=cabin
+}

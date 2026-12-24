@@ -189,6 +189,83 @@ export const lines = {
     say: 'Now the terminal that gives the same reading.',
     text: 'Touch the marked terminal on the right.',
   },
+  'fluid.out': {
+    title: 'Drain the {part}',
+    say: 'This one gets wet. Push green, and we’ll roll over to the fluid station.',
+    text: 'Push the green button to go to the fluid station.',
+  },
+  'fluid.in': {
+    title: 'Refill the {part}',
+    say: 'Time for the fresh stuff. Push green, and we’ll go fill it.',
+    text: 'Push the green button to go and refill it.',
+  },
+  'fluid.drain': {
+    title: 'Drain it first',
+    say: 'Old fluid out first. Pull the red lever down, and hold it until the glass runs dry.',
+    text: 'Grab the red lever and hold it down until the glass is empty.',
+  },
+  'fluid.grade': {
+    title: 'Pick the right bottle',
+    say: 'Check the grade before you pour. The right one is marked.',
+    text: 'Touch the marked grade in front of the glass.',
+  },
+  'fluid.pour': {
+    title: 'Tip the jug',
+    say: 'Now lift the jug to pour, and watch the glass. Let go when it reaches the green rings.',
+    text: 'Grab the jug and lift. Let go when the level is between the green rings.',
+  },
+  'fluid.stop': {
+    title: 'Right there',
+    text: 'Between the rings. Let go of the jug.',
+  },
+  'fluid.over': {
+    title: 'A little too much',
+    say: 'A bit too much. Draw some back off with the minus button on your tablet.',
+    text: 'Open the tablet and use its minus button to draw some off.',
+  },
+  'fluid.bleed': {
+    title: 'Pump out the air',
+    say: 'There is air in the line. Push the red plunger, let it come back, and push it again.',
+    text: 'Push the red plunger and let it spring back until the air is out.',
+  },
+  'fluid.seal': {
+    title: 'Seal it up',
+    say: 'That’s the one. Push green to close it up.',
+    text: 'Push the green button to close the line.',
+  },
+  'meter.dial': {
+    title: 'Set the dial',
+    say: 'Set the meter before you touch anything. Tap the marked range on the dial.',
+    text: 'Touch the marked range on the meter’s dial.',
+  },
+  'meter.black': {
+    title: 'Black lead first',
+    say: 'Take the black probe out of its holder, and carry it to the marked jack.',
+    text: 'Grab the black probe and let go of it at the marked jack.',
+  },
+  'meter.red': {
+    title: 'Now the red lead',
+    say: 'Now the red one, to the other side.',
+    text: 'Grab the red probe and let go of it at the marked jack.',
+  },
+  'meter.wait': {
+    title: 'Watch the number',
+    text: 'Let the reading settle.',
+  },
+  'meter.feed': {
+    title: 'No supply here',
+    say: 'There is nothing coming in here, so the fault is further back. Test the battery, the fuse and the harness first.',
+    text: 'The supply is low. Test the battery, fuse and harness first.',
+  },
+  'meter.log': {
+    title: 'That’s your reading',
+    say: 'There’s your number. Push green to write it down.',
+    text: 'Push the green button to log it.',
+  },
+  'meter.done': {
+    title: 'Logged',
+    text: 'The result is on the work order. The tablet takes you back to the car.',
+  },
   bench: {
     title: '{action}',
     say: 'This job has its own station. Your tablet has the details.',

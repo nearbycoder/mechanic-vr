@@ -100,6 +100,35 @@ fn foreaft(b: Body,u: f32) -> f32 {
     sign*z
 }
 
+/// The ledge between the engine bay and the wing: bolts along its edge, a
+/// loom held by clips and, over the wheel, the top of the strut.
+fn apron(mut w: bxr.World,body: bxr.Entity,b: Body,side: f32) {
+    let long=minf(1.02,(b.long-b.front)*0.79)
+    let x=side*b.wide*0.755
+    let y=b.deck-0.126
+    soft(mut w,body,SATIN,0x23262d,v(x,y,b.power),v(b.wide*0.2,0.024,long))
+    box(mut w,body,SATIN,0x2d3139,v(side*b.wide*0.683,y+0.014,b.power),v(0.026,0.016,long*0.985))
+    let first=b.power-long*0.44
+    for i in 0..6u64 {
+        let z=first+long*0.176*i.to_f32()
+        form(mut w,body,HEX,ALLOY,STEEL,v(side*b.wide*0.683,y+0.026,z),v(0.0085,0.009,0.0085))
+        if i<5 {
+            let from=v(x+side*0.018,y+0.021,z)
+            rod(mut w,body,RUBBER,0x0d0e11,from,from.add(v(0.0,0.0,long*0.177)),0.0098)
+            box(mut w,body,RUBBER,if i%2==0 { 0x8a1d1d } else { 0x33363d },from.add(v(0.0,0.003,long*0.088)),v(0.03,0.016,0.012))
+        }
+    }
+    let tower=v(x-side*0.006,y+0.008,if b.mid { -b.axle } else { b.axle })
+    if (tower.z-b.power).abs()<long*0.5-0.1 {
+        cylinder(mut w,body,SATIN,0x1b1d22,tower,0.079,0.034)
+        cylinder(mut w,body,ALLOY,STEEL,tower.add(v(0.0,0.017,0.0)),0.045,0.012)
+        for k in 0..3u64 {
+            let a=k.to_f32()*TAU/3.0
+            form(mut w,body,HEX,ALLOY,LIGHT,tower.add(v(0.062*cs(a),0.021,0.062*sn(a))),v(0.0095,0.013,0.0095))
+        }
+    }
+}
+
 fn shell(mut w: bxr.World,mut car: Automobile,b: Body) {
     let body=car.shell
     let hood=mount(mut car,P_HOOD,v(0.0,b.deck,b.power),0.78,0.06)
@@ -151,6 +180,7 @@ fn shell(mut w: bxr.World,mut car: Automobile,b: Body) {
         let dy=shoulder(b,handle)-0.121
         soft(mut w,body,TRIM,LIGHT,v(side*panel_width(b,handle,dy),dy,handle),v(0.044,0.027,0.172))
         box(mut w,body,ROUGH,GRAPHITE,v(side*b.wide*0.67,b.deck-0.254,b.power),v(0.031,0.27,minf(0.94,(b.long-b.front)*0.72)))
+        apron(mut w,body,b,side)
     }
     let start=if b.mid { -b.long+0.075 } else { b.front+0.014 }
     let stop=if b.mid { b.back-0.02 } else { b.long-0.062 }
@@ -163,6 +193,11 @@ fn shell(mut w: bxr.World,mut car: Automobile,b: Body) {
     let hoodZ=(start+stop)*0.5
     for side in [-1.0f32,1.0] {
         let rib=side*edge(b,hoodZ)*0.8
+        // Pressed braces hold the blanket under the lid.
+        for t in [0.2f32,0.5,0.8] {
+            let z=blend(start,stop,t)
+            soft(mut w,hood,SATIN,0x202329,v(side*edge(b,z)*0.4,crown(b,side*edge(b,z)*0.4,z)-0.026,z),v(edge(b,z)*0.76,0.016,0.043),rz(side*-0.03))
+        }
         rod(mut w,hood,SATIN,GRAPHITE,v(rib,crown(b,rib,start)-0.054,start),v(rib,crown(b,rib,stop)-0.054,stop),0.018)
         let line=sheet(4,24,math.Vec3.Y,|u,t| {
             let z=blend(start,stop,t)

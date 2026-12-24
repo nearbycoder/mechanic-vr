@@ -310,6 +310,7 @@ export const robot = () => {
         await this.until(() => coach.id !== id, 'the hood to move', 300);
         return this.rest(h);
       }
+      if (goal === 'control') return this.operate(id, target);
       if (goal === 'pass') return this.sweep();
       if (id === 'pliers.squeeze') return this.squeeze();
       if (id === 'driver.twist') return this.twist(app.s.nextStep === 'REMOVE' ? 1 : -1);
@@ -375,6 +376,32 @@ export const robot = () => {
       }
       if (id === 'receipt') return this.until(() => coach.id !== id, 'the bill', 1400);
       throw Error('No idea what to do: ' + JSON.stringify(this.state()));
+    },
+    /** The fluid station and the test panel. */
+    async operate(id, target) {
+      const h = this.free;
+      if (['fluid.grade', 'fluid.bleed', 'meter.dial'].includes(id)) {
+        const from = () => this.at(238 + h * 3);
+        const was = this.m[138];
+        for (const gap of [0.2, 0.05, 0.01]) await this.move(h, add(target, [0, 0, gap]), { from, steps: 6 });
+        await this.until(() => coach.id !== id || this.m[138] !== was, 'the touch to register', 90);
+        await this.move(h, add(target, [0, 0, 0.2]), { from, steps: 5 });
+        return this.frames(40);
+      }
+      await this.move(h, add(target, [0, 0, 0.12]));
+      await this.grab(h, target);
+      await this.until(() => app.fluid.grip || app.probes.held.size, 'the handle to be held', 60);
+      if (id.startsWith('meter')) {
+        await this.until(() => coach.now.ghost === 'place', 'the jack to be marked', 60);
+        await this.move(h, add(this.target, [0, 0, 0.03]), { steps: 20 });
+        await this.frames(4);
+      } else {
+        const way = id === 'fluid.drain' ? -0.24 : 0.24;
+        await this.move(h, add(target, [0, way, 0]), { steps: 12 });
+        await this.until(() => coach.id !== id, 'the level to settle', 1400);
+      }
+      await this.open(h);
+      return this.rest(h);
     },
     /** Hold the trigger and follow the marker along the panel. */
     async sweep() {

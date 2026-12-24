@@ -5,7 +5,7 @@
 import { lines, lesson } from '../content/lesson.mjs';
 import { Cards } from './cards.js';
 import { compare } from './difference.js';
-import { task, working, low, machines, PORT } from './hands.js';
+import { task, working, low, machines, wet, PORT } from './hands.js';
 import {
   tools,
   toolId,
@@ -55,6 +55,7 @@ const aim = {
   rim: 23,
   dash: 24,
   pass: 25,
+  control: 26,
 };
 const show = {
   none: 0,
@@ -93,6 +94,39 @@ export function keyTime(app, work) {
   return '';
 }
 
+const control = (id, spot, ghost) => ({ ...at(id, 'control', ghost), spot });
+
+/** The next handle on the fluid station, from the level in its glass. */
+function fluids(m) {
+  const filling = m[131],
+    mixed = m[137];
+  if (m[146] && m[151]) return control('fluid.stop', 223, 'none');
+  if (!m[144] || (!filling && !m[133])) return at('fluid.seal', 'go', 'press');
+  if (!filling || mixed) return control('fluid.drain', 222, m[145] ? 'none' : 'lower');
+  if (m[133] > m[148] + 0.00001) return at('fluid.over', 'tablet', 'press');
+  if (m[151] && m[138] < m[139]) return control('fluid.bleed', 224, 'press');
+  if (m[136] !== m[130]) return control('fluid.grade', 225 + m[130], 'touch');
+  return control('fluid.pour', 223, m[146] ? 'none' : 'lift');
+}
+
+/** Dial, black, red, record. A free inspection keeps its own counsel. */
+function probing(s, m, work) {
+  if (m[141] !== 255) return at('meter.done', 'tablet', 'press');
+  if (!m[142]) return at('meter.log', 'go', 'press');
+  if (!guided(s) || !m[154]) return at('bench');
+  if (m[130] !== m[144]) return control('meter.dial', 239 + m[144], 'touch');
+  for (const lead of [0, 1])
+    if (m[131 + lead] !== m[151 - lead] || m[152 + lead]) {
+      const held = [...work.app.probes.held.values()].includes(lead);
+      return control(
+        lead ? 'meter.red' : 'meter.black',
+        held ? 229 + m[151 - lead] : 237 + lead,
+        held ? 'place' : 'grab',
+      );
+    }
+  return at(m[138] === 1 ? 'meter.feed' : 'meter.wait');
+}
+
 /** What the player should do now, from the state of the car and both hands. */
 export function situation(app, work) {
   const { s } = app,
@@ -110,6 +144,10 @@ export function situation(app, work) {
     return work.spot() < 0 ? at('balance.fit', 'go', 'press') : at('balance', 'wheel', 'press');
   if (s.view === 5 && s.nextStep === 'PIN')
     return at(work.spot() < 3 ? 'wire.lead' : 'wire.pin', 'wheel', 'press');
+  // Nothing to repair among the shutters: the yard's own board explains it.
+  if (s.view === 11 || s.view === 12) return at('none');
+  if (s.view === 15) return fluids(m);
+  if (s.view === 16) return probing(s, m, work);
   if (!working(s)) return work.primary() ? at('bench', 'go', 'press') : at('bench');
   const ready = keyTime(app, work);
   if (ready) return at(ready, 'key', 'twist');
@@ -134,6 +172,7 @@ export function situation(app, work) {
   if (s.view === 13)
     return held === tool ? at(`body.${step.toLowerCase()}`, 'pass') : at('body.take', 'tool', 'grab', tool);
   if (['PIN', 'BALANCE'].includes(step)) return at('bench', 'go', 'press');
+  if (wet(app, { step, part })) return at(step === 'PULL' ? 'fluid.out' : 'fluid.in', 'go', 'press');
   if (machines.has(tool))
     return carrying && s.current.state === 1 ? at('mat.hoist', 'mat', 'place') : at('machine', 'go', 'press');
   const first = step === 'REMOVE' || step === 'TIGHTEN';
@@ -390,7 +429,7 @@ export class Coach {
     ctl[6] = on && (this.lesson || performance.now() - this.since > 2200) ? show[now.ghost] : 0;
     ctl[7] = Number(
       on &&
-        (!this.work.pad || this.phase === 'tablet' || app.s.view === 5) &&
+        (!this.work.pad || this.phase === 'tablet' || [5, 15, 16].includes(app.s.view)) &&
         now.id !== 'none' &&
         now.id !== 'drive.go',
     );
@@ -398,6 +437,7 @@ export class Coach {
     // Three equal suspects: no arrow over any one of them.
     if (['call', 'choice', 'road', 'receipt'].includes(now.id)) ctl[14] = 3;
     if (now.id === 'drive.missed') ctl[14] = 1;
+    if (now.spot) ctl[14] = now.spot;
     if (this.lesson) {
       if (intro.includes(this.phase)) ctl[13] = 0;
       ctl[2] = this.phase === 'done' ? 3 : 0;

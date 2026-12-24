@@ -38,10 +38,23 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
     input.pulse(h, value, ms);
   });
   const coach = new Coach(app, r, work);
+  // Grades, the bleeder and the meter's dial are pushed, not gripped. A
+  // finger that only passes over one of them does not stay long enough.
+  const touchable = (view, k) => (view === 15 ? k >= 224 && k < 229 : view === 16 && k >= 239 && k < 243);
+  function touch(hand, name, hit, dt) {
+    if (hit?.bolt !== hand.over) {
+      hand.over = hit?.bolt;
+      hand.stay = 0;
+      return;
+    }
+    if (!hit || hand.stay > 0.11) return;
+    hand.stay += dt;
+    if (hand.stay > 0.11) app.stageInput(hit, name);
+  }
   let active = 1;
   let usingThrottle = false;
   let moving = false;
-  function controls() {
+  function controls(dt) {
     const m = app.sim.meter;
     work.step();
     const near = work.on && !!m[199];
@@ -100,7 +113,11 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         if (h === 0) app.station(2, app.s.view >= 14 ? app.s.view : 12);
         else app.station(1);
       }
-      if (gripping || down) {
+      const { view } = app.s,
+        key = m[offset + 3];
+      const poking = work.on && contact && !pad && touchable(view, key);
+      touch(hand, name, poking ? { part: m[offset + 2], bolt: key } : null, dt);
+      if ((gripping || down) && !poking) {
         active = h;
         hand.cmd = uv;
         if (m[offset + 12] === 0 && pad && down) {
@@ -233,7 +250,7 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
       last = now;
       step(now, dt);
-      controls();
+      controls(dt);
       coach.step(now);
       tablet.draw(now);
       quality.reading = app.sim.meter[112] === 1;

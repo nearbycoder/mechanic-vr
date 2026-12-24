@@ -51,6 +51,30 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     vec3 patina=base*(0.526+1.86*grain+pore*0.643+wide*0.32)*(1.0-0.46*crack);
     return (patina*sky+shaded*0.31+vec3(.036,.022,.025)*h)*(0.48+0.52*smoothstep(-0.08,0.71,rock.y));
   }
+  // How far into the cabin or the engine bay this point lies: zero outside,
+  // one at the bottom. Rooms six and seven are boxes that follow the car.
+  highp vec3 inCab=(v_place-e_rooms[14].xyz)/max(e_rooms[15].xyz,vec3(1e-4));
+  highp vec3 inBay=(v_place-e_rooms[12].xyz)/max(e_rooms[13].xyz,vec3(1e-4));
+  bool seated=e_rooms[15].x>0. && max(max(abs(inCab.x),abs(inCab.y)),abs(inCab.z))<1.;
+  float deep=0.0;
+  if(seated) deep=0.66*smoothstep(0.05,1.05,-inCab.y);
+  else if(e_rooms[13].x>0.) {
+    highp vec3 rim6=smoothstep(vec3(1.0,1.04,1.0),vec3(0.82,0.86,0.9),abs(inBay));
+    deep=rim6.x*rim6.z*(inBay.y<0. ? 1.0 : rim6.y)*step(-1.35,inBay.y)*smoothstep(-0.95,1.0,-inBay.y);
+  }
+  float open=1.0-0.8*deep;
+  // Whatever stands near the ground loses the light the floor would return.
+  float low=1.0-smoothstep(0.0,0.62,v_place.y);
+  open*=1.0-0.46*low*low*(1.2-h);
+  bool inward=seated && dot(n,vec3(e_rooms[14].x,e_rooms[14].y+0.2,e_rooms[14].z)-v_place)>0.;
+  if(style==1.0 && (!gl_FrontFacing || inward)) {
+    // The inside of a pressed sheet is lined, not lacquered: headliner, door
+    // cards, carpet, hood blanket and wheel tubs all come from this.
+    float weave=texture(u_grit,panel*3.1).g;
+    vec3 cloth=mix(vec3(0.030,0.032,0.038),vec3(0.052,0.053,0.058),weave*2.2);
+    vec3 around=mix(e_below.rgb,e_above.rgb,h)+e_sun_color.rgb*0.16*max(0.,dot(n,e_sun.xyz));
+    return (cloth*(around*1.5+0.24)+rim*cloth*1.4)*open+vec3(0.005,0.006,0.008)*g*g;
+  }
   if(style==1.0 && e_surface.w>0.5) {
     // One shared body material. A translated or rotated car carries its
     // partial finish with it. A small broken edge keeps the passes visible.
@@ -110,13 +134,32 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     result=vec3(0.003,0.009,0.016)+probe(r,1.0)*(0.14+0.57*fresnel);
   } else if(style==1.0 || style==2.0 || style==3.0 || style==7.0 || style==10.0) {
     float wide=clamp((lobe-0.12)*11.0,0.0,6.0);
-    vec3 mir=probe(r,wide);
     float metal=m_emissive.w;
+    float line=0.0;
+    if(style==1.0) {
+      // A pressed crease runs along the flank and a scallop above the sill.
+      // They only bend the light, so the panels stay as they were built.
+      float flank=smoothstep(0.52,0.88,abs(n.x))*step(0.2,v_part.y);
+      highp float y=v_part.y;
+      float upper=smoothstep(0.668,0.676,y)*(1.0-smoothstep(0.676,0.83,y));
+      float lower=smoothstep(0.47,0.664,y)*(1.0-smoothstep(0.664,0.672,y));
+      float scallop=1.0-smoothstep(0.31,0.47,y);
+      n=normalize(n+vec3(0.0,flank*(0.34*upper-0.25*lower-0.3*scallop),0.0));
+      r=reflect(-v,n);
+      h=clamp(n.y*0.5+0.5,0.0,1.0);
+      // The far wall meets the floor somewhere behind the viewer. That edge,
+      // drawn across every curve, is what makes lacquer look deep.
+      line=smoothstep(-0.05,0.07,r.y)*(1.0-smoothstep(0.09,0.5,r.y));
+    }
+    vec3 mir=probe(r,wide);
     if(style==1.0) {
       // Colored base coat under a colorless clear coat. The edge of each
       // pressed sheet reflects the strip lights before the diffuse base.
       vec3 paint=base*(0.1+0.61*h*h+rim*1.9);
-      result=paint*0.59+shaded*0.49 + (0.038+base*0.123+0.47*fresnel)*mir;
+      bool outdoors=e_horizon.w>0.0;
+      vec3 wall=outdoors ? e_above.rgb*0.34 : vec3(0.225,0.262,0.33);
+      result=paint*(0.56+0.14*line)+shaded*0.49 + (0.038+base*0.123+0.47*fresnel)*mir;
+      result+=wall*line*(0.17+0.55*g*g*g)+wall*base*line*0.6;
       result+=base*0.28*max(0.0,dot(n,vec3(-0.74,0.28,0.49)));
       result+=vec3(0.038,0.051,0.073)*g*g*g;
       if(m_params.y>0.5) {
@@ -153,7 +196,14 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
       result=mix(dull,corrosion*(0.24+h*0.77),rust);
     }
   }
-  if(v_wear>1.9)result+=vec3(0.009,0.32,0.48)*(0.078+g*g*1.21);
+  result*=open;
+  if(v_wear>1.9) {
+    // The part to work on: a thin edge light and a band that sweeps across,
+    // so its own metal, rust and labels stay readable.
+    highp float sweep=fract(dot(v_place,vec3(0.61,0.94,0.52))*1.15-e_lamp_color.w*0.42);
+    float band=smoothstep(0.91,0.975,sweep)*(1.0-smoothstep(0.975,1.0,sweep));
+    result+=vec3(0.02,0.46,0.62)*(0.01+fresnel*g*g*g*1.25+band*0.2);
+  }
   return max(result,vec3(0.0003));
 }
 #endif

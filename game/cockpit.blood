@@ -40,7 +40,7 @@ fn dash_caps(mut w: bxr.World,shell: bxr.Entity,mut rig: Cockpit,b: Body) {
     for i in 0..2u64 {
         let at=dash_at(place,b,i)
         let q=rx(-1.05)
-        cylinder(mut w,shell,MIRROR,STEEL,at.add(v(0.0,-0.006,0.004)),0.037,0.016,q)
+        cylinder(mut w,shell,SATIN,BLACK,at.add(v(0.0,-0.006,0.004)),0.037,0.016,q)
         rig.caps[i]=piece(mut w,shell,CYL,GLOW,if i==0 { 0x24d27a } else { AMBER },at,v(0.03,0.018,0.03),q)
     }
 }

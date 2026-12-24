@@ -20,7 +20,8 @@ test('every spoken line has a recording of exactly those words', () => {
 
 test('the instructor has words for every situation, in short sentences', () => {
   const coach = readFileSync('web/coach.js', 'utf8');
-  for (const [, id] of coach.matchAll(/\bat\('([\w.]+)'/g)) if (id !== 'none') assert.ok(lines[id], id);
+  for (const [, id] of coach.matchAll(/\b(?:at|control)\('([\w.]+)'/g))
+    if (id !== 'none') assert.ok(lines[id], id);
   for (const kind of ['pliers', 'driver', 'torque', 'ratchet']) assert.ok(lines[kind + '.take']);
   for (const kind of ['gauge', 'meter']) assert.ok(lines[kind + '.take']);
   for (const step of ['sand', 'spray', 'polish', 'weld']) assert.ok(lines['body.' + step]);

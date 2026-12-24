@@ -37,6 +37,7 @@ async function follow(page, name, done, limit = 130) {
       part: app.s.targetPart,
       loose: app.s.current.loose,
       active: app.s.active,
+      view: app.s.view,
     }));
     if (done(now)) return trail;
     const key = JSON.stringify(now);
@@ -227,6 +228,8 @@ const payoff =
         await run(() => bot.act());
         await run(() => bot.frames(60));
         assert.deepEqual(await run(() => [app.s.view, app.s.settings]), [0, settings]);
+        const out = await run(() => bot.head);
+        assert.ok(Math.hypot(out[0], out[2]) > 1.6, 'Still sitting in the car after the drive ' + out);
         return end.gates + ' gates';
       },
       '?mode=free',
@@ -306,7 +309,30 @@ const body = () =>
     return 'walk, walls, cart, height and reach';
   });
 
+/** Trace a circuit on the test panel with two probes, without the tablet. */
+const circuit = (device) => () =>
+  enter(
+    device,
+    async (page) => {
+      await order(page, 0, 3);
+      await page.evaluate(async () => {
+        app.act('meter:3');
+        await bot.frames(60);
+      });
+      const trail = await follow(page, 'circuit', (now) => now.id === 'meter.done');
+      const seen = await page.evaluate(() => [...bot.seen]);
+      for (const id of ['meter.dial', 'meter.black', 'meter.red', 'meter.log'])
+        assert.ok(seen.includes(id), id + ' was never taught: ' + trail.join(' '));
+      assert.equal(await page.evaluate(() => app.s.parts[3].known), 1);
+      assert.ok(!(await page.evaluate(() => work.pad)), 'The test panel needed the tablet');
+      return trail.length + ' actions';
+    },
+    '?mode=free',
+  );
+
 const scenarios = {
+  'circuit-controllers': circuit('quest3s'),
+  'circuit-hands': circuit('android'),
   'lesson-controllers': lesson('quest3s'),
   'lesson-hands': lesson('android'),
   body,
@@ -319,6 +345,8 @@ const scenarios = {
   'job-traction': job(6, 97),
   'job-bike-chain': job(5, 76),
   'job-paint': job(0, 139, 'quest3s'),
+  'job-coolant': job(0, 14, 'quest3s'),
+  'job-brake-fluid-hands': job(0, 137, 'android'),
   'job-weld-hands': job(1, 138, 'android'),
   career,
   'drive-tarmac': payoff(0, 106, 0),

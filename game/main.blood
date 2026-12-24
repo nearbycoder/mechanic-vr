@@ -98,6 +98,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     run_course(mut w,mut g.road,g.bay.panorama,scene,g.stand,dirty,vr)
     draw_rival(mut w,mut g.rival,g.road.road,scene,g.stand,b,vr)
     coating_passes(mut w,mut g.passes,g.car,scene,b)
+    shade_cavities(mut w,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)
     cycle_machines(mut w,g,scene)
     g.stage.left=maxf(0.0,g.stage.left-f.dt)
