@@ -144,3 +144,103 @@ test('every part page can be opened and each displayed pin reading is unambiguou
   }
   assert.equal(new Set([0, 1, 2].map((i) => signal(a.s, i))).size, 3);
 });
+
+test('saved builds reopen with loose fasteners and survive cross-slot confirmation', async () => {
+  const a = await app('mode=1&vehicle=0');
+  a.act('part:0');
+  clickPrimary(a);
+  a.act('part:' + partId.battery);
+  clickPrimary(a);
+  assert.equal(a.s.current.loose, 1);
+  a.act('layout');
+  a.act('finish:1');
+  assert.equal(a.page, 'invoice');
+  assert.equal(a.s.active, 0);
+  assert(a.model.items.some((x) => x.cmd === 'resumeSandbox'));
+  a.act('career');
+  a.act('mode:1');
+  a.act('offer:7');
+  clickPrimary(a);
+  assert.equal(a.page, 'confirm');
+  assert(a.model.items.some((x) => x.cmd === 'resumeSandbox'));
+  a.act('resumeSandbox');
+  assert.equal(a.s.vehicle, 0);
+  assert.equal(a.s.active, 1);
+  assert.equal(a.layout, 1);
+  a.act('part:' + partId.battery);
+  assert.equal(a.s.current.loose, 1);
+  assert(a.model.items.some((x) => x.cmd === 'reverse'));
+  a.act('reverse');
+  assert.equal(a.s.manualStep, 'TIGHTEN');
+  a.act('reverse');
+  assert.equal(a.s.manualStep, 'REMOVE');
+  a.act('reverse');
+  clickPrimary(a);
+  assert.equal(a.s.current.loose, 0);
+  assert.equal(a.s.current.state, 0);
+  assert(!a.model.items.some((x) => x.cmd === 'reverse'));
+});
+
+test('restored preferences are validated and applied alongside the active shop', async () => {
+  const a = await app();
+  a.act('volume:-10');
+  a.act('quality:1');
+  a.act('switch');
+  const b = await app();
+  const changed = [];
+  b.hooks.volume = (n) => changed.push(n);
+  b.hooks.quality = (n) => changed.push(n);
+  const save = a.saves.export();
+  b.restoreShop(save);
+  assert.deepEqual(changed, [58, 1]);
+  assert.deepEqual(b.saves.prefs, a.saves.prefs);
+  const malformed = JSON.parse(save);
+  malformed.options = '{';
+  assert.throws(() => b.restoreShop(JSON.stringify(malformed)));
+  assert.deepEqual(b.saves.prefs, a.saves.prefs);
+  malformed.options = JSON.stringify({ volume: 230, quality: 99, switch: 'false' });
+  b.restoreShop(JSON.stringify(malformed));
+  assert.deepEqual(b.saves.prefs, { volume: 100, quality: 0, switch: false });
+});
+
+test('daily offers refresh at UTC midnight while an accepted ticket keeps its original day', async () => {
+  const a = await app('mode=6');
+  const { s } = a;
+  const original = s.today;
+  a.act('offer:0');
+  assert.equal(a.page, 'offer');
+  const seed = a.sim.quote(6, 0).seed;
+  a.refreshDay(original + 1);
+  assert.equal(a.page, 'contracts');
+  a.act('offer:0');
+  clickPrimary(a);
+  const next = s.seed;
+  assert.notEqual(next, seed);
+  assert.equal(s.started, original + 1);
+  a.refreshDay(original + 2);
+  assert.equal(s.today, original + 2);
+  assert.equal(s.started, original + 1);
+  assert.equal(s.seed, next);
+  doWork(a);
+  testCar(a);
+  assert.equal(s.daily, original + 1);
+  a.act('mode:6');
+  a.act('offer:0');
+  clickPrimary(a);
+  assert.equal(s.started, original + 2);
+});
+
+test('diagnostic prompts advance to untested faults even when the known part is later in the list', async () => {
+  const a = await app('mode=3');
+  for (let i = 0; i < 3; i++) {
+    a.enter(3, i);
+    const faults = a.s.parts.flatMap((d, index) => (d.health && d.health < 55 ? [index] : []));
+    assert.equal(faults.length, 2);
+    a.act('part:' + faults[1]);
+    perform(a, 'inspect');
+    assert.equal(a.s.lastFault, faults[0]);
+    a.act('part:' + faults[0]);
+    perform(a, 'inspect');
+    assert.equal(a.s.lastFault, 255);
+  }
+});

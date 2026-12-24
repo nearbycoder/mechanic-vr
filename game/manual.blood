@@ -91,6 +91,7 @@ fn procedure(s: Shop, p: u64, removing: bool) -> u64 {
         return STEP_POLISH
     }
     if d.state==ON_BENCH {
+        if d.work==1 { return STEP_WASH }
         if d.health<BAD || d.balanced==0 { return bench_step(s,p) }
         if PART_LIFT[p]>0 && s.lift==0 { return STEP_LIFT }
         return STEP_SEAT
@@ -178,7 +179,8 @@ fn status(s: Shop) -> Status {
         if p.health==0 { continue }
         x.count+=1; x.condition+=p.health
         if p.health<BAD || p.balanced==0 {
-            x.faults+=1; x.lastFault=i
+            x.faults+=1
+            if p.known!=1 { x.lastFault=i }
             if p.known==1 { x.found+=1 }
             let system=PART_SYSTEM[i]
             loss+=if system==SYS_ENGINE || system==SYS_TRANSMISSION || system==SYS_HIGH_VOLTAGE { (100-p.health)*3 }

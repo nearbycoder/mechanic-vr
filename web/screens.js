@@ -469,6 +469,10 @@ export function screen(a) {
         d.known === 1 && note(reading(s), bad(d) ? 'warn' : 'ok'),
         ...workRows(a, true),
         title('Service options'),
+        !isOpen(d) &&
+          d.loose &&
+          ['REMOVE', 'PULL', 'TIGHTEN'].includes(s.manualStep) &&
+          btn(d.state === 2 ? 'Switch to removal' : 'Switch to tightening', 'reverse', 'rotate'),
         (s.manualStep !== 'TEST' || !guided(s)) && btn('Test with ' + tools[p.test].name, 'inspect', 'diag'),
         isOpen(d) && p.id !== 0 && btn('Inspect on bench', 'view:5', 'bench'),
         isOpen(d) &&
@@ -873,6 +877,7 @@ export function screen(a) {
       'Day ' + s.day + '   /   ' + ranks[s.rank - 1],
       'My workshop',
       [
+        a.saves.free && btn('Return to career', 'career', 'prev'),
         row('Available funds', money(s.cash), 'ok'),
         bar(
           'Shop rank ' + s.rank,
@@ -954,6 +959,7 @@ export function screen(a) {
       'Job board',
       [
         s.active && btn('Resume ' + carName(s.car), 'page:service', 'work', jobName(s), 'enabled'),
+        a.saves.hasBuild && (!a.saves.free || !s.active) && btn('Resume sandbox', 'resumeSandbox', 'rotate'),
         a.saves.free && btn('Return to career', 'career', 'prev'),
         ...modes.map(([name], id) =>
           btn(
@@ -973,6 +979,7 @@ export function screen(a) {
     const mode = a.mode,
       choose = [1, 5].includes(mode);
     const rows = [note(modes[mode][1])];
+    if (mode === 1 && a.saves.hasBuild) rows.push(btn('Resume sandbox', 'resumeSandbox', 'rotate'));
     if (mode === 7) rows.push(btn('Search salvage lot', 'page:lot', 'pin'));
     if (mode === 6)
       rows.push(row('Shared seed', 'UTC ' + new Date(s.today * 86400000).toISOString().slice(0, 10)));
@@ -999,7 +1006,7 @@ export function screen(a) {
       car = vehicles[q.vehicle];
     const choice = a.mode === 1,
       career = s.active && s.mode !== 1;
-    const swapping = (!choice && career) || (choice && s.mode === 1 && s.active);
+    const swapping = choice ? a.saves.hasBuild : career;
     const lock = describeLock(q);
     return card(
       modes[a.mode][0],
@@ -1024,9 +1031,7 @@ export function screen(a) {
             'warn',
           ),
         choice && career && note('Your career will be saved in its own slot.'),
-        a.mode === 1 &&
-          a.saves.get('mechanic-vr.shop.v1.sandbox') &&
-          btn('Resume sandbox', 'resumeSandbox', 'rotate'),
+        choice && a.saves.hasBuild && btn('Resume sandbox', 'resumeSandbox', 'rotate'),
         lock
           ? btn('View upgrades', 'page:upgrade', 'garage')
           : primary(
@@ -1199,6 +1204,7 @@ export function screen(a) {
         row('Experience', '+' + s.nextXp + ' XP'),
         row('Current rank', ranks[s.rank - 1]),
         row('Time in bay', duration(s.seconds)),
+        s.mode === 1 && btn('Continue build', 'resumeSandbox', 'rotate'),
         primary('Find another job', 'page:board', 'next'),
         btn('My workshop', 'page:business', 'garage'),
       ],

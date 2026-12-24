@@ -28,6 +28,7 @@ async function boot() {
     alive = true,
     request = 0,
     saveAt = 0,
+    checkDayAt = 0,
     last = 0;
   const app = new Workshop(sim, {
     update: (a, reset) => {
@@ -173,16 +174,17 @@ async function boot() {
       if (file.size > 200000) throw Error('Choose a Mechanic VR save.');
       const raw = await file.text();
       if (confirm('Replace the current shop with the saved shop in this file?')) {
-        app.saves.import(raw);
-        app.resetPose();
-        app.go(s.active ? 'service' : 'board');
-        app.message('Shop restored.', 'good');
+        app.restoreShop(raw);
       }
     } catch (error) {
       app.message(error.message, 'error');
     }
   });
   function advance(now, dt) {
+    if (now >= checkDayAt) {
+      app.refreshDay();
+      checkDayAt = now + 10000;
+    }
     app.progress(now);
     x.input[IN_TIME] = now / 1000;
     x.input[IN_DT] = dt;
@@ -236,6 +238,7 @@ async function boot() {
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) app.refreshDay();
     app.save();
     if (!app.xr) {
       cancelAnimationFrame(request);

@@ -41,6 +41,11 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
         return ERR_OK
     }
     if op==DO_ACCEPT { return accept(mut s,a,b) }
+    if op==DO_RESUME {
+        if s.active!=0 || s.parked!=1 || s.mode!=SANDBOX { return ERR_NO_JOB }
+        s.active=1; s.parked=0
+        return ERR_OK
+    }
     if op==DO_OWN_JOB { return accept(mut s,PERSONAL,a) }
     if op==DO_DECOR || op==DO_UPGRADE || op==DO_SEARCH || op==DO_BUY_CAR || op==DO_SELL ||
         op==DO_NEXT_DAY || op==DO_SHUFFLE { return business(mut s,op,a,b) }
@@ -102,12 +107,19 @@ fn valid(s: Shop) -> bool {
        s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
        s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
        (s.target!=NO_PART && s.target>=PARTS) || s.offer>=MODELS { return false }
-    if s.active!=0 && !fitted(s.vehicle,s.selected) { return false }
+    if s.parked>1 || s.fresh>1 || s.scanned>1 || s.verified>1 || s.focus>1 || s.bench>1 ||
+        s.finish>1 || s.sprayed>1 || s.detail>1 || s.weld>1 || s.socket>32 || s.torque>200 ||
+        s.findMask>=512 || (s.loot>=PARTS && s.loot!=255 && s.loot!=256) ||
+        (s.active==1 && s.parked==1) || (s.road!=0 && s.road!=360) { return false }
+    let vehiclePresent=s.active!=0 || s.parked!=0
+    if vehiclePresent && (!fitted(s.vehicle,s.selected) || (s.target!=NO_PART && !fitted(s.vehicle,s.target))) { return false }
+    if s.active==1 && s.mode==PERSONAL && s.fleet[s.vehicle].owned==0 { return false }
     for i in 0..PARTS {
         let p=s.parts[i]
         if p.health>100 || p.known>2 || p.state>REFIT || p.loose>all_bolts(s.vehicle,i) || p.stock>99 ||
             p.work>1 || p.pins>7 || p.balanced>1 { return false }
-        if s.active!=0 && (p.health>0)!=fitted(s.vehicle,i) { return false }
+        if vehiclePresent && (p.health>0)!=fitted(s.vehicle,i) { return false }
+        if p.state==REFIT && p.loose==0 { return false }
     }
     for item in s.fleet {
         if item.owned>1 || item.paint>=PAINTS || item.stage>3 || item.stripe>3 || item.wheels>3 ||

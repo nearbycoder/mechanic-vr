@@ -1,4 +1,5 @@
 import { Saves } from './storage.js';
+import { currentDay } from './simulation.js';
 import { screen } from './screens.js';
 import { clamp } from './graphics.js';
 import {
@@ -105,13 +106,14 @@ export class Workshop {
     const vehicle = params.has('vehicle') ? Number(params.get('vehicle')) : null;
     const selected = Number.isInteger(vehicle) && vehicle >= 0 && vehicle < vehicles.length;
     this.saves.load({ free: direct ? requested === 1 : null, empty: direct });
+    this.layout = (this.s.settings >> 8) & 3;
     this.ready = true;
     if (direct) {
       this.mode = requested;
       const paint = params.has('paint') ? Number(params.get('paint')) : null;
       if (requested === 1 && selected && Number.isInteger(paint) && paints[paint])
         this.showroom = { vehicle, paint };
-      if (requested === 1 && selected && !this.s.active) {
+      if (requested === 1 && selected && !this.saves.hasBuild) {
         this.run('ACCEPT', 1, vehicle);
         this.finishShowroom();
       } else if (requested === 0 && !this.s.active && this.s.fresh) this.run('ACCEPT', 0, 0);
@@ -122,7 +124,8 @@ export class Workshop {
       ) {
         this.offer = vehicle;
         this.page = 'offer';
-      } else if (requested === 7) this.page = 'lot';
+      } else if (requested === 1 && selected && this.s.parked) this.run('RESUME');
+      else if (requested === 7) this.page = 'lot';
       else if (!(this.s.active && this.s.mode === requested)) this.page = 'contracts';
     } else if (!this.s.active) this.page = this.s.parked ? 'invoice' : 'board';
     if (this.s.active && this.page === 'service') this.guide(true);
@@ -168,6 +171,28 @@ export class Workshop {
   }
   save() {
     this.saves.write();
+  }
+  refreshDay(day = currentDay()) {
+    if (day === this.s.today || !this.run('DAY', day)) return;
+    if (['board', 'contracts', 'offer', 'confirm'].includes(this.page)) {
+      if (this.mode === 6 && ['offer', 'confirm'].includes(this.page)) {
+        this.page = 'contracts';
+        this.message('A new daily job is available. Review today’s contract.');
+      }
+      this.redraw(true);
+    }
+  }
+  restoreShop(raw) {
+    this.saves.import(raw);
+    this.cancelStroke();
+    this.showroom = null;
+    this.layout = (this.s.settings >> 8) & 3;
+    this.hooks.volume?.(this.saves.prefs.volume);
+    this.hooks.quality?.(this.saves.prefs.quality);
+    this.resetPose();
+    this.aim('default');
+    this.go(this.s.active ? 'service' : this.s.parked ? 'invoice' : 'board');
+    this.message('Shop restored.', 'good');
   }
   go(page, reset = true) {
     if (!this.s.active && !gates.includes(page)) page = 'board';
@@ -512,6 +537,9 @@ export class Workshop {
         return this.charge(param);
       case 'bolt':
         return this.charge(this.step(), k);
+      case 'reverse':
+        if (run('REVERSE')) return this.afterWork();
+        break;
       case 'part':
         return this.select(k);
       case 'inspect':
@@ -672,6 +700,9 @@ export class Workshop {
       case 'career':
       case 'resumeSandbox':
         saves.select(op === 'resumeSandbox');
+        if (saves.free && s.parked) run('RESUME');
+        this.showroom = null;
+        this.layout = (s.settings >> 8) & 3;
         this.resetPose();
         this.aim('default');
         return this.go(s.active ? 'service' : 'board');

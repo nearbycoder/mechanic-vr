@@ -53,6 +53,8 @@ export const actions = [
   'DAMAGE',
   'FUEL',
   'LABOR',
+  'REVERSE',
+  'RESUME',
 ];
 export const steps = [
   'NONE',

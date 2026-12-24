@@ -84,6 +84,17 @@ fn seat_part(mut s: Shop,p: u64) -> u64 {
     ERR_OK
 }
 
+/// Change the direction of work without altering a fastener. A player can
+/// back out of a partial strip-down, or change their mind halfway through refit.
+fn reverse_fasteners(mut s: Shop,p: u64) -> u64 {
+    let d=s.parts[p]
+    if d.state==ON_BENCH || d.loose==0 || p>=P_RAIL { return ERR_INVALID }
+    if d.state==REFIT && obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
+    if d.state==ON_CAR && underneath(s,p)!=NO_PART { return ERR_MOUNT }
+    s.parts[p].state=if d.state==REFIT { ON_CAR } else { REFIT }
+    ERR_OK
+}
+
 fn tighten(mut s: Shop,p: u64,b: u64) -> u64 {
     let d=s.parts[p]
     if d.state==ON_BENCH || b>=bolts(s.vehicle,p) { return ERR_INVALID }
@@ -163,6 +174,7 @@ fn bench(mut s: Shop,op: u64,p: u64,a: u64,b: u64) -> u64 {
 
 fn bodywork(mut s: Shop,p: u64) -> u64 {
     let step=procedure(s,p,true)
+    if step==STEP_TEST { return ERR_INSPECT }
     if step==STEP_LIFT { return ERR_LIFT }
     if s.tool!=tool_for(s,p,step) { return ERR_TOOL }
     if p==P_FINISH && s.finish==0 {
@@ -189,6 +201,7 @@ fn service(mut s: Shop,op: u64,a: u64,b: u64) -> u64 {
     if op==DO_FIX && p>=P_RAIL { return bodywork(mut s,p) }
     if op==DO_FIX || op==DO_PIN || op==DO_BALANCE || op==DO_REPLACE { return bench(mut s,op,p,a,b) }
     if s.lift==0 && PART_LIFT[p]>0 { return ERR_LIFT }
+    if op==DO_REVERSE { return reverse_fasteners(mut s,p) }
     if op==DO_REMOVE { return unbolt(mut s,p,a) }
     if op==DO_PULL { return remove_part(mut s,p) }
     if op==DO_SEAT { return seat_part(mut s,p) }

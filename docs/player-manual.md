@@ -16,6 +16,8 @@ Choose **Work order** to see what the driver reported. **Parts** is the service 
 
 If you already have a contract, the game resumes it. Starting a different contract can forfeit your current one. Check the warning on the offer and finish valuable jobs before switching. Sandbox lives in a separate slot.
 
+Use **Continue build** on a sandbox receipt or **Resume sandbox** from Jobs to reopen the same vehicle. Choosing another build asks for confirmation before it replaces your saved work. A daily order keeps its original UTC date even if you finish it after midnight.
+
 ## Reach every part
 
 | Action | Mouse, keyboard or touch | WebXR |
@@ -32,6 +34,8 @@ If you already have a contract, the game resumes it. Starting a different contra
 Headset controls depend on the input profiles the browser exposes. With tracked hands, use a pinch to select. Make an L and close your hand to teleport. Use **Settings → Headset & comfort** to set the tablet side, reach, height, snap or smooth turn, and movement vignette. For driving, enable **Tabletop road test** before starting. The car then moves across a miniature track on a stationary bench.
 
 ## How an assembly works
+
+If you've already loosened a fastener and want to stop, select the component and use **Switch to tightening**. You can also switch back to removal during refitting. Either direction preserves the state of every fastener.
 
 Each part can be seated, removed or awaiting torque. The list of prerequisites changes with the vehicle. To get to the front pads, raise the vehicle, remove the front wheel and remove the caliper. To put everything back, finish the deeper parts first. A loose cover can still block access. The exploded view is useful for finding parts, and the Parts list is useful when a component is behind another one.
 
