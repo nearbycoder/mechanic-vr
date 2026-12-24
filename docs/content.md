@@ -21,6 +21,8 @@ The fields are make, model, year, body key, layout, cylinder count, horsepower, 
 
 `profile` in [car.blood](../game/car.blood) computes the wheelbase, engine station, glass, hood hinge and silhouette. Body panels are generated in [coachwork.blood](../game/coachwork.blood). Powertrain geometry is authored once and transformed around the engine center. The example reuses an existing layout. For a new one, update the physical packaging, part fitting and dependencies together. Check the hood arc, wheel arches, underbody clearance, clips, reflections and the view through the driver's side.
 
+For a distinct model, customize [the nose](../game/nose.blood), [rear lights and trim](../game/tail.blood) and [stock wheel](../game/wheels.blood). Use the accessory circuit's `HEAD` and `TAIL` materials so faults, loose terminals and braking affect the new lamps. [Badge artwork](../web/badges.js) uses the catalog name, year and engine details. A new make gets a neutral crest until you add an entry to the `makers` table.
+
 The current masks allow 32 vehicle definitions. The generator checks that each weak component is fitted to the specified car and walks that vehicle's graph to reject cycles.
 
 ## Add or change a component

@@ -1,6 +1,7 @@
 import * as a from '../vendor/blood-xr/host/abi.js';
 import { createGLRenderer } from '../vendor/blood-xr/host/gl/renderer.js';
 import { sockets } from '../content/tools.mjs';
+import { registration, signature, marque, sidewall } from './badges.js';
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export class Camera {
@@ -259,7 +260,16 @@ function trackSigns(r) {
   );
   r.signsReady = true;
 }
+export function bodyDecals(r, car) {
+  if (!car || r.badged === car.id) return;
+  r.setTexture(34, texture(512, registration(car), 182));
+  r.setTexture(35, texture(512, signature(car), 81));
+  r.setTexture(36, texture(192, marque(car)));
+  r.setTexture(37, texture(512, sidewall(car)));
+  r.badged = car.id;
+}
 export function filmFrame(sim, r, cam, time = 0, dt = 0) {
+  bodyDecals(r, sim.s.car);
   if (sim.s.view === 12) yardDecals(r);
   const { width, height } = r.gl.canvas;
   cam.write(sim.x.input, width / height, time, dt);

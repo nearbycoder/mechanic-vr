@@ -77,17 +77,14 @@ fn quarry_track(mut w: bxr.World,p: bxr.Entity,side: f32,k: u64) {
         let height=0.411+(seed%4).to_f32()*0.36+minf(5.3,0.27*(k.to_f32()-6.0).abs()*j.to_f32())
         let x=side*(9.546+j.to_f32()*4.243+(seed%3).to_f32()*0.55)
         let stone=v(x,height*0.109,0.0)
-        let angle=0.071*seed.to_f32()
-        form(mut w,p,SOFT,ROUGH,colors[(k+j)%7],stone,v(4.659,height*1.388,6.491),ry(angle).mul(rz(side*0.33)))
+        let angle=0.513*seed.to_f32()
+        form(mut w,p,STONE,SANDSTONE,colors[(k+j)%7],stone,v(4.853,height*1.557,6.942),ry(angle).mul(rz(side*0.175)))
         if j==2 || j==3 {
-            form(mut w,p,BOX,ROUGH,colors[(k+j+3)%7],stone.add(v(2.47*side,height*0.5,1.2)),v(5.441,height*0.786,6.939),ry(angle*0.58).mul(rx(0.132)))
+            form(mut w,p,STONE,SANDSTONE,colors[(k+j+3)%7],stone.add(v(2.47*side,height*0.478,1.2)),v(5.441,height*0.962,6.939),ry(angle*0.58).mul(rx(0.132)))
         }
-        let bush=v(side*(7.477+0.592*(seed%3).to_f32()),0.191,-3.361+1.926*j.to_f32())
-        for a in 0..3u64 {
-            let lean=a.to_f32()-1.0
-            let top=bush.add(v(side*0.341*lean,0.432-0.16*lean.abs(),lean*0.338))
-            bar(mut w,p,ROUGH,if a==1 { 0x6d673d } else { 0x424126 },bush.sub(v(0.0,0.207,0.0)),top,0.102,0.077)
-        }
+        let bush=v(side*(7.219+0.422*(seed%3).to_f32()),-0.046,-3.361+1.926*j.to_f32())
+        form(mut w,p,YUCCA,ROUGH,if j%2==0 { 0x817548 } else { 0x566041 },bush,scale(0.691+0.137*(seed%5).to_f32()),ry(angle))
+        form(mut w,p,STONE,SANDSTONE,colors[seed%7],bush.add(v(0.267,0.05,0.653)),v(0.342+0.121*(seed%4).to_f32(),0.479,1.071),ry(angle))
     }
     if k%3==2 {
         let at=v(side*7.92,1.861,0.0)
@@ -112,6 +109,10 @@ fn quarry_track(mut w: bxr.World,p: bxr.Entity,side: f32,k: u64) {
 }
 
 fn route_props(mut w: bxr.World,mut c: Circuit,r: Stand) {
+    if r.course==1 {
+        w.update_mesh(mesh(STONE),stone_mesh())
+        w.update_mesh(mesh(YUCCA),yucca_mesh())
+    }
     for i in 0..c.edges.len() {
         let bay=branch(mut w,c.edges[i])
         if r.course==1 { c.basin.push(bay) } else { c.port.push(bay) }

@@ -61,7 +61,7 @@ Sand all eight sections to reveal primer. Select a color in **Build** and use **
 - **Wheels** — Use the tire changer to release a tire. Put the specified mass half a turn from the heavy point on the balancer. Fit the tire before reinstalling the assembly.
 - **Engine and transmission** — Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.
 - **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
-- **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures.
+- **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
 
 ## Proving ground
 

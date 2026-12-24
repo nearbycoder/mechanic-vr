@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { game, advance, verify } from './driver.mjs';
+import { game, advance, verify, work } from './driver.mjs';
 import { Camera } from '../web/graphics.js';
 import * as abi from '../vendor/blood-xr/host/abi.js';
 import { partId as id, toolId as t } from '../web/jobs.js';
@@ -113,6 +113,43 @@ test('every driver station anchors to the calibrated eyes and releases to chase 
     sim.require('PARK');
     sim.require('ABANDON');
   }
+});
+
+test('the visible accessory circuit follows battery state, loose terminals, fuses, harness and road brakes', async () => {
+  const sim = await game();
+  const check = (level) => {
+    eye(sim, false, 2);
+    assert.equal(sim.meter[128], level);
+    assert.equal(sim.meter[129], sim.s.vehicle);
+  };
+  sim.require('ACCEPT', 1, 0);
+  check(2);
+  sim.require('PULL');
+  sim.require('SELECT', id.battery);
+  sim.require('ASSIST', 1);
+  sim.require('REMOVE', 0);
+  check(0);
+  sim.require('TOOL', t.torque);
+  sim.require('TIGHTEN', 0);
+  check(2);
+  sim.require('ABANDON');
+  for (const [i, p] of [id.battery, id.fuse, id.wiring].entries()) {
+    sim.require('ACCEPT', 1, [5, 6, 8][i]);
+    sim.require('CUSTOM_FAULT', p);
+    check(i === 0 ? 1 : 0);
+    work(sim);
+    check(2);
+    sim.require('ABANDON');
+  }
+  sim.require('ACCEPT', 1, 7);
+  verify(sim);
+  sim.require('DRIVE');
+  sim.require('FUEL', 80, 100, 0);
+  check(2);
+  sim.require('FUEL', 0, 100, 35);
+  check(3);
+  sim.require('FUEL', 0, 100, 0);
+  check(2);
 });
 
 async function serviceStation(id0, tool, vehicle = 0) {
@@ -410,6 +447,40 @@ test('world-space bodywork contacts match the finish shader on every vehicle', a
       assert.equal(sim.s.view, 0);
     }
     assert.equal(sim.x.env[abi.ENV_SURFACE + 3], 0);
+    sim.require('ABANDON');
+  }
+});
+
+test('all fitted wheel bolts stay pickable when changing the factory center, offsetting the lift and rotating the car', async () => {
+  const sim = await game();
+  for (let vehicle = 0; vehicle < 18; vehicle++) {
+    sim.require('ACCEPT', 1, vehicle);
+    sim.require('OPTIONS', 5);
+    sim.require('TOOL', t.lift);
+    sim.require('LIFT', 2);
+    for (let style = 0; style < 4; style++) {
+      sim.require('WHEEL_STYLE', style);
+      sim.pose(0.31, 0.23, -0.16, 0.32 * style, 0.68 + 0.084 * style);
+      for (const part of [id.wheelFL, id.wheelFR, id.wheelRL, id.wheelRR]) {
+        if (!sim.s.parts[part]?.health) continue;
+        sim.require('SELECT', part);
+        sim.require('VIEW', 2, 1);
+        sim.require('ASSIST', 1);
+        eye(sim, false, 2);
+        const m = sim.meter;
+        assert.equal(m[23], 0);
+        assert(sim.s.station > 0);
+        for (let bolt = 0; bolt < sim.s.station; bolt++) {
+          const normal = Array.from(m.slice(20, 23)),
+            pos = Array.from(m.slice(24 + 3 * bolt, 27 + 3 * bolt));
+          const pick = sim.probe(
+            pos.map((p, i) => p + normal[i] * 0.36),
+            normal.map((x) => -x),
+          );
+          assert.deepEqual(pick, { part, bolt }, [vehicle, style, part, bolt].join('/'));
+        }
+      }
+    }
     sim.require('ABANDON');
   }
 });

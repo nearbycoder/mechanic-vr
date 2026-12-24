@@ -120,6 +120,12 @@ fn scene(g: Game,mut d: [f32]) {
     if g.shop.view==SURFACE {
         for i in 0..8u64 { laid(mut d,16+3*i,locate(c,pass_point(profile(c.model),g.shop.selected,i))) }
     }
+    // Slots 24..41 hold all six fasteners. The original ABI readers may
+    // still request just 128 words, through the final headset cursor.
+    if d.len()>=130 {
+        d[128]=c.lamps.state.to_f32()
+        d[129]=c.model.to_f32()
+    }
     laid(mut d,42,c.desk)
     d[45]=c.elevation
     d[46]=c.hood

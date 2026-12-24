@@ -19,7 +19,9 @@ const HOLLOW: u64=13
 const LINE: u64=14
 const DISC: u64=15
 const CONE: u64=16
-const PRESS: u64=17
+const STONE: u64=17
+const YUCCA: u64=18
+const PRESS: u64=19
 const PANELS: u64=24
 
 const LACQUER: u64=0
@@ -131,6 +133,8 @@ fn mesh_stock(mut w: bxr.World) {
     let _=w.mesh(bxr.geo.cylinder(1.0,1.0,8))
     let _=w.mesh(bxr.geo.cylinder(1.0,1.0,44))
     let _=w.mesh(bxr.geo.cone(1.0,1.0,16))
+    let _=w.mesh(bxr.geo.Mesh.new())
+    let _=w.mesh(bxr.geo.Mesh.new())
     assert w.mesh_count()==PRESS
     for _ in 0..PANELS { let _=w.mesh(bxr.geo.Mesh.new()) }
 }
@@ -187,6 +191,11 @@ fn material_stock(mut w: bxr.World) {
     let _=w.material(decal(31,1.0,0))
     let _=w.material(decal(32,1.0,0))
     let _=w.material(decal(33,1.0,0))
+    light_stock(mut w)
+    assert w.material_count()==SANDSTONE
+    let _=w.material(surface(12.0,0.0,0.93))
+    assert w.material_count()==SIDEWALL
+    let _=w.material(decal(37,0.87,bxr.abi.MATF_BLEND|bxr.abi.MATF_NO_DEPTH_WRITE))
 }
 
 fn root(mut w: bxr.World) -> bxr.Entity { w.spawn(mesh(EMPTY),mat(ROUGH),zero()) }

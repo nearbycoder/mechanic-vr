@@ -1,0 +1,353 @@
+/// The rear fascia frame faces outward. Draw the cut lines, lamp housings,
+/// lenses, badges and plate in that local frame. Exhaust outlets belong to
+/// the muffler so removing it leaves the valance cutouts empty.
+namespace mechanic
+
+const RUBY: u64=0xff2318
+const CARMINE: u64=0x600917
+
+fn jewel(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,r: f32,rim: bool,ring: bool) {
+    let q=rx(HALF)
+    cylinder(mut w,p,if rim { TRIM } else { RUBBER },if rim { LIGHT } else { BLACK },at,r,0.042,q)
+    cylinder(mut w,p,ENAMEL,CARMINE,at.add(v(0.0,0.0,0.019)),r*0.906,0.017,q)
+    cylinder(mut w,p,TAIL,RUBY,at.add(v(0.0,0.0,0.03)),r*0.8,0.013,q)
+    band(mut w,p,TAIL,0xff542b,at.add(v(0.0,0.0,0.036)),r*0.712,q)
+    cylinder(mut w,p,if ring { SATIN } else { ENAMEL },if ring { BLACK } else { CARMINE },at.add(v(0.0,0.0,0.035)),r*(if ring { 0.494f32 } else { 0.213f32 }),0.008,q)
+    if !ring { band(mut w,p,MIRROR,STEEL,at.add(v(0.0,0.0,0.038)),r*0.318,q) }
+}
+fn lens(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,width: f32,height: f32,angle: f32=0.0) {
+    soft(mut w,p,ENAMEL,CARMINE,at,v(width+0.012,height+0.012,0.027),rz(angle))
+    soft(mut w,p,TAIL,RUBY,at.add(v(0.0,0.0,0.014)),v(width,height,0.013),rz(angle))
+}
+fn lamp_stack(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,width: f32,h: f32,metal: u64) {
+    soft(mut w,p,metal,if metal==TRIM { LIGHT } else { BLACK },at,v(width+0.031,h+0.032,0.062))
+    soft(mut w,p,ENAMEL,0x380711,at.add(v(0.0,0.0,0.026)),v(width+0.011,h+0.01,0.031))
+    lens(mut w,p,at.add(v(0.0,h*0.21,0.043)),width,h*0.544)
+    for i in 0..4u64 {
+        box(mut w,p,ENAMEL,0xa20e24,at.add(v(0.0,h*(0.057+0.113*i.to_f32()),0.064)),v(width*0.97,0.003,0.003))
+    }
+    soft(mut w,p,ENAMEL,AMBER,at.add(v(0.0,-h*0.169,0.044)),v(width,h*0.174,0.018))
+    soft(mut w,p,MIRROR,LIGHT,at.add(v(0.0,-h*0.387,0.044)),v(width,h*0.186,0.018))
+}
+fn chrome_bumper(mut w: bxr.World,p: bxr.Entity,width: f32,y: f32,guards: bool) {
+    soft(mut w,p,TRIM,LIGHT,v(0.0,y,0.048),v(width*2.031,0.109,0.207))
+    soft(mut w,p,RUBBER,BLACK,v(0.0,y-0.012,0.151),v(width*1.867,0.017,0.009))
+    for k in [-1.0f32,1.0] {
+        soft(mut w,p,TRIM,STEEL,v(width*k*0.982,y,-0.103),v(0.067,0.108,0.251))
+        if guards {
+            soft(mut w,p,TRIM,LIGHT,v(width*k*0.713,y,0.136),v(0.058,0.193,0.092),rx(0.086))
+            soft(mut w,p,RUBBER,BLACK,v(width*k*0.713,y+0.008,0.175),v(0.048,0.137,0.025),rx(0.086))
+        }
+    }
+}
+fn muscle_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let raven=b.id==0
+    let y=top-0.176
+    soft(mut w,p,TRIM,STEEL,v(0.0,y,0.001),v(1.911*x,0.252,0.063))
+    soft(mut w,p,SATIN,BLACK,v(0.0,y,0.034),v(1.879*x,0.231,0.03))
+    for k in [-1.0f32,1.0] {
+        let side=x*k
+        if raven {
+            for i in 0..3u64 {
+                let pt=v(side*(0.446+0.168*i.to_f32()),y,0.055)
+                soft(mut w,p,TRIM,LIGHT,pt,v(x*0.147,0.179,0.045),rz(-0.121*k))
+                lens(mut w,p,pt.add(v(0.0,0.0,0.024)),x*0.121,0.152,-0.121*k)
+                for j in [-1.0f32,0.0,1.0] {
+                    box(mut w,p,ENAMEL,0x8f1428,pt.add(v(j*0.005*k,0.037*j,0.045)),v(x*0.115,0.004,0.004))
+                }
+            }
+            soft(mut w,p,MIRROR,LIGHT,v(side*0.321,y-0.024,0.054),v(0.047,0.079,0.019))
+        } else {
+            for i in 0..2u64 {
+                jewel(mut w,p,v(side*(0.531+i.to_f32()*0.233),y,0.068),0.101,true,false)
+            }
+            soft(mut w,p,MIRROR,LIGHT,v(side*0.348,y,0.061),v(0.112,0.058,0.028))
+        }
+        soft(mut w,p,SATIN,GRAY,v(side*0.529,y-0.162,0.001),v(x*0.754,0.006,0.008))
+    }
+    if raven { marque(mut w,p,v(0.0,y,0.057),0.389) }
+    else { crest(mut w,p,v(0.0,y,0.062),0.103) }
+    chrome_bumper(mut w,p,x,b.sill+0.139,!raven)
+    registration_plate(mut w,p,v(0.0,y-0.227,0.014),0.356)
+}
+
+fn pickup_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let y=top-0.214
+    let face=if b.retro { 0.697f32 } else { 0.734f32 }
+    soft(mut w,p,RUBBER,BLACK,v(0.0,y,0.0),v(x*face*2.0,0.496,0.014))
+    soft(mut w,p,LACQUER,WHITE,v(0.0,y,0.013),v(x*face*2.0-0.025,0.469,0.03))
+    soft(mut w,p,TRIM,LIGHT,v(0.0,top+0.017,0.019),v(x*face*2.0,0.026,0.092))
+    if b.retro {
+        for j in 0..3u64 {
+            let k=j.to_f32()-1.0
+            soft(mut w,p,LACQUER,WHITE,v(0.0,y+k*0.101,0.028),v(1.073*x,0.071,0.046))
+        }
+        marque(mut w,p,v(0.0,y,0.056),x*0.638)
+    } else {
+        box(mut w,p,TRIM,LIGHT,v(0.0,y,0.036),v(x*1.407,0.159,0.025))
+        box(mut w,p,SATIN,BLACK,v(0.0,y,0.047),v(x*1.376,0.136,0.019))
+        marque(mut w,p,v(0.0,y,0.063),x*0.724)
+    }
+    soft(mut w,p,TRIM,LIGHT,v(0.0,y+0.169,0.042),v(0.163,0.041,0.045))
+    for k in [-1.0f32,1.0] {
+        let side=k*x
+        for j in 0..2u64 {
+            let at=v(side*0.525,y-0.218+j.to_f32()*0.423,0.042)
+            soft(mut w,p,TRIM,STEEL,at,v(0.138,0.043,0.034))
+            cylinder(mut w,p,ALLOY,LIGHT,at.add(v(0.0,0.0,0.009)),0.022,0.091,rz(HALF))
+        }
+        if b.retro {
+            let at=v(side*0.843,y+0.042,0.046)
+            jewel(mut w,p,at,0.101,true,false)
+            cylinder(mut w,p,TRIM,STEEL,at.sub(v(0.0,0.158,0.0)),0.054,0.064,rx(HALF))
+            cylinder(mut w,p,ENAMEL,AMBER,at.sub(v(0.0,0.158,-0.029)),0.047,0.024,rx(HALF))
+        } else { lamp_stack(mut w,p,v(side*0.841,y,0.027),0.151,0.358,TRIM) }
+    }
+    chrome_bumper(mut w,p,x,b.sill+0.139,true)
+    registration_plate(mut w,p,v(0.0,b.sill+0.274,0.153),0.347)
+    soft(mut w,p,RUBBER,BLACK,v(0.0,b.sill+0.19,0.079),v(x*0.918,0.022,0.138))
+}
+
+
+fn lower_vents(mut w: bxr.World,p: bxr.Entity,b: Body,width: f32) {
+    let electric=b.style==SH_ELECTRIC
+    let h=b.sill
+    soft(mut w,p,RUBBER,BLACK,v(0.0,h+0.095,0.019),v(width*1.897,0.211,0.151))
+    soft(mut w,p,SATIN,GRAPHITE,v(0.0,h+0.055,0.104),v(width*1.809,0.105,0.09),rx(-0.13))
+    box(mut w,p,SATIN,BLACK,v(0.0,h,0.082),v(width*1.757,0.018,0.18))
+    let count=if b.exotic { 7u64 } else { 5u64 }
+    for i in 0..count {
+        let x=(i.to_f32()/(count-1).to_f32()-0.5)*width*(if electric { 1.223f32 } else { 0.831f32 })
+        box(mut w,p,ROUGH,BLACK,v(x,h+0.042,0.108),v(0.021,0.139,0.212),rx(0.238))
+        box(mut w,p,SATIN,GRAY,v(x,h+0.044,0.19),v(0.018,0.127,0.024),rx(0.238))
+    }
+    for s in [-1.0f32,1.0] {
+        let side=width*s
+        if !electric {
+            soft(mut w,p,SATIN,BLACK,v(side*0.697,h+0.073,0.13),v(width*0.384,0.159,0.094))
+        }
+        soft(mut w,p,ENAMEL,0xb50c17,v(side*0.72,h+0.176,0.096),v(0.21,0.017,0.018))
+    }
+}
+fn sport_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let y=top-0.152
+    lower_vents(mut w,p,b,x)
+    let back=if b.id==16 { 0.251f32 } else if b.style==SH_ELECTRIC { 0.119f32 } else { 0.216f32 }
+    soft(mut w,p,SATIN,BLACK,v(0.0,y,0.002),v(x*1.943,back,0.066))
+    soft(mut w,p,LACQUER,WHITE,v(0.0,top-0.026,0.012),v(x*1.912,0.062,0.094))
+    if b.id==16 {
+        for i in 0..8u64 {
+            box(mut w,p,SATIN,GRAPHITE,v(0.0,y+0.031*i.to_f32()-0.104,0.092),v(1.87*x,0.012,0.026))
+        }
+    } else if b.id==7 {
+        for i in 0..24u64 {
+            box(mut w,p,SATIN,GRAY,v((i.to_f32()-11.5)*x*0.039,y,0.044),v(0.008,0.171,0.012),rz(0.46))
+        }
+    } else if b.style==SH_ELECTRIC {
+        lens(mut w,p,v(0.0,y+0.017,0.049),x*1.781,0.016)
+        if b.id==15 { lens(mut w,p,v(0.0,y-0.019,0.047),1.364*x,0.009) }
+    }
+    for k in [-1.0f32,1.0] {
+        let s=x*k
+        if b.id==3 {
+            lens(mut w,p,v(s*0.641,y+0.029,0.043),x*0.477,0.037,0.122*k)
+            lens(mut w,p,v(s*0.789,y-0.014,0.052),x*0.191,0.024,0.216*k)
+            lens(mut w,p,v(s*0.876,y+0.022,0.052),0.019,0.088,-0.084*k)
+            soft(mut w,p,MIRROR,STEEL,v(s*0.484,y-0.045,0.039),v(0.154,0.016,0.016),rz(0.085*k))
+        } else if b.id==11 {
+            for i in 0..2u64 {
+                jewel(mut w,p,v(s*(0.498+i.to_f32()*0.258),y,0.052),0.096,false,true)
+            }
+            soft(mut w,p,MIRROR,STEEL,v(s*0.305,y,0.042),v(0.054,0.063,0.032))
+        } else if b.id==16 {
+            lens(mut w,p,v(s*0.608,y,0.045),x*0.383,0.165)
+            soft(mut w,p,ENAMEL,0xff5917,v(s*0.855,y,0.054),v(0.069,0.157,0.034))
+            soft(mut w,p,MIRROR,LIGHT,v(s*0.349,y-0.052,0.054),v(0.065,0.049,0.031))
+        } else if b.id==7 {
+            for j in 0..2u64 {
+                let x0=s*(0.568+j.to_f32()*0.217)
+                lens(mut w,p,v(x0,y+0.008,0.051),0.031,0.174,0.642*k)
+                lens(mut w,p,v(x0+s*0.101,y+0.054,0.05),0.147,0.022,0.341*k)
+            }
+        } else if b.id==15 {
+            for j in 0..3u64 {
+                lens(mut w,p,v(s*(0.707+0.077*j.to_f32()),y-0.022,0.067),0.026,0.114,-0.532*k)
+            }
+        } else {
+            lens(mut w,p,v(s*0.864,y-0.014,0.053),0.022,0.071,-0.154*k)
+            lens(mut w,p,v(s*0.756,y-0.044,0.052),x*0.221,0.014,0.043*k)
+        }
+        if b.exotic || b.id==3 {
+            let vent=v(s*0.668,b.sill+0.292,0.015)
+            soft(mut w,p,SATIN,GRAPHITE,vent,v(x*0.388,0.148,0.067),rz(k*0.112))
+            for i in 0..3u64 {
+                box(mut w,p,ROUGH,BLACK,vent.add(v(0.0,0.031*(i.to_f32()-1.0),0.034)),v(x*0.34,0.016,0.014),rz(k*0.112))
+            }
+        }
+    }
+    if b.style==SH_ELECTRIC {
+        crest(mut w,p,v(0.0,y,0.078),0.087)
+        marque(mut w,p,v(0.0,y-0.117,0.021),0.314)
+    }
+    else if b.id==16 || b.id==7 { crest(mut w,p,v(0.0,y,0.112),0.072) }
+    else { marque(mut w,p,v(0.0,y,0.042),0.315) }
+    registration_plate(mut w,p,v(0.0,b.sill+0.311,0.028),0.388)
+}
+
+fn offroad_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let classic=b.id==4
+    let y=top-0.229
+    let spare=v(0.0,top-0.109,0.161)
+    let q=rx(HALF)
+    form(mut w,p,TIRE,RUBBER,GRAPHITE,spare,scale(b.tire),q)
+    if classic {
+        cylinder(mut w,p,TRIM,STEEL,spare.add(v(0.0,0.0,0.02)),b.tire*0.677,b.tire*0.631,q)
+        cylinder(mut w,p,SATIN,GRAPHITE,spare.add(v(0.0,0.0,0.148)),b.tire*0.523,0.051,q)
+        for i in 0..8u64 {
+            let a=i.to_f32()*TAU/8.0
+            cylinder(mut w,p,RUBBER,BLACK,spare.add(v(cs(a)*b.tire*0.386,sn(a)*b.tire*0.386,0.175)),0.036,0.018,q)
+            form(mut w,p,HEX,TRIM,LIGHT,spare.add(v(cs(a)*0.081,sn(a)*0.081,0.183)),v(0.016,0.049,0.016),q)
+        }
+        cylinder(mut w,p,TRIM,LIGHT,spare.add(v(0.0,0.0,0.207)),0.071,0.094,q)
+    } else {
+        cylinder(mut w,p,SATIN,GRAPHITE,spare,b.tire*1.018,b.tire*0.772,q)
+        band(mut w,p,TRIM,LIGHT,spare.add(v(0.0,0.0,0.168)),b.tire,q)
+        cylinder(mut w,p,ENAMEL,BLACK,spare.add(v(0.0,0.0,0.161)),b.tire*0.913,0.049,q)
+        crest(mut w,p,spare.add(v(0.0,0.0,0.194)),0.174)
+    }
+    soft(mut w,p,SATIN,GRAPHITE,v(0.0,b.sill+0.113,0.053),v(x*2.034,0.188,0.286))
+    box(mut w,p,ALLOY,GRAY,v(0.0,b.sill+0.024,0.149),v(x*1.461,0.061,0.116))
+    soft(mut w,p,RUBBER,BLACK,v(0.0,b.sill-0.023,0.179),v(0.129,0.094,0.218))
+    form(mut w,p,ORB,TRIM,STEEL,v(0.0,b.sill+0.052,0.26),scale(0.043))
+    for k in [-1.0f32,1.0] {
+        let pt=v(k*x*0.801,y,0.029)
+        if classic {
+            lamp_stack(mut w,p,pt,0.181,0.252,SATIN)
+            for j in [-1.0f32,0.0,1.0] {
+                box(mut w,p,SATIN,BLACK,pt.add(v(0.0,j*0.088,0.069)),v(0.239,0.014,0.023))
+            }
+        } else {
+            soft(mut w,p,SATIN,BLACK,pt,v(0.233,0.343,0.063))
+            for j in [-1.0f32,1.0] {
+                lens(mut w,p,pt.add(v(0.0,j*0.082,0.045)),0.173,0.063)
+            }
+            lens(mut w,p,pt.add(v(k*0.076,0.0,0.045)),0.023,0.167)
+        }
+        soft(mut w,p,SATIN,BLACK,v(k*x*0.576,b.sill+0.114,0.179),v(0.112,0.224,0.139))
+        form(mut w,p,LOOP,ENAMEL,if classic { AMBER } else { RED },v(k*x*0.735,b.sill+0.024,0.202),v(0.066,0.049,0.079),q)
+    }
+    registration_plate(mut w,p,v(-0.211,b.sill+0.121,0.217),0.326)
+}
+
+
+fn city_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let old=b.id==12
+    let y=top-0.146
+    if old {
+        chrome_bumper(mut w,p,x,b.sill+0.135,true)
+        for j in 0..5u64 {
+            let at=v(0.0,top-0.142-0.024*j.to_f32(),0.004)
+            soft(mut w,p,SATIN,BLACK,at,v(x*0.756,0.014,0.015))
+        }
+        for k in [-1.0f32,1.0] {
+            let pt=v(k*x*0.731,y-0.024,0.017)
+            soft(mut w,p,TRIM,LIGHT,pt,v(0.218,0.137,0.073))
+            lens(mut w,p,pt.add(v(0.0,-0.016,0.041)),0.175,0.068)
+            soft(mut w,p,ENAMEL,AMBER,pt.add(v(0.0,0.039,0.042)),v(0.177,0.031,0.028))
+        }
+        marque(mut w,p,v(0.0,top-0.061,0.009),0.272)
+    } else {
+        soft(mut w,p,SATIN,GRAPHITE,v(0.0,b.sill+0.125,0.041),v(x*1.89,0.194,0.148))
+        box(mut w,p,ROUGH,BLACK,v(0.0,b.sill+0.062,0.118),v(x*1.733,0.044,0.043))
+        for k in [-1.0f32,1.0] {
+            lamp_stack(mut w,p,v(k*x*0.818,y,0.032),0.129,0.367,SATIN)
+            soft(mut w,p,ENAMEL,0xa70d16,v(k*x*0.758,b.sill+0.121,0.114),v(0.159,0.049,0.021))
+        }
+        soft(mut w,p,TRIM,STEEL,v(0.0,y-0.106,0.021),v(0.428,0.033,0.065))
+        crest(mut w,p,v(0.0,y,0.021),0.104)
+    }
+    registration_plate(mut w,p,v(0.0,b.sill+0.332,0.03),0.331)
+}
+fn coach_trim(mut w: bxr.World,p: bxr.Entity,b: Body,top: f32,x: f32) {
+    let y=top-0.267
+    let early=b.id==8
+    chrome_bumper(mut w,p,x,b.sill+0.164,true)
+    soft(mut w,p,LACQUER,WHITE,v(0.0,y,0.002),v(x*1.197,0.464,0.173))
+    soft(mut w,p,TRIM,LIGHT,v(0.0,top-0.084,0.083),v(x*1.06,0.025,0.031))
+    for k in [-1.0f32,1.0] {
+        let s=x*k
+        let point=v(s*0.756,y,0.054)
+        if early {
+            form(mut w,p,ORB,LACQUER,WHITE,point,v(0.125,0.208,0.112))
+            jewel(mut w,p,point.add(v(0.0,0.014,0.094)),0.091,true,false)
+            soft(mut w,p,TRIM,LIGHT,v(s*0.443,y+0.029,0.093),v(0.026,0.347,0.018))
+        } else {
+            soft(mut w,p,TRIM,STEEL,point,v(0.245,0.234,0.089))
+            for j in [-1.0f32,1.0] {
+                lens(mut w,p,point.add(v(0.0,j*0.049,0.05)),0.198,0.063)
+            }
+        }
+    }
+    marque(mut w,p,v(0.0,y+0.071,0.096),0.338)
+    registration_plate(mut w,p,v(0.0,y-0.097,0.102),0.334)
+}
+
+fn tailwork(mut w: bxr.World,mut car: Automobile,b: Body,top: f32,x: f32) {
+    let p=branch(mut w,car.shell)
+    w.set_pos(p,v(0.0,0.0,-b.long-0.018))
+    w.set_rot(p,ry(HALF*2.0))
+    if b.style==SH_MUSCLE { muscle_trim(mut w,p,b,top,x) }
+    else if b.sport { sport_trim(mut w,p,b,top,x) }
+    else if b.truck { pickup_trim(mut w,p,b,top,x) }
+    else if b.style==SH_TRAIL { offroad_trim(mut w,p,b,top,x) }
+    else if b.style==SH_COMPACT { city_trim(mut w,p,b,top,x) }
+    else { coach_trim(mut w,p,b,top,x) }
+    car.lamps.spill=branch(mut w,p)
+    let raised=b.truck || b.style==SH_TRAIL
+    for side in [-1.0f32,1.0] {
+        let col=if raised { 0.811f32 } else if b.style==SH_COMPACT || b.retro { 0.761f32 } else { 0.666f32 }
+        let pos=v(side*col*x,top-(if b.tall { 0.212f32 } else { 0.161f32 }),0.143)
+        bright_spot(mut w,car.lamps.spill,pos,if b.sport { 0.977 } else { 0.757 },0.423)
+    }
+    if CAR_YEAR[b.id]>1985 && b.style!=SH_TRAIL {
+        soft(mut w,p,TAIL,RUBY,v(0.0,top-0.046,0.059),v(0.249,0.008,0.019))
+    }
+}
+fn bike_tail(mut w: bxr.World,mut car: Automobile,b: Body) {
+    let p=branch(mut w,car.shell)
+    w.set_pos(p,v(0.0,0.0,-0.84))
+    w.set_rot(p,ry(HALF*2.0))
+    car.lamps.spill=branch(mut w,p)
+    let old=b.id==14
+    if old { jewel(mut w,p,v(0.0,0.747,0.0),0.066,true,false) }
+    else { lens(mut w,p,v(0.0,0.758,0.0),0.212,0.033) }
+    for k in [-1.0f32,1.0] {
+        rod(mut w,p,ALLOY,GRAY,v(k*0.057,0.698,-0.043),v(k*0.193,0.708,0.039),0.008)
+        cylinder(mut w,p,TRIM,STEEL,v(k*0.191,0.709,0.037),0.031,0.04,rx(HALF))
+        cylinder(mut w,p,ENAMEL,AMBER,v(k*0.191,0.709,0.058),0.027,0.019,rx(HALF))
+        rod(mut w,p,SATIN,BLACK,v(k*0.089,0.724,-0.028),v(k*0.081,0.59,0.247),0.016)
+    }
+    bright_spot(mut w,car.lamps.spill,v(0.0,0.749,0.071),0.39,0.255)
+    registration_plate(mut w,p,v(0.0,0.598,0.239),0.206)
+}
+
+fn outlets(mut w: bxr.World,p: bxr.Entity,b: Body,tip: math.Vec3) {
+    let twin=b.style==SH_MUSCLE || b.sport || b.id==10
+    let quad=b.exotic || b.id==3
+    let x=if b.sport { half_width(b,-b.long)*0.697 } else if twin { b.wide*0.547 } else { tip.x }
+    let radius=if quad { 0.046f32 } else if twin { 0.057f32 } else { 0.042f32 }
+    let y=b.sill+(if b.sport { 0.074f32 } else { 0.02f32 })
+    let z=-b.long-(if b.sport { 0.184f32 } else { 0.12f32 })
+    for side in [-1.0f32,1.0] {
+        if !twin && side<0.0 { continue }
+        let join=v(x*side,y,-b.long+0.026)
+        rod(mut w,p,ALLOY,STEEL,tip,join,radius*0.654)
+        for j in 0..(if quad { 2u64 } else { 1u64 }) {
+            let at=v(side*x+(if quad { (j.to_f32()-0.5)*0.114 } else { 0.0 }),y,z)
+            let q=rx(HALF)
+            form(mut w,p,HOLLOW,TRIM,LIGHT,at.add(v(0.0,0.0,0.114)),v(radius,0.255,radius),q)
+            band(mut w,p,TRIM,LIGHT,at.sub(v(0.0,0.0,0.014)),radius,q)
+            cylinder(mut w,p,SATIN,BLACK,at.add(v(0.0,0.0,0.012)),radius*0.861,0.032,q)
+        }
+    }
+}

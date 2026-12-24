@@ -12,5 +12,6 @@ This project vendors the ABI, animation, geometry, input, interaction, physics a
 - A negative fourth component selects road shading. The first two components carry longitudinal and lateral offsets, keeping tread wear and gravel fixed to the moving course. [textures.js](host/gl/textures.js) supplies a neutral texture until the requested panorama is ready.
 - [host/gl/programs.js](host/gl/programs.js), [renderer.js](host/gl/renderer.js) and [shaders.js](host/gl/shaders.js) bind the workshop textures and pass world position, local position and part parameters to the material extension.
 - [host/gl/workshop.js](host/gl/workshop.js) handles clearcoat, rough metals, glass, concrete, scratches, dirt, oxidation and inspection edges. Material style zero falls through to the original shader.
+- Style 12 shades sandstone. Its mineral bands use the same distance and lateral offset as the road, so scenery can wrap without visible texture drift.
 
 When updating, diff those files against the pinned upstream revision before copying in a new one. Keep `engine/abi/abi.blood` and `host/abi.js` together. Re-run the assembly tests, native parity test and stereo browser checks, and inspect both lenses on hardware. See the [project notices](../../NOTICE.md) for derived native code.

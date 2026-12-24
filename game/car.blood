@@ -90,6 +90,7 @@ struct Automobile {
     cabin: bxr.Entity=VOID
     exterior: bxr.Entity=VOID
     pilot: Cockpit=Cockpit {}
+    lamps: Lamps=Lamps {}
     motor: bxr.Entity=VOID
     spoiler: bxr.Entity=VOID
     graphics: bxr.Entity=VOID

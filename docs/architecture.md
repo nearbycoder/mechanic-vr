@@ -52,6 +52,14 @@ The same fixed-length strip drives chase, cockpit and miniature views. Integrati
 
 In view 7, meter words 19–23 are grip, brake factor, damping, steering response and load. Words 24–31 give 0–100 time, barrier contacts, scrub, record flag, start flag, gate mask, brake and route. Words 32–34 are the stationary eye datum. Setting bit 11 selects the cockpit. Bit 7 takes precedence in a headset for tabletop play. Both use the same measured road position.
 
+## Vehicle details and lighting
+
+The front fascia is a curved sheet sampled against the shoulder and deck profile. The nose, tail, wheel center and fork assemblies follow their own mount frames. The exhaust outlets leave with the muffler. Stock wheels, touring centers, six-spoke and crossed-wire centers share the same service targets. The off-road chassis use all six fasteners. Meter words 24–41 include the complete set of six XYZ positions. Headset state occupies words 64–127. Optional words 128–129 report lamp state and visible model. Older hosts can continue requesting a 128-word meter.
+
+The lamp state follows the 12 V battery, terminal bolts, fuse, harness and brake switch. A broken circuit reads 0, a weak battery 1, running lights 2 and braking 3. [Lamps](../game/lighting.blood) switch shared materials on transitions. The renderer reuses texture slots 34–37 for the current vehicle's registration, script, emblem and tire lettering. The two additional meshes for the Basin landscape stay empty until that route loads.
+
+## Distribution
+
 The static host needs to serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and video with range support. All runtime assets are local to the deployment. [tools/offline.mjs](../tools/offline.mjs) hashes game files at build time. The worker installs a complete versioned cache before activation. A waiting update takes over after old tabs close. Art galleries and the movie stay out of the game cache.
 
 The showroom creates a separate Wasm instance only when the viewer approaches the viewport. It uses no save adapter. It draws on demand and stops when out of view. The film uses the same simulation with a deterministic camera path in [tools/sequence.mjs](../tools/sequence.mjs).

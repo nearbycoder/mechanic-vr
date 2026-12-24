@@ -37,6 +37,20 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
   // The oblique projection stays with the part through lifting, spinning
   // on the bench and body movement. It avoids a smear on a vertical face.
   highp vec2 panel=vec2(v_part.x*0.91+v_part.z, v_part.y+v_part.x*0.41-v_part.z*0.53);
+  if(style==12.0) {
+    // Tilted beds and wind-scoured ledges. Project in course coordinates
+    // so the rock detail wraps with the roadside geometry at speed.
+    highp vec3 rock=v_place+vec3(e_surface.y,0.,-e_surface.x);
+    highp vec2 slope=vec2(rock.x*0.35+rock.z,rock.y+rock.x*0.267-rock.z*0.128);
+    float grain=texture(u_grit,slope*0.412).r;
+    float pore=texture(u_oxide,slope*0.103).g;
+    float band=rock.y*2.11+rock.z*0.069+rock.x*0.097+grain*0.325+pore*0.09;
+    float crack=1.0-smoothstep(0.0,0.09,abs(fract(band)-0.5));
+    float wide=smoothstep(0.59,0.968,fract(band*0.347));
+    float sky=0.33+0.72*h*h;
+    vec3 patina=base*(0.526+1.86*grain+pore*0.643+wide*0.32)*(1.0-0.46*crack);
+    return (patina*sky+shaded*0.31+vec3(.036,.022,.025)*h)*(0.48+0.52*smoothstep(-0.08,0.71,rock.y));
+  }
   if(style==1.0 && e_surface.w>0.5) {
     // One shared body material. A translated or rotated car carries its
     // partial finish with it. A small broken edge keeps the passes visible.

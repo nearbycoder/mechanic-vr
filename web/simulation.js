@@ -10,6 +10,9 @@ const fleetAt = keys.length + partFields.length * parts.length;
 const wearAt = fleetAt + fleetFields.length * vehicles.length;
 export const saveWords = wearAt + parts.length * vehicles.length;
 const total = saveWords + telemetry.length;
+// 64 service + 64 headset + frame-specific diagnostics. Never reclaim
+// the last bolt or a controller word for another device.
+const meterWords = 130;
 export const currentDay = () => Math.floor(Date.now() / 86400000);
 export const key = 'mechanic-vr.shop.v1';
 
@@ -59,7 +62,7 @@ export class Simulation {
     this.x = x;
     this.readAt = x.e.blood_alloc(total * 4, 16);
     this.quoteAt = x.e.blood_alloc(16 * 4, 16);
-    this.meterAt = x.e.blood_alloc(128 * 4, 16);
+    this.meterAt = x.e.blood_alloc(meterWords * 4, 16);
     this.snap = new Uint32Array(saveWords);
     this.s = { parts: parts.map(() => ({})), fleet: vehicles.map(() => ({})) };
     this.revision = 0;
@@ -75,7 +78,7 @@ export class Simulation {
       car.wear = this.words.subarray(start, start + parts.length);
     }
     this.quoteWords = new Uint32Array(buffer, this.quoteAt, 16);
-    this.meter = new Float32Array(buffer, this.meterAt, 128);
+    this.meter = new Float32Array(buffer, this.meterAt, meterWords);
   }
   read() {
     const { x, s } = this;
@@ -175,7 +178,7 @@ export class Simulation {
   }
   observe() {
     const { x } = this;
-    const revision = x.e.shop_meter(x.h, this.meterAt, 128);
+    const revision = x.e.shop_meter(x.h, this.meterAt, meterWords);
     this.views();
     if (this.revision === revision) return false;
     this.read();

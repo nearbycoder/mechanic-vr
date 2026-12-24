@@ -315,7 +315,7 @@ fn greenhouse(mut w: bxr.World,mut car: Automobile,b: Body) {
 fn headlight(mut w: bxr.World,parent: bxr.Entity,pos: math.Vec3,r: f32,lit: bool) {
     cylinder(mut w,parent,TRIM,STEEL,pos,r,0.082,rx(HALF))
     let at=pos.add(v(0.0,0.0,0.045))
-    form(mut w,parent,DISC,if lit { GLOW } else { MIRROR },if lit { 0xffefcc } else { STEEL },at,v(r*0.85,0.01,r*0.85),rx(HALF))
+    form(mut w,parent,DISC,if lit { HEAD } else { MIRROR },if lit { 0xffefcc } else { STEEL },at,v(r*0.85,0.01,r*0.85),rx(HALF))
     band(mut w,parent,MIRROR,WHITE,at,r*0.95,rx(HALF))
     band(mut w,parent,ALLOY,LIGHT,at.add(v(0.0,0.0,0.007)),r*0.65,rx(HALF))
     for i in 0..7u64 {
@@ -323,7 +323,7 @@ fn headlight(mut w: bxr.World,parent: bxr.Entity,pos: math.Vec3,r: f32,lit: bool
         box(mut w,parent,ALLOY,LIGHT,at.add(v(u*r,0.0,0.008)),v(0.0017,1.52*r*std.f32.sqrt(1.0-u*u),0.002))
     }
     if lit {
-        let e=piece(mut w,parent,QUAD,HALO,0xffe5bf,at.add(v(0.0,0.0,0.021)),scale(r*5.0))
+        let e=piece(mut w,parent,QUAD,LAMP_HAZE,0xffe5bf,at.add(v(0.0,0.0,0.021)),scale(r*5.0))
         w.set_pickable(e,false)
     }
 }
@@ -333,83 +333,17 @@ fn trim(mut w: bxr.World,mut car: Automobile,b: Body) {
     let face=shoulder(b,b.long)
     let width=half_width(b,b.long)
     let rear=shoulder(b,-b.long)
-    let black=if b.retro { 0x28252au64 } else { BLACK }
-    let chrome=if b.retro || b.style==SH_MUSCLE { TRIM } else { SATIN }
-    soft(mut w,body,LACQUER,WHITE,v(0.0,(face+b.sill)*0.5,b.long-0.058),v(width*1.94,face-b.sill,0.134))
     soft(mut w,body,LACQUER,WHITE,v(0.0,(rear+b.sill)*0.5,-b.long+0.061),v(width*1.91,rear-b.sill+0.027,0.155))
-    let grilleH=if b.sport { 0.147f32 } else if b.tall { 0.38f32 } else { 0.273f32 }
-    let y=if b.exotic { b.sill+0.14 } else { face-grilleH*0.5-(if b.sport { 0.138f32 } else { 0.059f32 }) }
-    let gz=b.long+0.018
-    let grilleW=if b.sport { width*1.03 } else if b.tall { width*1.174 } else { width*1.91 }
-    soft(mut w,body,chrome,if b.sport { GRAY } else { STEEL },v(0.0,y,gz),v(grilleW,grilleH+0.037,0.049))
-    soft(mut w,body,ROUGH,black,v(0.0,y,gz+0.021),v(grilleW-0.034,grilleH,0.051))
-    let n=if b.truck { 4u64 } else { 9u64 }
-    for j in 0..n {
-        let t=(j.to_f32()+0.5)/n.to_f32()-0.5
-        box(mut w,body,if b.tall { TRIM } else { SATIN },if b.tall { LIGHT } else { GRAY },v(0.0,y+t*grilleH*0.91,gz+0.05),v(grilleW-0.076,if b.truck { 0.034 } else { 0.01 },0.013))
-    }
-    if b.style!=SH_ELECTRIC {
-        for j in 0..19u64 {
-            box(mut w,body,SATIN,GRAPHITE,v(grilleW*0.046*(j.to_f32()-9.0),y,gz+0.048),v(0.008,grilleH*0.94,0.012))
-        }
-    }
-    if !b.sport {
-        let by=y-grilleH*0.5-0.075
-        soft(mut w,body,chrome,LIGHT,v(0.0,by,b.long+0.035),v(width*2.04,0.087,0.165))
-        soft(mut w,body,RUBBER,GRAPHITE,v(0.0,b.sill+0.024,b.long+0.008),v(width*1.81,0.053,0.13))
-        soft(mut w,body,ROUGH,black,v(0.0,(by+b.sill)*0.5,b.long+0.005),v(width,0.072,0.048))
-        if b.style==SH_MUSCLE {
-            soft(mut w,car.parts[P_HOOD].node,SATIN,BLACK,v(0.0,b.deck+0.021,b.power+0.27),v(0.343,0.036,0.18))
-        }
-    } else {
-        soft(mut w,body,SATIN,GRAPHITE,v(0.0,b.sill+0.016,b.long+0.045),v(width*1.98,0.043,0.222))
-    }
-    soft(mut w,body,chrome,if b.sport { GRAPHITE } else { LIGHT },v(0.0,b.sill+0.203,-b.long-0.029),v(width*2.02,0.108,0.166))
-    soft(mut w,body,SATIN,BLACK,v(0.0,rear-0.168,-b.long-0.014),v(width*1.84,0.219,0.045))
+    make_nose(mut w,mut car,b,width,face)
+    tailwork(mut w,mut car,b,rear,width)
     for side in [-1.0f32,1.0] {
         let x=side*width
-        if b.style==SH_MUSCLE {
-            headlight(mut w,body,v(x*0.774,y,gz+0.046),0.112,true)
-            headlight(mut w,body,v(x*0.517,y,gz+0.046),0.097,false)
-        } else if b.retro || b.style==SH_COMPACT {
-            headlight(mut w,body,v(x*0.76,y+0.048,gz+0.039),0.135,true)
-        } else if b.id==16 {
-            soft(mut w,body,LACQUER,WHITE,v(x*0.677,face+0.108,b.long-0.211),v(0.306,0.181,0.245),rx(-0.28))
-            soft(mut w,body,ROUGH,BLACK,v(x*0.677,face+0.115,b.long-0.097),v(0.296,0.17,0.048))
-            soft(mut w,body,GLOW,0xffedce,v(x*0.677,face+0.113,b.long-0.073),v(0.214,0.105,0.034))
-        } else if b.tall {
-            soft(mut w,body,ROUGH,BLACK,v(x*0.761,y+0.03,gz+0.018),v(0.31,0.245,0.055))
-            soft(mut w,body,GLOW,LIGHT,v(x*0.761,y+0.036,gz+0.05),v(0.243,0.149,0.018))
-        } else {
-            let pt=v(x*0.681,face-0.061,gz+0.008)
-            soft(mut w,body,SATIN,BLACK,pt,v(0.441,0.105,0.071),rz(0.103*side))
-            soft(mut w,body,GLOW,0xd6f2ff,pt.add(v(0.0,0.018,0.036)),v(0.372,0.016,0.015),rz(0.103*side))
-            for i in 0..3u64 {
-                cylinder(mut w,body,MIRROR,LIGHT,pt.add(v((i.to_f32()-1.0)*0.071,-0.012,0.034)),0.022,0.019,rx(HALF))
-            }
-            if b.exotic {
-                for i in 0..5u64 {
-                    box(mut w,body,SATIN,GRAPHITE,v(side*(b.wide-0.007),b.deck-0.162-i.to_f32()*0.043,-0.61),v(0.047,0.024,0.504),ry(-0.044*side))
-                }
-            }
-        }
         let markZ=b.long*0.897
         let markY=shoulder(b,markZ)-0.238
         soft(mut w,body,ENAMEL,AMBER,v(side*panel_width(b,markZ,markY),markY,markZ),v(0.027,0.052,0.117))
-        for k in 0..3u64 {
-            soft(mut w,body,GLOW,0xfc151e,v(x*(0.464+k.to_f32()*0.146),rear-0.168,-b.long-0.051),v(width*0.125,if b.sport { 0.037 } else { 0.115 },0.031))
-        }
         box(mut w,car.spoiler,SATIN,GRAPHITE,v(x*0.553,rear+0.101,-b.long+0.152),v(0.035,0.243,0.091),rx(-0.19))
         soft(mut w,car.spoiler,LACQUER,WHITE,v(x*0.967,rear+0.23,-b.long+0.124),v(0.043,0.122,0.245))
     }
     soft(mut w,car.spoiler,LACQUER,WHITE,v(0.0,rear+0.212,-b.long+0.119),v(width*1.95,0.051,0.216),rx(-0.07))
     if b.id==11 || b.id==16 { w.set_shown(car.spoiler,true) }
-    if b.style==SH_TRAIL {
-        for s in [-1.0f32,1.0] {
-            bar(mut w,body,SATIN,GRAY,v(s*0.481,b.sill+0.09,b.long+0.19),v(s*0.481,face-0.05,b.long+0.144),0.064,0.088)
-        }
-        rod(mut w,body,SATIN,GRAY,v(-0.51,face-0.05,b.long+0.15),v(0.51,face-0.05,b.long+0.15),0.039)
-        form(mut w,body,TIRE,RUBBER,GRAPHITE,v(0.0,rear-0.099,-b.long-0.168),scale(b.tire),rx(HALF))
-        cylinder(mut w,body,SATIN,GRAY,v(0.0,rear-0.099,-b.long-0.19),b.tire*0.69,b.tire*0.62,rx(HALF))
-    }
 }

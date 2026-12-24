@@ -1,6 +1,6 @@
 import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
-import { rendererFor, meterFace, yardDecals, loadCourse, cluster } from './graphics.js';
+import { rendererFor, meterFace, yardDecals, loadCourse, cluster, bodyDecals } from './graphics.js';
 import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
@@ -33,6 +33,7 @@ async function boot() {
     last = 0;
   const app = new Workshop(sim, {
     update: (a, reset) => {
+      bodyDecals(r, a.preview?.car ?? a.s.car);
       if (a.s.view === 12) yardDecals(r);
       if (a.page === 'course') loadCourse(r, a.course);
       if (a.s.view === 7) loadCourse(r, a.course);

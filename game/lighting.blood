@@ -1,0 +1,68 @@
+/// Vehicle lighting is connected to the accessory circuit. The geometry
+/// stays batched when the circuit or a brake switch changes state.
+namespace mechanic
+
+const TAIL: u64=50
+const HEAD: u64=51
+const PLATE: u64=52
+const SCRIPT: u64=53
+const EMBLEM: u64=54
+const LAMP_HAZE: u64=55
+
+struct Lamps {
+    state: u64=255
+    spill: bxr.Entity=VOID
+}
+fn light_stock(mut w: bxr.World) {
+    assert w.material_count()==TAIL
+    let _=w.material(bxr.Material { shade:0,color:scale(1.35) })
+    let _=w.material(bxr.Material { shade:0,color:scale(4.3) })
+    for i in 34..37u32 { let _=w.material(decal(i,1.0,0)) }
+    let _=w.material(decal(5,0.3,bxr.abi.MATF_ADDITIVE|bxr.abi.MATF_NO_DEPTH_WRITE))
+}
+
+fn circuit_level(s: Shop,r: Stand) -> u64 {
+    for i in [P_BATTERY,P_FUSE,P_WIRING] {
+        let p=s.parts[i]
+        if p.health==0 { continue }
+        if p.state!=ON_CAR || p.loose!=0 || (i!=P_BATTERY && p.health<BAD) { return 0 }
+    }
+    if s.parts[P_BATTERY].health<BAD { return 1 }
+    if s.view==TRACK && r.brake>0.079 { 3 } else { 2 }
+}
+
+fn light_switch(mut w: bxr.World,mut lamps: Lamps,s: Shop,r: Stand) {
+    let level=circuit_level(s,r)
+    if level==lamps.state { return }
+    lamps.state=level
+    let tail=[0.117f32,0.397,1.131,6.8]
+    let low=[0.202f32,0.788,4.283,4.283]
+    let haze=[0.0f32,0.066,0.31,0.31]
+    w.update_material(mat(TAIL),bxr.Material { shade:0,color:scale(tail[level]) })
+    w.update_material(mat(HEAD),bxr.Material { shade:0,color:scale(low[level]) })
+    w.update_material(mat(LAMP_HAZE),decal(5,haze[level],bxr.abi.MATF_ADDITIVE|bxr.abi.MATF_NO_DEPTH_WRITE))
+    w.set_shown(lamps.spill,level==3)
+}
+
+fn bright_spot(mut w: bxr.World,parent: bxr.Entity,at: math.Vec3,wide: f32,high: f32) {
+    let e=piece(mut w,parent,QUAD,HALO,0xff1410,at,v(wide,high,1.0))
+    w.set_pickable(e,false)
+}
+
+fn registration_plate(mut w: bxr.World,p: bxr.Entity,where: math.Vec3,width: f32) {
+    let h=width*0.354
+    soft(mut w,p,SATIN,BLACK,where,v(width+0.041,h+0.036,0.043))
+    soft(mut w,p,TRIM,STEEL,where.add(v(0.0,0.0,0.021)),v(width+0.013,h+0.012,0.009))
+    label(mut w,p,PLATE,where.add(v(0.0,0.0,0.026)),width,h)
+    for sign in [-1.0f32,1.0] {
+        form(mut w,p,HEX,TRIM,LIGHT,where.add(v(width*0.36*sign,h*0.366,0.029)),v(0.006,0.004,0.006),rx(HALF))
+    }
+}
+fn marque(mut w: bxr.World,p: bxr.Entity,where: math.Vec3,width: f32) {
+    soft(mut w,p,TRIM,STEEL,where,v(width+0.018,width*0.197,0.016))
+    label(mut w,p,SCRIPT,where.add(v(0.0,0.0,0.0084)),width,width*0.158)
+}
+fn crest(mut w: bxr.World,p: bxr.Entity,where: math.Vec3,width: f32) {
+    soft(mut w,p,TRIM,LIGHT,where,v(width*1.053,width*1.047,0.021))
+    label(mut w,p,EMBLEM,where.add(v(0.0,0.0,0.011)),width*0.939,width*0.939)
+}

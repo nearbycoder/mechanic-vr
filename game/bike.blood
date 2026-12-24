@@ -29,7 +29,7 @@ fn build_bike(mut w: bxr.World,mut car: Automobile,b: Body) {
         soft(mut w,seat,RUBBER,0x4c3430,v(0.0,0.797+0.052*t,-0.153-0.537*t),v(0.277-0.034*t,0.046,0.038),rx(0.092))
     }
     soft(mut w,body,LACQUER,WHITE,v(0.0,0.741,-0.642),v(0.297,0.097,0.384),rx(0.086))
-    soft(mut w,body,GLOW,0xff1a0d,v(0.0,0.752,-0.837),v(0.218,0.051,0.027))
+    bike_tail(mut w,mut car,b)
     for j in 0..2u64 {
         let z=if j==0 { b.axle } else { -b.axle }
         let r=b.tire+0.049
@@ -61,10 +61,6 @@ fn build_bike(mut w: bxr.World,mut car: Automobile,b: Body) {
         rod(mut w,rail,ALLOY,LIGHT,tail.add(v(0.0,0.047,0.134)),v(s*0.283,0.295,-0.18),0.019)
         cylinder(mut w,rail,RUBBER,BLACK,v(s*0.251,0.29,-0.18),0.027,0.107,rz(HALF))
         let fork=steering.add(v(s*0.103,0.0,0.0))
-        let foot=v(s*0.103,b.tire,b.axle)
-        rod(mut w,body,MIRROR,BRASS,foot.lerp(fork,0.36),fork,0.032)
-        rod(mut w,body,ALLOY,GRAY,foot,foot.lerp(fork,0.404),0.038)
-        cylinder(mut w,body,ALLOY,STEEL,foot,0.038,0.056,rz(HALF))
         let grip=steering.add(v(0.319*s,0.041,-0.116))
         rod(mut w,body,MIRROR,LIGHT,steering,grip,0.016)
         cylinder(mut w,body,RUBBER,BLACK,grip,0.024,0.153,rz(HALF))
@@ -78,8 +74,35 @@ fn build_bike(mut w: bxr.World,mut car: Automobile,b: Body) {
     }
     let at=steering.add(v(0.0,-0.122,0.104))
     form(mut w,body,ORB,ALLOY,BLACK,at,scale(0.133))
-    cylinder(mut w,body,TRIM,LIGHT,at.add(v(0.0,0.0,0.068)),0.127,0.079,rx(HALF))
-    cylinder(mut w,body,GLOW,0xffebaf,at.add(v(0.0,0.0,0.109)),0.112,0.015,rx(HALF))
-    band(mut w,body,TRIM,WHITE,at.add(v(0.0,0.0,0.118)),0.102,rx(HALF))
+    if b.id==14 { headlight(mut w,body,at.add(v(0.0,0.0,0.096)),0.132,true) }
+    else {
+        let pod=at.add(v(0.0,0.0,0.127))
+        soft(mut w,body,LACQUER,WHITE,pod,v(0.351,0.187,0.156),rx(-0.221))
+        soft(mut w,body,SATIN,BLACK,pod.add(v(0.0,0.0,0.083)),v(0.316,0.133,0.069))
+        for side in [-1.0f32,1.0] {
+            projector(mut w,body,pod.add(v(side*0.077,0.0,0.116)),0.055,false)
+        }
+        soft(mut w,body,WINDOW,GRAPHITE,pod.add(v(0.0,0.12,-0.031)),v(0.243,0.112,0.079),rx(-0.457))
+    }
     cylinder(mut w,body,SATIN,BLACK,steering.add(v(0.0,0.025,0.035)),0.071,0.063,rx(-0.422))
+}
+
+fn fork_pair(mut w: bxr.World,damper: bxr.Entity,spring: bxr.Entity,b: Body) {
+    let old=b.id==14
+    for s in [-1.0f32,1.0] {
+        let top=v(0.103*s,1.022,b.axle-0.269)
+        let foot=v(0.103*s,b.tire,b.axle)
+        let rot=rot_axis(top.sub(foot))
+        let lower=foot.lerp(top,0.438)
+        rod(mut w,damper,MIRROR,if old { STEEL } else { BRASS },lower,top,0.026)
+        rod(mut w,damper,ALLOY,if old { STEEL } else { GRAPHITE },foot,lower,0.037)
+        cylinder(mut w,damper,ALLOY,STEEL,foot,0.038,0.066,rz(HALF))
+        cylinder(mut w,damper,TRIM,LIGHT,lower,0.043,0.051,rot)
+        cylinder(mut w,damper,SATIN,BLACK,foot.lerp(top,0.746),0.039,0.041,rot)
+        form(mut w,spring,HELIX,if old { RUBBER } else { TRIM },if old { BLACK } else { STEEL },foot.lerp(top,0.598),v(0.034,0.034,0.034),rot)
+        if old {
+            rod(mut w,spring,RUBBER,GRAPHITE,lower,foot.lerp(top,0.763),0.028)
+        }
+    }
+    rod(mut w,damper,ALLOY,STEEL,v(-0.139,b.tire,b.axle),v(0.139,b.tire,b.axle),0.018)
 }

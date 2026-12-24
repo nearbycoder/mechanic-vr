@@ -330,6 +330,7 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
         w.set_shown(c.base,s.view!=10 && s.view!=YARD)
     }
     step_parts(mut w,mut c,s,j,r,b,dt,dirty || moved,reset)
+    if dirty || road { light_switch(mut w,mut c.lamps,s,r) }
     if dirty || road { update_cockpit(mut w,mut c,b,s,r,j.visor) }
     c.seen=s.serial
     c.chosen=s.selected

@@ -1,0 +1,342 @@
+/// Pressing and hardware ahead of the radiator support. Sculpt the panel
+/// against the end of the hood and the curved fender returns, then mount
+/// inlet surrounds, glazing and brightwork on that datum.
+namespace mechanic
+
+fn deck_at(b: Body,x: f32,z: f32) -> f32 {
+    let seam=edge(b,z)
+    if x.abs()<=seam { return crown(b,x,z) }
+    let pt=shoulder_point(b,1.0,z,1.0)
+    let k=clamp((x.abs()-seam)/maxf(0.01,pt.x-seam),0.0,1.0)
+    blend(crown(b,seam,z),pt.y,k)+0.005*sn(std.f32.PI*k)
+}
+fn face_press(mut w: bxr.World,p: bxr.Entity,b: Body) {
+    let front=sheet(46,12,math.Vec3.Z,|u,t| {
+        let a=u*2.0-1.0
+        let pt=shoulder_point(b,1.0,b.long,t)
+        let x=a*pt.x
+        let cap=deck_at(b,x,b.long)
+        let collar=smooth((t-0.401)*1.68)
+        let bulge=(1.0-a*a)*sn(std.f32.PI*t)
+        let crown=if b.sport { 0.038f32 } else if b.retro { 0.054f32 } else { 0.024f32 }
+        v(x,pt.y+collar*(cap-shoulder(b,b.long)),b.long+bulge*crown)
+    })
+    press(mut w,p,16,LACQUER,WHITE,move front)
+    // A continuous dark shut line backs the small clearance around a lid.
+    let seal=sheet(24,2,math.Vec3.Y,|u,t| {
+        let z=b.long-0.089+0.068*t
+        let x=(2.0*u-1.0)*edge(b,z)
+        v(x,crown(b,x,z)-0.017,z)
+    })
+    press(mut w,p,22,RUBBER,BLACK,move seal)
+}
+fn grille(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,width: f32,h: f32,chrome: bool,rows: u64,cols: u64) {
+    let finish=if chrome { TRIM } else { SATIN }
+    soft(mut w,p,finish,if chrome { STEEL } else { GRAPHITE },at,v(width+0.041,h+0.039,0.098))
+    soft(mut w,p,ROUGH,0x08090c,at.add(v(0.0,0.0,0.047)),v(width,h,0.031))
+    for j in 0..rows {
+        let k=(j.to_f32()+0.5)/rows.to_f32()-0.5
+        let thick=if rows<=4 { 0.031f32 } else { 0.009f32 }
+        box(mut w,p,if rows<=4 { finish } else { SATIN },if rows<=4 && chrome { LIGHT } else { GRAY },at.add(v(0.0,h*k*0.937,0.067)),v(width*0.971,thick,0.012))
+    }
+    for j in 0..cols {
+        let k=(j.to_f32()+0.5)/cols.to_f32()-0.5
+        box(mut w,p,if rows<=2 { finish } else { SATIN },if rows<=2 { LIGHT } else { GRAPHITE },at.add(v(width*k*0.957,0.0,0.064)),v(0.011,h*0.93,0.009))
+    }
+}
+fn projector(mut w: bxr.World,p: bxr.Entity,at: math.Vec3,r: f32,warm: bool) {
+    let q=rx(HALF)
+    cylinder(mut w,p,ALLOY,STEEL,at,r,0.037,q)
+    cylinder(mut w,p,SATIN,BLACK,at.add(v(0.0,0.0,0.019)),r*0.96,0.01,q)
+    cylinder(mut w,p,HEAD,if warm { 0xffedc6 } else { 0xd7f2ff },at.add(v(0.0,0.0,0.026)),r*0.616,0.019,q)
+    band(mut w,p,HEAD,if warm { 0xffdfa1 } else { 0xe9f7ff },at.add(v(0.0,0.0,0.03)),r*0.834,q)
+    let flare=piece(mut w,p,QUAD,LAMP_HAZE,if warm { 0xffbf79 } else { 0xb5dfff },at.add(v(0.0,0.0,0.039)),scale(r*6.46))
+    w.set_pickable(flare,false)
+}
+
+fn american_nose(mut w: bxr.World,mut car: Automobile,b: Body,x: f32,face: f32) {
+    let p=car.shell
+    let y=face-0.196
+    let raven=b.id==0
+    let z=b.long+0.015
+    grille(mut w,p,v(0.0,y,z),x*1.853,0.278,true,11,43)
+    // A split grille and exposed signal lamps distinguish the Horizon.
+    if raven {
+        marque(mut w,p,v(0.0,y+0.018,z+0.083),0.274)
+    } else {
+        soft(mut w,p,TRIM,LIGHT,v(0.0,y,z+0.081),v(0.063,0.294,0.029))
+        crest(mut w,p,v(0.0,y,z+0.103),0.117)
+    }
+    let bumper=y-0.193
+    soft(mut w,p,TRIM,LIGHT,v(0.0,bumper,z+0.053),v(x*2.002,0.067,0.162))
+    soft(mut w,p,SATIN,BLACK,v(0.0,b.sill+0.026,z+0.041),v(x*1.826,0.057,0.147))
+    grille(mut w,p,v(0.0,(bumper+b.sill)*0.5,z),x*0.947,0.107,false,4,12)
+    for k in [-1.0f32,1.0] {
+        let s=k*x
+        let at=v(0.768*s,y,z+0.079)
+        headlight(mut w,p,at,0.122,true)
+        if raven {
+            headlight(mut w,p,v(0.493*s,y,z+0.078),0.113,true)
+            soft(mut w,p,ENAMEL,AMBER,v(0.684*s,b.sill+0.149,z+0.041),v(0.224,0.042,0.032))
+        } else {
+            headlight(mut w,p,v(0.345*s,y,z+0.069),0.097,false)
+            soft(mut w,p,ENAMEL,AMBER,v(0.568*s,y+0.004,z+0.078),v(0.054,0.139,0.038))
+            soft(mut w,p,TRIM,LIGHT,v(0.492*s,bumper,z+0.118),v(0.052,0.173,0.064))
+        }
+        soft(mut w,p,TRIM,STEEL,v(0.968*s,bumper,z-0.123),v(0.061,0.067,0.347))
+        let hood=car.parts[P_HOOD].node
+        let pos=if raven { b.power+0.05 } else { b.front+0.349 }
+        let cx=if raven { 0.273*k } else { 0.372*k }
+        let cap=crown(b,cx,pos)
+        if raven {
+            soft(mut w,hood,LACQUER,WHITE,v(cx,cap+0.018,pos),v(0.193,0.043,0.391),rx(-0.041))
+            soft(mut w,hood,SATIN,BLACK,v(cx,cap+0.024,pos+0.186),v(0.154,0.025,0.029))
+        } else {
+            for j in 0..6u64 {
+                soft(mut w,hood,SATIN,GRAPHITE,v(cx,cap+0.012,pos-0.129+j.to_f32()*0.052),v(0.206,0.009,0.027))
+            }
+        }
+    }
+}
+
+fn vintage_nose(mut w: bxr.World,p: bxr.Entity,b: Body,x: f32,face: f32) {
+    let y=face-0.273
+    let z=b.long+0.019
+    let narrow=b.id==8
+    let orchard=b.id==1
+    let bumper=b.sill+0.192
+    let size=if narrow { 0.762f32 } else if orchard { 1.198f32 } else { 1.246f32 }
+    let h=if narrow { 0.556f32 } else { 0.387f32 }
+    grille(mut w,p,v(0.0,y,z),size*x,h,true,if narrow { 1 } else if orchard { 3 } else { 6 },if narrow { 15 } else { 13 })
+    if !narrow {
+        for j in 0..3u64 {
+            let gy=y+(j.to_f32()-1.0)*0.135
+            soft(mut w,p,TRIM,LIGHT,v(0.0,gy,z+0.085),v(size*x*0.904,0.043,0.061))
+            for s in [-1.0f32,1.0] {
+                bar(mut w,p,TRIM,LIGHT,v(size*x*0.437*s,gy,z+0.084),v(size*x*0.492*s,gy-0.047,z+0.065),0.04,0.049)
+            }
+        }
+    }
+    crest(mut w,p,v(0.0,if narrow { y+0.214 } else { y },z+0.119),0.107)
+    soft(mut w,p,TRIM,LIGHT,v(0.0,bumper,z+0.079),v(x*2.017,0.105,0.196))
+    soft(mut w,p,RUBBER,BLACK,v(0.0,b.sill+0.042,z-0.043),v(x*1.637,0.064,0.117))
+    for k in [-1.0f32,1.0] {
+        let side=k*x
+        let mid=if narrow { side*0.718 } else { side*0.795 }
+        let light=v(mid,y+0.123,z+0.062)
+        form(mut w,p,ORB,LACQUER,WHITE,v(mid,y+0.073,z-0.105),v(x*0.216,0.252,0.212))
+        headlight(mut w,p,light,if narrow { 0.137 } else { 0.143 },true)
+        let turn=light.sub(v(0.0,0.254,0.0))
+        cylinder(mut w,p,TRIM,LIGHT,turn,0.077,0.074,rx(HALF))
+        cylinder(mut w,p,ENAMEL,0xff862a,turn.add(v(0.0,0.0,0.039)),0.056,0.016,rx(HALF))
+        soft(mut w,p,TRIM,LIGHT,v(side*0.551,bumper,z+0.174),v(0.063,0.189,0.086),rx(-0.101))
+        soft(mut w,p,TRIM,STEEL,v(side*0.947,bumper,z-0.098),v(0.081,0.102,0.344))
+    }
+}
+
+
+fn utility_nose(mut w: bxr.World,p: bxr.Entity,b: Body,x: f32,face: f32) {
+    let z=b.long+0.019
+    let y=face-0.271
+    let truck=b.truck
+    let classic=b.id==4
+    let chrome=if truck { TRIM } else { SATIN }
+    let tone=if truck { LIGHT } else { GRAPHITE }
+    let bumper=b.sill+0.196
+    grille(mut w,p,v(0.0,y,z),x*1.114,0.404,truck,if classic { 1 } else if truck { 5 } else { 9 },if classic { 9 } else { 12 })
+    if truck { marque(mut w,p,v(0.0,y,z+0.079),0.373) }
+    else { crest(mut w,p,v(0.0,y,z+0.087),0.127) }
+    soft(mut w,p,chrome,tone,v(0.0,bumper,z+0.071),v(x*2.017,if truck { 0.126 } else { 0.198 },0.217))
+    box(mut w,p,RUBBER,BLACK,v(0.0,bumper-0.044,z+0.178),v(x*1.821,0.017,0.017))
+    soft(mut w,p,ALLOY,GRAY,v(0.0,b.sill+0.04,z-0.019),v(x*1.029,0.174,0.162),rx(-0.396))
+    for i in 0..5u64 {
+        box(mut w,p,RUBBER,BLACK,v(0.132*(i.to_f32()-2.0),b.sill+0.061,z+0.069),v(0.071,0.045,0.026),rx(-0.297))
+    }
+    for k in [-1.0f32,1.0] {
+        let s=k*x
+        let at=v(s*0.766,y+0.029,z+0.036)
+        if classic {
+            headlight(mut w,p,at,0.143,true)
+            soft(mut w,p,ENAMEL,AMBER,at.add(v(0.0,-0.196,0.03)),v(0.179,0.049,0.067))
+        } else {
+            soft(mut w,p,chrome,tone,at,v(x*0.345,0.302,0.086))
+            soft(mut w,p,SATIN,BLACK,at.add(v(0.0,0.019,0.041)),v(x*0.32,0.226,0.029))
+            if truck {
+                soft(mut w,p,HEAD,0xffe5bc,at.add(v(0.0,0.016,0.059)),v(0.218,0.149,0.036))
+                for i in 0..6u64 {
+                    box(mut w,p,TRIM,LIGHT,at.add(v(0.029*(i.to_f32()-2.5),0.012,0.079)),v(0.002,0.144,0.006))
+                }
+            } else {
+                projector(mut w,p,at.add(v(-k*0.071,0.006,0.063)),0.063,false)
+                projector(mut w,p,at.add(v(k*0.061,0.006,0.063)),0.052,false)
+                soft(mut w,p,HEAD,0xd5f4ff,at.add(v(0.0,0.098,0.066)),v(0.267,0.019,0.021))
+            }
+            soft(mut w,p,ENAMEL,AMBER,at.add(v(0.0,-0.129,0.053)),v(0.223,0.027,0.024))
+        }
+        if !truck {
+            let guard=v(k*0.454,y-0.193,z+0.193)
+            bar(mut w,p,SATIN,GRAY,guard.sub(v(0.0,0.248,0.0)),guard.add(v(0.0,0.387,-0.096)),0.068,0.083)
+            soft(mut w,p,SATIN,BLACK,v(k*0.716,bumper,z+0.194),v(0.237,0.131,0.099))
+            projector(mut w,p,v(k*0.716,bumper,z+0.248),0.053,true)
+            form(mut w,p,LOOP,ENAMEL,RED,v(k*0.363,b.sill+0.076,z+0.204),scale(0.06),rx(HALF))
+        }
+    }
+    if !truck {
+        rod(mut w,p,SATIN,GRAY,v(-0.49,y+0.181,z+0.104),v(0.49,y+0.181,z+0.104),0.038)
+        soft(mut w,p,SATIN,BLACK,v(0.0,bumper,z+0.179),v(0.69,0.151,0.132))
+        for i in [-1.0f32,1.0] {
+            rod(mut w,p,ALLOY,LIGHT,v(-0.236,bumper+i*0.039,z+0.25),v(0.236,bumper+i*0.039,z+0.25),0.023)
+        }
+    }
+}
+
+fn hatch_nose(mut w: bxr.World,p: bxr.Entity,b: Body,x: f32,face: f32) {
+    let z=b.long+0.022
+    let y=face-0.161
+    let old=b.id==12
+    let bump=b.sill+0.148
+    if old {
+        grille(mut w,p,v(0.0,y,z),x*0.883,0.173,true,3,7)
+        soft(mut w,p,TRIM,LIGHT,v(0.0,bump,z+0.067),v(x*1.964,0.089,0.169))
+    } else {
+        grille(mut w,p,v(0.0,y,z),x*0.821,0.132,false,6,6)
+        soft(mut w,p,SATIN,GRAPHITE,v(0.0,bump,z),v(x*1.91,0.167,0.097))
+        grille(mut w,p,v(0.0,bump,z+0.046),x*0.911,0.119,false,4,9)
+    }
+    crest(mut w,p,v(0.0,y,z+0.084),if old { 0.107 } else { 0.091 })
+    for k in [-1.0f32,1.0] {
+        let at=v(x*k*0.696,y,z+0.034)
+        if old {
+            headlight(mut w,p,at,0.122,true)
+            cylinder(mut w,p,ENAMEL,AMBER,at.sub(v(0.0,0.168,-0.01)),0.042,0.084,rx(HALF))
+            soft(mut w,p,TRIM,STEEL,v(0.484*k*x,bump,z+0.12),v(0.056,0.137,0.092))
+        } else {
+            soft(mut w,p,SATIN,GRAPHITE,at,v(0.327,0.172,0.081),rz(k*0.13))
+            projector(mut w,p,at.add(v(-k*0.061,-0.011,0.043)),0.066,false)
+            projector(mut w,p,at.add(v(k*0.049,0.011,0.043)),0.043,false)
+            soft(mut w,p,ENAMEL,AMBER,at.add(v(k*0.126,0.015,0.036)),v(0.034,0.116,0.037),rz(k*0.13))
+            projector(mut w,p,v(x*k*0.657,bump,z+0.054),0.045,true)
+        }
+    }
+}
+
+
+fn intake(mut w: bxr.World,p: bxr.Entity,index: u64,at: math.Vec3,low: f32,high: f32,h: f32,lean: f32,edge: u64) {
+    let hole=sheet(12,4,math.Vec3.Z,|u,t| {
+        let x=lean*(t-0.5)+(u-0.5)*blend(low,high,t)
+        at.add(v(x,(t-0.5)*h,-0.014*sn(std.f32.PI*u)*sn(std.f32.PI*t)))
+    })
+    press(mut w,p,index,ROUGH,0x08090c,move hole)
+    for j in 0..5u64 {
+        let t=0.08+j.to_f32()*0.201
+        box(mut w,p,SATIN,GRAPHITE,at.add(v((t-0.5)*lean,(t-0.5)*h,0.003)),v(blend(low,high,t)*0.951,0.009,0.012))
+    }
+    for s in [-1.0f32,1.0] {
+        let a=at.add(v((low*s-lean)*0.5,-h*0.5,0.006))
+        let b=at.add(v((high*s+lean)*0.5,h*0.5,0.006))
+        bar(mut w,p,edge,if edge==LACQUER { WHITE } else { GRAPHITE },a,b,0.035,0.048)
+    }
+    box(mut w,p,SATIN,BLACK,at.add(v(lean*0.5,h*0.5,0.009)),v(high,0.02,0.032))
+    box(mut w,p,SATIN,BLACK,at.add(v(-lean*0.5,-h*0.5,0.011)),v(low,0.017,0.024))
+}
+
+fn sweep_lens(b: Body,k: f32,u: f32,t: f32) -> math.Vec3 {
+    let length=if b.id==7 { 0.417f32 } else { 0.355f32 }
+    let z=b.long-(0.063+t*length+0.084*u)
+    let x=half_width(b,z)*(0.522+0.209*t+u*(0.354-0.251*t))*k
+    v(x,deck_at(b,x,z)+0.012+0.017*sn(u*std.f32.PI)*sn(t*std.f32.PI),z)
+}
+fn swept_light(mut w: bxr.World,p: bxr.Entity,b: Body,k: f32,index: u64) {
+    let cover=sheet(10,14,math.Vec3.Y,|u,t| sweep_lens(b,k,u,t))
+    press(mut w,p,index,SATIN,BLACK,move cover)
+    for j in 0..2u64 {
+        let a=if j==0 { 0.126f32 } else { 0.859f32 }
+        let prev=sweep_lens(b,k,a,0.03)
+        for i in 1..=8u64 {
+            let t=i.to_f32()/8.0
+            let at=sweep_lens(b,k,a,t*(if j==0 { 0.65f32 } else { 0.94f32 }))
+            rod(mut w,p,HEAD,0xe0f5ff,prev,at,if j==0 { 0.011 } else { 0.007 })
+            prev=at
+        }
+    }
+    for i in 0..3u64 {
+        let pt=sweep_lens(b,k,0.469,0.162+i.to_f32()*0.174)
+        let q=rx(0.542)
+        cylinder(mut w,p,MIRROR,STEEL,pt,0.036,0.022,q)
+        cylinder(mut w,p,HEAD,0xdaf0ff,pt.add(q.mul_vec3(v(0.0,0.013,0.0))),0.022,0.012,q)
+    }
+}
+
+fn sports_nose(mut w: bxr.World,p: bxr.Entity,b: Body,x: f32,face: f32) {
+    let z=b.long+0.051
+    let y=b.sill+0.153
+    let electric=b.style==SH_ELECTRIC
+    let kite=b.id==11
+    let pop=b.id==16
+    let center=v(0.0,y,z)
+    let lower=x*(if pop { 1.172f32 } else if kite { 1.032f32 } else { 0.919f32 })
+    let upper=x*(if pop { 0.941f32 } else if kite { 0.919f32 } else { 0.763f32 })
+    let h=if b.exotic { 0.161f32 } else if electric { 0.133f32 } else { 0.216f32 }
+    // Far forward sweep on the splitter with folded, upswept end fences.
+    soft(mut w,p,SATIN,BLACK,v(0.0,b.sill+0.009,z-0.018),v(x*1.917,0.036,0.27))
+    soft(mut w,p,if electric { ALLOY } else { LACQUER },if electric { STEEL } else { WHITE },v(0.0,b.sill+0.048,z+0.023),v(x*1.851,0.026,0.132))
+    intake(mut w,p,17,center,lower,upper,h,0.0,LACQUER)
+    crest(mut w,p,v(0.0,if b.exotic { face-0.05 } else { face-0.108 },z+0.007),0.067)
+    if electric {
+        soft(mut w,p,SATIN,GRAPHITE,v(0.0,face-0.083,z-0.014),v(x*1.769,0.063,0.063))
+        soft(mut w,p,HEAD,0xbbe6ff,v(0.0,face-0.074,z+0.019),v(x*1.796,0.009,0.009))
+    }
+    for i in 0..2u64 {
+        let k=if i==0 { -1.0f32 } else { 1.0f32 }
+        let s=x*k
+        let at=v(s*0.689,y,z-0.014)
+        let width=if pop { 0.221f32 } else if kite { 0.281f32 } else if electric { 0.186f32 } else { 0.291f32 }
+        intake(mut w,p,18+i,at,width*x,(width+0.063)*x,if electric { 0.164 } else { h },0.033*k,SATIN)
+        if electric || kite {
+            projector(mut w,p,at.add(v(0.0,0.0,0.02)),0.043,kite)
+        }
+        soft(mut w,p,SATIN,GRAPHITE,v(s*0.913,b.sill+0.064,z-0.083),v(0.038,0.117,0.373),rx(0.196))
+        if pop {
+            let light=v(s*0.654,face+0.203,b.long-0.383)
+            soft(mut w,p,LACQUER,WHITE,light,v(0.309,0.152,0.31),rx(-0.164))
+            soft(mut w,p,ROUGH,BLACK,light.add(v(0.0,0.0,0.143)),v(0.298,0.164,0.044))
+            soft(mut w,p,HEAD,0xffefd8,light.add(v(0.0,0.001,0.167)),v(0.216,0.117,0.034))
+            for j in 0..5u64 {
+                box(mut w,p,TRIM,LIGHT,light.add(v(0.039*(j.to_f32()-2.0),0.0,0.185)),v(0.003,0.101,0.003))
+            }
+            soft(mut w,p,ENAMEL,AMBER,v(s*0.716,face-0.061,z),v(0.207,0.046,0.037))
+        } else if kite || electric || b.id==3 {
+            let pt=v(s*0.663,face-0.081,z-0.011)
+            let q=rz(0.117*k)
+            soft(mut w,p,ENAMEL,BLACK,pt,v(x*0.514,0.146,0.089),q)
+            let edge=pt.add(v(0.0,0.045,0.044))
+            soft(mut w,p,HEAD,0xd6f2ff,edge,v(x*0.461,0.017,0.012),q)
+            if electric {
+                for j in 0..4u64 {
+                    let offset=v((j.to_f32()-1.5)*0.061,-0.017,0.046)
+                    soft(mut w,p,HEAD,0x9be2ff,pt.add(q.mul_vec3(offset)),v(0.023,0.036,0.029),rz(-0.371*k))
+                }
+            } else {
+                for j in 0..2u64 {
+                    let offset=v((j.to_f32()-0.5)*0.118,-0.012,0.049)
+                    projector(mut w,p,pt.add(q.mul_vec3(offset)),if kite { 0.049 } else { 0.042 },kite)
+                }
+                soft(mut w,p,ENAMEL,AMBER,pt.add(v(0.166*k,0.003,0.046)),v(0.035,0.079,0.014),q)
+            }
+        } else {
+            swept_light(mut w,p,b,k,20+i)
+            let lens=v(s*0.671,face-0.046,z-0.006)
+            soft(mut w,p,SATIN,BLACK,lens,v(0.293,0.071,0.057),rz(k*0.037))
+            soft(mut w,p,HEAD,0xbbedff,lens.add(v(0.0,0.002,0.029)),v(0.237,0.017,0.019),rz(k*0.037))
+        }
+    }
+}
+
+fn make_nose(mut w: bxr.World,mut car: Automobile,b: Body,x: f32,face: f32) {
+    face_press(mut w,car.shell,b)
+    if b.style==SH_MUSCLE { american_nose(mut w,mut car,b,x,face) }
+    else if b.retro { vintage_nose(mut w,car.shell,b,x,face) }
+    else if b.tall { utility_nose(mut w,car.shell,b,x,face) }
+    else if b.sport { sports_nose(mut w,car.shell,b,x,face) }
+    else { hatch_nose(mut w,car.shell,b,x,face) }
+}
