@@ -276,6 +276,71 @@ async function directRepair(page) {
   );
 }
 
+async function meterRepair(page) {
+  const press = async (cmd) => {
+    for (let k = 0; k < 4; k++) {
+      const list = await page.evaluate(() => pad.targets.map((t) => t.cmd));
+      if (list.includes(cmd)) break;
+      if (!list.includes('@next')) break;
+      await interact(page, '@next');
+    }
+    await page.waitForFunction((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd);
+    return interact(page, cmd);
+  };
+  await press('meter:2');
+  await page.waitForFunction(() => pad.a.s.view === 16 && Math.abs(pad.a.sim.meter[114] - 0.036) < 0.018);
+  const result = await page.evaluate(async () => {
+    const m = pad.a.sim.meter;
+    const wait = async (n = 5) => {
+      for (let k = 0; k < n; k++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+    };
+    const pose = (h, x, y, z) => h.position.set(x - m[114], y + 1.25 - m[115], z - m[116]);
+    await wait(10);
+    const hands = [leftHand, rightHand];
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i];
+      h.quaternion.set(0, 0, 0, 1);
+      pose(h, 0.045 + 0.373 * i, 1.102, 0.27);
+    }
+    await wait(8);
+    const start = [m[67], m[91], m[125], m[126]];
+    for (const h of hands) h.updateButtonValue('squeeze', 1);
+    await wait();
+    const held = pad.a.probes.held.size;
+    for (let k = 0; k <= 9; k++) {
+      const t = k / 9;
+      pose(leftHand, 0.045 - 0.108 * t, 1.108 + 0.174 * t, 0.27 - 0.113 * t);
+      pose(rightHand, 0.418 - 0.481 * t, 1.108 + 0.404 * t, 0.27 - 0.113 * t);
+      await wait(2);
+    }
+    await wait(6);
+    const end = [m[67], m[91], m[125], m[126]];
+    for (const h of hands) h.updateButtonValue('squeeze', 0);
+    await wait(9);
+    rightHand.position.set(0.283, 1.063, -0.284);
+    leftHand.position.set(-0.285, 1.042, -0.302);
+    await wait(4);
+    return { start, end, held, black: m[131], red: m[132], volts: m[135], moving: pad.a.probes.held.size };
+  });
+  assert.deepEqual(result.start, [237, 238, 1, 1], JSON.stringify(result));
+  assert.equal(result.held, 2, JSON.stringify(result));
+  assert.deepEqual(result.end, [230, 229, 1, 1], JSON.stringify(result));
+  assert.ok(
+    result.moving === 0 && result.black === 1 && result.red === 0 && result.volts < 12 && result.volts > 8,
+    JSON.stringify(result),
+  );
+  await page.waitForFunction(() => pad.a.sim.meter[142] === 0);
+  await page.screenshot({ path: '.work/shots/quest-probes.png' });
+  await press('record');
+  await page.waitForFunction(() => pad.a.sim.meter[141] === 2);
+  await press('page:service');
+  await page.waitForFunction(() => pad.a.page === 'service' && pad.a.s.nextStep === 'REMOVE');
+  console.log(
+    'Two simultaneous probe grips, direct battery contacts and confirmed diagnosis passed',
+    result.volts,
+  );
+}
+
 async function physicalFluid(page) {
   const press = async (cmd) => {
     await page.waitForFunction((cmd) => pad.targets.some((t) => t.cmd === cmd), cmd);
@@ -538,7 +603,8 @@ export async function xrChecks(device) {
       await page.waitForFunction(() => pad.a.s.scanned === 1);
       await press('service:PULL');
       await page.waitForFunction(() => pad.a.s.parts[0].state === 1);
-      await press('service:TEST');
+      if (device === 'quest') await meterRepair(page);
+      else await press('service:TEST');
       await page.waitForFunction(() => pad.a.s.parts[2].known === 1);
       if (device === 'quest3s') await directRepair(page);
       else {

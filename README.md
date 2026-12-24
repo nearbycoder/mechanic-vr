@@ -29,6 +29,8 @@ Open **Tools → Powertrain stand** to turn the crank through a full four-stroke
 
 In **Parts → Fluids**, pull the drain lever, match the cartridge, tilt the jug to fill the sight glass and pump out trapped air. The [fluid service guide](docs/player-manual.md#change-a-fluid) covers the controls and how to recover from a wrong grade or an overfill.
 
+Open **Tools → Circuit tester** to [trace an electrical fault](docs/player-manual.md#trace-an-electrical-fault). Connect both probes, compare live voltage under load, isolate a branch, check continuity and log a diagnosis.
+
 In **Jobs → Manufacturer jobs**, 72 individually written orders tell the stories of the vehicles. Take a courier’s bike through a top-end rebuild, trace a sagging electric pack or rebuild a farm truck for the county fair. Four deliveries earn a model medal. Each series ends with a specified paint color, power target and road test.
 
 You can also buy an imperfect vehicle at auction or uncover a project key in the salvage yard. The collection remembers wear on every fitted component, the money you put into each project and the distance it has covered.

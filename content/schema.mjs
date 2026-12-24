@@ -68,6 +68,12 @@ export const actions = [
   'CARTRIDGE',
   'BLEED',
   'CLOSE_LINE',
+  'METER',
+  'LOAD_BANK',
+  'RANGE',
+  'PROBE',
+  'RECORD',
+  'UNCLIP',
 ];
 export const steps = [
   'NONE',
@@ -145,6 +151,9 @@ export const problems = [
   ['HIGH', 'Open the valve briefly to remove excess fluid.'],
   ['AIR', 'Pump the bleeder to clear the trapped air.'],
   ['BUSY_PUMP', 'Allow the pump handle to return.'],
+  ['PROBES', 'Connect both leads and let the reading stabilize.'],
+  ['RANGE', 'Use the specified range and the matching terminals.'],
+  ['FEED', 'Check the supply, fuse and harness first.'],
 ];
 // Fields in this group are the durable game. The host only stores a versioned
 // vector, never guesses a C struct layout and never deserializes raw Wasm memory.
@@ -287,6 +296,10 @@ export const telemetry = [
   'commission',
   'paintGoal',
   'surfaceBits',
+  'unitKind',
+  'measured',
+  'limitMin',
+  'limitMax',
 ];
 export const command = Object.fromEntries(actions.map((name, id) => [name, id]));
 export const step = Object.fromEntries(steps.map((name, id) => [name, id]));

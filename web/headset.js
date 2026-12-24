@@ -86,6 +86,8 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
             input.pulse(h, 0.24, 25);
             tablet.press(uv);
           }
+        } else if (!pad && app.s.view === 16) {
+          if (app.stageInput({ part: m[offset + 2], bolt: m[offset + 3] }, name)) hand.cmd = '@probe';
         } else if (!pad && app.s.view === 15) {
           if (app.stageInput({ part: m[offset + 2], bolt: m[offset + 3] }, name)) hand.cmd = '@valve';
         } else if (!pad && app.s.view === 14 && m[offset + 3] === 221) {
@@ -107,11 +109,20 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
           app.release(
             name,
             !live,
-            app.cable && !pad ? { part: m[offset + 2] | 0, bolt: m[offset + 3] | 0 } : null,
+            (app.cable || app.probes.held.has(name)) && !pad
+              ? { part: m[offset + 2] | 0, bolt: m[offset + 3] | 0 }
+              : null,
           );
         hand.cmd = '';
       }
       if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);
+      if (app.s.view === 16 && hand.cmd === '@probe' && !pad)
+        app.probes.move(
+          name,
+          m.subarray(offset + 15, offset + 18),
+          m.subarray(offset + 18, offset + 21),
+          contact,
+        );
       if (app.s.view === 15 && hand.cmd === '@valve')
         app.fluid.move(pad ? null : { part: m[offset + 2], bolt: m[offset + 3] }, name);
       if (app.s.view === 14 && hand.cmd === '@crank' && !pad && m[offset + 3] === 221)

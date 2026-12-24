@@ -25,12 +25,15 @@ async function prepare(selected, remove = true) {
       if (s.parts[p].state === 1) return;
       for (const other of prerequisites(parts[p], s.car)) strip(other);
       sim.require('SELECT', p);
+      if (p === selected && !remove) {
+        sim.require('ASSIST', 1);
+        return;
+      }
       for (let i = 0; i < s.station; i++) {
         sim.require('ASSIST', 1);
         sim.require('REMOVE', i);
       }
       sim.require('ASSIST', 1);
-      if (p === selected && !remove) return;
       sim.require('PULL');
     }
     strip(selected);
@@ -97,6 +100,51 @@ async function bench({ page: p, url }) {
       { points, view, selected },
     );
   }
+  await load(partId.battery, false);
+  await click('part:' + partId.battery);
+  await click('meter:' + partId.battery);
+  await p.locator('.rig-meter').getByText('Connect leads').waitFor();
+  await snap('dmm');
+  const positions = await project(
+    [
+      [0.045, 1.097, 0.253],
+      [0.418, 1.097, 0.253],
+      [-0.063, 1.512, 0.116],
+      [-0.063, 1.282, 0.116],
+      [0.133, 1.512, 0.116],
+      [0.133, 1.282, 0.116],
+      [-0.451 + 0.144 * Math.sin(1.401), 1.332 + 0.144 * Math.cos(1.401), 0.223],
+    ],
+    16,
+  );
+  const trace = async (i, j, picture) => {
+    const [x, y] = positions[i],
+      [u, v] = positions[j];
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move((x + u) / 2, (y + v) / 2, { steps: 6 });
+    if (picture) await snap('probe');
+    await p.mouse.move(u, v, { steps: 6 });
+    await p.mouse.up();
+  };
+  await trace(0, 3);
+  await trace(1, 2, true);
+  await p.locator('[data-do="record"]').waitFor();
+  await snap('ocv');
+  await click('record');
+  await p.locator('.rig-meter').getByText('Fault confirmed').waitFor();
+  await trace(3, 5);
+  await trace(2, 4);
+  await p.mouse.click(...positions[6]);
+  await p.locator('.rig-meter').getByText('Beep', { exact: true }).waitFor();
+  await p.locator('[data-do="record"]').waitFor();
+  await snap('fuse');
+  assert.match(await p.locator('#content').innerText(), /0\.000–0\.030 Ω/);
+  await click('record');
+  await p.locator('.rig-meter').getByText('Within limits', { exact: true }).waitFor();
+  await click('part:' + partId.fuse);
+  await p.locator('#content h2').getByText('Main fuse').waitFor();
+  console.log('Dragged two probes, verified a low battery, selected continuity and inspected the sound fuse');
   await load(partId.coolant, false);
   await click('transfer');
   const meter = p.locator('.rig-meter');
@@ -126,6 +174,11 @@ async function bench({ page: p, url }) {
   await p.locator('#hud').waitFor();
   await click('transfer');
   await meter.getByText('Below target').waitFor();
+  // The tablet renders synchronously on opening. Let the world draw the
+  // new lens before projecting a click onto the slanted cartridge rail.
+  await p.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
   await p.mouse.click(...wrong);
   await meter.getByText('Check grade').waitFor();
   await p.mouse.click(...right);

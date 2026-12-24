@@ -9,6 +9,7 @@ pub struct Game {
     rollers: Rollers=Rollers {}
     lab: Inspection=Inspection {}
     dispenser: Dispenser=Dispenser {}
+    meterShell: MeterShell=MeterShell {}
     age: f32=0.0
     car: Automobile=Automobile {}
     bay: Bay=Bay {}
@@ -83,6 +84,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     run_rollers(mut w,mut g.rollers,g.bay.room,scene,g.stand,b,dirty)
     inspection_view(mut w,mut g.lab,g.bay.room,scene,g.stand.rig)
     move_transfer(mut w,mut g.dispenser,g.bay.room,scene,g.stand.transfer)
+    run_meter(mut w,mut g.meterShell,g.bay.room,scene,g.stand.dmm,f.dt)
     run_course(mut w,mut g.road,g.bay.panorama,scene,g.stand,dirty,vr)
     coating_passes(mut w,mut g.passes,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)

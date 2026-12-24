@@ -193,6 +193,7 @@ fn status(s: Shop) -> Status {
     x.hp=if x.missing>0 { 0 } else { x.potential*(1000-lowest(loss,900))/1000 }
     x.clock=s.seconds
     x.testKind=PART_TEST[s.selected]
+    show_reading(s,mut x)
     x.pinSource=(s.seed+3)%5
     x.weight=5*(1+(s.seed+s.selected*11)%8)
     x.sector=(s.seed*3+s.selected)%8

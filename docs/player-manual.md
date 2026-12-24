@@ -57,11 +57,23 @@ Turn guidance off in Settings to select tools yourself. Match the socket size an
 
 Sand all eight sections to reveal primer. Select a color in **Build** and use **Spray by hand** to coat the car. Changing the color during spraying resets only the fresh coat. A motorcycle uses the fuel tank for these passes. The same controls polish brightwork and weld a frame on the lift. An unfinished pass needs attention before the dyno or customer delivery. A sandbox build can be parked at any time. The detail booth unlocks six pearlescent colors in the career. All 18 finishes are available in the sandbox.
 
-- **Electrical** — Probe terminals with the multimeter. Follow the voltage, ground and signal readings to match the three wires. A wrong match leaves the other correct pins connected.
-- **Wheels** — Use the tire changer to release a tire. Put the specified mass half a turn from the heavy point on the balancer. Fit the tire before reinstalling the assembly.
-- **Engine and transmission** — Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.
-- **Body** — Lift the chassis for frame welding. Sand damaged paint to primer, select the new finish, spray and polish. A fresh paint job and the requested horsepower are both required on a custom build.
-- **Diagnosis** — A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
+**Engine and transmission.** Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.
+
+## Diagnose a fault
+
+A scan finds leads. Direct testing confirms faults. New damage can appear when you remove a covering part. Diagnostic challenges omit the scanner and reward a short path from symptoms to confirmed failures. Look at the lamps first. A low battery dims the lights. Loose terminals, an open fuse or a failed harness can leave them dark.
+
+A part’s service card shows the result alongside its reference limits. The plug gap, valve lift, bearing play, gear backlash, pressure, tread and brake measurements each have their own scale. **View test procedure** shows the expected range before you spend a test.
+
+### Trace an electrical fault
+
+Select **Tools → Circuit tester** or **Trace with probes** on an electrical part. The panel is an in-game fixture with a low-voltage test supply and automatic isolation. All numbers and wiring diagrams are fictional.
+
+1. Drag the black probe from its holder to **B** and red to **A**. In VR you can grip both leads together. For a shorter reach, select each lead and its letter on the tablet. Turn the meter to **DC V**. A reversed connection displays a negative value.
+2. In **Load**, compare A/B to G/H with a passive load such as the starter selected. A large voltage drop suggests a problem in between. Check C/D across the fuse and E/F across the harness. You can leave the black probe on B and walk the red one down the supply path.
+3. Select **Ω** to disconnect the branches and check the resistance of an individual pair. **Beep** sounds below 0.5 Ω. **OL** means the circuit is open or the reading is outside the meter’s range. Two probes on one terminal can confirm continuity but cannot diagnose a part.
+4. The **Circuit** arrows change the accessory connected to G/H. Some outputs require a working feed and the **Load** setting. The EV inverter uses a scaled test signal. The cell channel shows a single reference module.
+5. Wait until the meter stabilizes. Choose **Log** to record a direct test in the work order, then **Inspect** to open the part. A recorded fault survives a reload. Simply handling the leads costs no tests.
 
 ## Change a fluid
 

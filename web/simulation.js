@@ -182,6 +182,10 @@ export class Simulation {
     const { x } = this;
     x.e.shop_patch(x.h, Number(held), ...origin, ...direction);
   }
+  trace(lead, mode = 0, origin = [0, 0, 0], direction = [0, 0, 0]) {
+    const { x } = this;
+    x.e.shop_trace(x.h, lead, mode, ...origin, ...direction);
+  }
   observe() {
     const { x } = this;
     const revision = x.e.shop_meter(x.h, this.meterAt, meterWords);

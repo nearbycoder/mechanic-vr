@@ -62,6 +62,7 @@ const starts = {
   ratchet: [0.21, 2.21, 4.06],
   metal: [1.17, 3.56, 5.07],
   meter: [0.023, 1.969, 3.253],
+  probe: [0.119, 2.282],
   impact: [0.169, 2.63, 4.852],
   spray: [0.12, 4.34],
   lift: [0.36],
@@ -182,30 +183,38 @@ export class GarageAudio {
     const finishing = event === 'ok' || event === 'tool';
     const rig = this.a.s.view === 14;
     const name =
-      event === 'plunger'
-        ? 'plunger'
-        : event === 'shift'
-          ? 'shift'
-          : rig && event === 'TEST' && tool === 20
-            ? 'airline'
-            : event === 'error'
-              ? 'meter'
-              : finishing
-                ? 'metal'
-                : work[tool] || 'metal';
+      event === 'probe'
+        ? 'probe'
+        : event === 'tone'
+          ? 'meter'
+          : event === 'plunger'
+            ? 'plunger'
+            : event === 'shift'
+              ? 'shift'
+              : rig && event === 'TEST' && tool === 20
+                ? 'airline'
+                : event === 'error'
+                  ? 'meter'
+                  : finishing
+                    ? 'metal'
+                    : work[tool] || 'metal';
     if (!this.cache[name]) this.preload([name]);
     const request = performance.now();
     const choice = starts[name] || [0];
-    const start = choice[this.counter++ % choice.length];
+    const start = event === 'tone' ? 1.979 : choice[this.counter++ % choice.length];
     if (!(await this.cache[name]) || performance.now() - request > 450) return;
     const section = this.a.sweep?.last ?? -1;
     const at = this.a.s.view === 13 && section >= 0 ? 16 + section * 3 : 16;
     const location =
-      this.a.s.view === 15
-        ? [0.15, 1.284, 0.16]
-        : rig
-          ? [-0.14, 1.32, 0.04]
-          : Array.from(this.a.sim.meter.subarray(at, at + 3));
+      this.a.s.view === 16
+        ? event === 'probe'
+          ? [0.229, 1.409, 0.146]
+          : [-0.452, 1.441, 0.16]
+        : this.a.s.view === 15
+          ? [0.15, 1.284, 0.16]
+          : rig
+            ? [-0.14, 1.32, 0.04]
+            : Array.from(this.a.sim.meter.subarray(at, at + 3));
     const pitch = event === 'error' ? 0.659 : finishing ? 1.16 : 1 + ((this.counter % 3) - 1) * 0.052;
     const seconds = finishing ? 0.29 : clampTime(name, ms);
     this.spawn(
@@ -306,6 +315,7 @@ export class GarageAudio {
     this.motors(t, m);
     this.transfer(t, m);
     if (!this.volume) return;
+    if (a.s.view === 16 && !this.cache.probe) this.preload(['probe', 'meter']);
     if (a.s.view === 14) {
       if (!this.cache.airline) this.preload(['airline', 'shift', 'crank']);
       const stroke = Math.floor(m[134] / 90);

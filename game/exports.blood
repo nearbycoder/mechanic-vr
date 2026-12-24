@@ -161,6 +161,9 @@ pub fn shop_meter(h: u64,mut data: [f32]) -> u32 {
     if data.len()>=160 && s.game.shop.view==FLUID_BAY {
         transfer_meter(s.game.stand.transfer,mut data)
     }
+    if data.len()>=160 && s.game.shop.view==CIRCUIT {
+        dmm_meter(s.game.shop,s.game.stand.dmm,mut data)
+    }
     if data.len()>=26 && s.game.shop.view==DYNO {
         let r=s.game.stand
         data[19]=r.band.idle;data[20]=r.bestTorque;data[21]=r.bestTorqueAt;data[22]=r.bestPowerAt

@@ -19,8 +19,7 @@ import {
 } from './jobs.js';
 import { clamp } from './graphics.js';
 import { PowerChart } from './dyno.js';
-import { rigReadout } from './instruments.js';
-import { transferReadout } from './transfer.js';
+import { benchReadout } from './bench.js';
 
 export const byId = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -218,7 +217,10 @@ export class Display {
     this.hud.classList.toggle('finished', !!a.sim.meter[13]);
     if (reset && !['part', 'service', 'tools', 'views', 'balance', 'wiring'].includes(a.page))
       this.hud.classList.toggle('large', narrow());
-    if (reset && (a.preview || ['service', 'part', 'lot', 'surface', 'rig', 'transfer'].includes(a.page)))
+    if (
+      reset &&
+      (a.preview || ['service', 'part', 'lot', 'surface', 'rig', 'transfer', 'circuit'].includes(a.page))
+    )
       this.hud.classList.remove('large');
     byId('tablet').hidden = !open;
     byId('reveal').hidden = open;
@@ -375,9 +377,7 @@ export class Display {
   training(now, force = false) {
     if (!this.rig || (!force && (this.a.xr || now < this.nextRig))) return;
     this.nextRig = now + 75;
-    const { primary, secondary, color, tone, level, result, status } = (
-      this.a.s.view === 15 ? transferReadout : rigReadout
-    )(this.a.sim.meter);
+    const { primary, secondary, color, tone, level, result, status } = benchReadout(this.a);
     const [first, last] = this.rig.querySelectorAll('span'),
       bar = this.rig.querySelector('i');
     const firstLine = this.rig.querySelector('strong');

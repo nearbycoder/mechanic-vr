@@ -196,5 +196,14 @@
       },
       "seconds": 2
     }
+  },
+  {
+    "name": "probe",
+    "args": {
+      "caption": {
+        "description": "Isolated foley close-mic of a metal-tipped banana plug being pushed into a sturdy multimeter socket. Short sharp metallic tick and a snug plastic snap, unplugged with a lighter clack after a short pause. Clean dry recording, no room sound, speech, beeps or music."
+      },
+      "seconds": 3
+    }
   }
 ]

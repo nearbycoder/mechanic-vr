@@ -242,23 +242,53 @@ export function complaint(s) {
       : 'Verify the vehicle before delivery.';
   return parts[id].clue || 'Check the ' + label(s, id).toLowerCase() + '.';
 }
+// Status carries thousandths so the specification and the live meter
+// come from the same place, independent of display and language.
+const instruments = [
+  ['Condition', '%', 0],
+  ['Voltage', ' V', 2],
+  ['Resistance', ' Ω', 3],
+  ['Compression', ' psi', 0],
+  ['Plug gap', ' mm', 2],
+  ['Valve lift', ' mm', 2],
+  ['Bearing play', ' mm', 3],
+  ['Tread depth', ' mm', 2],
+  ['Pad thickness', ' mm', 2],
+  ['Disc thickness', ' mm', 2],
+  ['Fluid level', ' L', 3],
+  ['Gear backlash', ' mm', 2],
+];
+export function instrument(s) {
+  const [title, unit, n] = instruments[s.unitKind] || instruments[0];
+  const format = (raw) => (raw / 1000).toFixed(n);
+  const spec = format(s.limitMin) + '–' + format(s.limitMax) + unit;
+  const value = s.measured >= 1e9 ? 'OL' : format(s.measured) + unit;
+  return { title, spec, value };
+}
 export function reading(s) {
-  const { health: h } = s.current;
   if (s.current.known !== 1) return '';
-  const fail = h < 55;
-  const quality = h / 100;
-  if (s.testKind === toolId.meter) {
-    if (s.selected === partId.battery)
-      return (
-        (fail ? 8.2 + quality * 6.6 : 12.1 + quality * 0.68).toFixed(2) +
-        ' V · ' +
-        (fail ? 'Low voltage' : 'Nominal')
-      );
-    return fail ? 'OL · Open circuit' : (0.02 + (1 - quality) * 0.2).toFixed(2) + ' Ω · Continuity';
-  }
-  if (s.testKind === toolId.gauge)
-    return Math.round(52 + h * 1.26) + ' psi · ' + (fail ? 'Pressure loss' : 'Holding');
-  return (fail ? 'Wear detected' : 'Serviceable') + ' · ' + h + '%';
+  const { title, value } = instrument(s);
+  const fail = s.current.health < 55;
+  if (s.unitKind === 0) return (fail ? 'Wear detected' : 'Serviceable') + ' · ' + s.current.health + '%';
+  if (s.unitKind === 10 && s.current.state === 1) return '0.00 L · Drained';
+  if (s.measured >= 1e9) return 'OL · Open circuit';
+  const message =
+    s.unitKind === 1
+      ? fail
+        ? 'Low voltage'
+        : 'Nominal'
+      : s.unitKind === 2
+        ? fail
+          ? s.measured < s.limitMin
+            ? 'Low resistance'
+            : 'High resistance'
+          : 'Within limits'
+        : s.unitKind === 3
+          ? fail
+            ? 'Pressure loss'
+            : 'Holding'
+          : title + ' · ' + (fail ? 'Outside limit' : 'Within limits');
+  return value + ' · ' + message;
 }
 export function viewFor(s, step) {
   if (['SCAN', 'DYNO', 'FINISH', 'DRIVE', 'TUNE', 'SAND', 'SPRAY', 'POLISH', 'SELECT'].includes(step))

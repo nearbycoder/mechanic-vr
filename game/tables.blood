@@ -252,6 +252,12 @@ const DO_VALVE: u64 = 64
 const DO_CARTRIDGE: u64 = 65
 const DO_BLEED: u64 = 66
 const DO_CLOSE_LINE: u64 = 67
+const DO_METER: u64 = 68
+const DO_LOAD_BANK: u64 = 69
+const DO_RANGE: u64 = 70
+const DO_PROBE: u64 = 71
+const DO_RECORD: u64 = 72
+const DO_UNCLIP: u64 = 73
 const STEP_NONE: u64 = 0
 const STEP_SCAN: u64 = 1
 const STEP_TEST: u64 = 2
@@ -325,6 +331,9 @@ const ERR_LOW: u64 = 46
 const ERR_HIGH: u64 = 47
 const ERR_AIR: u64 = 48
 const ERR_BUSY_PUMP: u64 = 49
+const ERR_PROBES: u64 = 50
+const ERR_RANGE: u64 = 51
+const ERR_FEED: u64 = 52
 const PARTS: u64 = 141
 const MODELS: u64 = 18
 const PAINTS: u64 = 18
@@ -438,6 +447,10 @@ struct Status {
     commission: u64 = 0
     paintGoal: u64 = 0
     surfaceBits: u64 = 0
+    unitKind: u64 = 0
+    measured: u64 = 0
+    limitMin: u64 = 0
+    limitMax: u64 = 0
 }
 
 struct Shop {
@@ -533,7 +546,7 @@ struct Shop {
     serial: u64 = 1
 }
 const SAVE_WORDS: u64 = 3985
-const READ_WORDS: u64 = 4020
+const READ_WORDS: u64 = 4024
 
 fn write_save(s: Shop, mut data: [u32]) {
     data[0] = s.cash.to_u32()
@@ -807,4 +820,8 @@ fn write_status(x: Status, mut data: [u32]) {
     data[SAVE_WORDS + 32] = x.commission.to_u32()
     data[SAVE_WORDS + 33] = x.paintGoal.to_u32()
     data[SAVE_WORDS + 34] = x.surfaceBits.to_u32()
+    data[SAVE_WORDS + 35] = x.unitKind.to_u32()
+    data[SAVE_WORDS + 36] = x.measured.to_u32()
+    data[SAVE_WORDS + 37] = x.limitMin.to_u32()
+    data[SAVE_WORDS + 38] = x.limitMax.to_u32()
 }

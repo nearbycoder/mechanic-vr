@@ -1,0 +1,267 @@
+/// Rubber-cased multimeter, protected breakout panel and two independent
+/// patch leads. The dial, jacks and holsters all share real contact points.
+namespace mechanic
+
+const DMM_LCD: u64=68
+const DMM_PANEL: u64=69
+const DMM_KNOB: u64=70
+const DMM_RACK: u64=71
+const DMM_X: f32=-0.451
+const DMM_DIAL_Y: f32=1.332
+const TERMINAL_Z: f32=0.116
+const DMM_FRONT: f32=0.223
+const HOLSTER_Z: f32=0.253
+const LEAD_COLOR: [u64;2]=[0x202431u64,0xd81725]
+
+struct MeterShell {
+    root: bxr.Entity=VOID
+    rotary: bxr.Entity=VOID
+    lamp: bxr.Entity=VOID
+    highlights: [bxr.Entity;8]=[VOID;8]
+    probes: [bxr.Entity;2]=[VOID;2]
+    cables: Vec<bxr.Entity>=[]
+    angle: f32=0.0
+    ends: [math.Vec3;2]=[math.Vec3.ZERO;2]
+}
+
+fn jack_point(j: u64) -> math.Vec3 {
+    v(-0.063+0.196*(j/2).to_f32(),if j%2==0 { 1.512 } else { 1.282 },TERMINAL_Z)
+}
+fn jack_color(j: u64) -> u64 {
+    if j==0 { RED } else if j==1 || j==7 { BLACK } else if j==6 { AMBER } else { GRAY }
+}
+fn probe_at(i: u64) -> math.Vec3 { v(0.045+0.373*i.to_f32(),1.092,HOLSTER_Z) }
+fn socket_at(i: u64) -> math.Vec3 { v(DMM_X-0.098+0.196*i.to_f32(),1.114,0.142) }
+fn dial_radian(mode: u64) -> f32 { (mode.to_f32()-1.5)*0.934 }
+fn dial_mark(mode: u64) -> math.Vec3 {
+    let a=dial_radian(mode)
+    v(DMM_X+0.144*sn(a),DMM_DIAL_Y+0.144*cs(a),DMM_FRONT)
+}
+fn jack_hit(s: Shop,pt: math.Vec3,z: f32) -> Hit {
+    let h=Hit {}
+    let gap=0.006f32
+    if (pt.z-TERMINAL_Z).abs()<0.152 {
+        for k in 0..8u64 {
+            let x=pt.sub(jack_point(k))
+            let d=x.x*x.x+x.y*x.y
+            if d<gap { h=Hit {part:s.selected,bolt:JACK+k,distance:z,score:0.0};gap=d }
+        }
+    }
+    h
+}
+fn rack_hit(s: Shop,pt: math.Vec3,z: f32) -> Hit {
+    if (pt.z-HOLSTER_Z).abs()<0.139 {
+        for i in 0..2u64 {
+            let d=pt.sub(probe_at(i))
+            if d.x.abs()<0.133 && d.y.abs()<0.062 {
+                return Hit {part:s.selected,bolt:PROBE_RACK+i,distance:z,score:0.0}
+            }
+        }
+    }
+    Hit {}
+}
+fn range_hit(s: Shop,pt: math.Vec3,z: f32) -> Hit {
+    if (pt.z-DMM_FRONT).abs()>0.113 { return Hit {} }
+    let delta=pt.sub(v(DMM_X,DMM_DIAL_Y,0.0))
+    let sq=delta.x*delta.x+delta.y*delta.y
+    if sq<0.0016 || sq>0.04 || delta.y< -0.043 { return Hit {} }
+    let offset=clamp(std.f32.atan2(delta.x,delta.y)/0.934+2.0,0.0,3.99).to_u64()
+    Hit {part:s.selected,bolt:RANGE_DIAL+offset,distance:z,score:0.0}
+}
+fn dmm_touch(s: Shop,at: math.Vec3) -> Hit {
+    let clip=jack_hit(s,at,0.0)
+    if clip.part!=NO_PART { return clip }
+    let holder=rack_hit(s,at,0.0)
+    if holder.part!=NO_PART { return holder }
+    range_hit(s,at,0.0)
+}
+fn dmm_pick(s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    if dir.z.abs()<0.01 { return Hit {} }
+    for plane in [HOLSTER_Z,DMM_FRONT,TERMINAL_Z] {
+        let d=(plane-from.z)/dir.z
+        if d<=0.0 || d>18.0 { continue }
+        let at=from.add(dir.scale(d))
+        let hit=if plane==HOLSTER_Z { rack_hit(s,at,d) } else if plane==DMM_FRONT { range_hit(s,at,d) }
+            else { jack_hit(s,at,d) }
+        if hit.part!=NO_PART { return hit }
+    }
+    Hit {}
+}
+
+fn meter_case(mut w: bxr.World,mut a: MeterShell) {
+    let group=a.root
+    let c=v(DMM_X,1.383,0.022)
+    soft(mut w,group,RUBBER,BLACK,c,v(0.456,0.725,0.196))
+    soft(mut w,group,ENAMEL,0xdb2728,c.add(v(0.0,0.004,0.014)),v(0.441,0.719,0.212))
+    soft(mut w,group,SATIN,GRAPHITE,c.add(v(0.0,0.004,0.086)),v(0.403,0.683,0.075))
+    for side in [-1.0f32,1.0] {
+        for k in 0..8u64 {
+            let y=1.183+k.to_f32()*0.043
+            soft(mut w,group,RUBBER,BLACK,v(DMM_X+0.224*side,y,0.0),v(0.033,0.021,0.142))
+        }
+        for y in [1.09f32,1.691] {
+            soft(mut w,group,RUBBER,BLACK,v(DMM_X+0.205*side,y,0.029),v(0.073,0.115,0.202))
+            form(mut w,group,HEX,MIRROR,GRAY,v(DMM_X+0.181*side,y,0.142),v(0.012,0.007,0.012),rx(HALF))
+        }
+    }
+    soft(mut w,group,RUBBER,BLACK,v(DMM_X,1.605,0.137),v(0.369,0.181,0.034))
+    label(mut w,group,DMM_LCD,v(DMM_X,1.605,0.156),0.339,0.152)
+    label(mut w,group,DMM_KNOB,v(DMM_X,1.325,0.149),0.376,0.365)
+    a.lamp=piece(mut w,group,CYL,GLOW,0xf89d32,v(DMM_X+0.156,1.708,0.146),v(0.006,0.006,0.006),rx(HALF))
+    let dial=v(DMM_X,DMM_DIAL_Y,0.184)
+    cylinder(mut w,group,ALLOY,GRAY,dial.add(v(0.0,0.0,-0.031)),0.116,0.022,rx(HALF))
+    cylinder(mut w,group,RUBBER,BLACK,dial,0.113,0.053,rx(HALF))
+    let turn=branch(mut w,group)
+    a.rotary=turn
+    w.set_pos(turn,dial)
+    for k in 0..24u64 {
+        let angle=k.to_f32()*TAU/24.0
+        box(mut w,turn,SATIN,GRAY,v(sn(angle)*0.103,cs(angle)*0.103,0.015),v(0.009,0.012,0.033),rz(-angle))
+    }
+    soft(mut w,turn,ENAMEL,GRAPHITE,v(0.0,0.0,0.046),v(0.048,0.189,0.049))
+    box(mut w,turn,MARK,LIGHT,v(0.0,0.065,0.072),v(0.009,0.051,0.005))
+    form(mut w,turn,CONE,MARK,AMBER,v(0.0,0.104,0.067),v(0.014,0.024,0.014))
+    for i in 0..2u64 {
+        let base=socket_at(i)
+        cylinder(mut w,group,MIRROR,STEEL,base,0.034,0.02,rx(HALF))
+        cylinder(mut w,group,ENAMEL,LEAD_COLOR[i],base.add(v(0.0,0.0,0.014)),0.031,0.029,rx(HALF))
+        cylinder(mut w,group,RUBBER,BLACK,base.add(v(0.0,0.0,0.044)),0.022,0.039,rx(HALF))
+    }
+}
+
+fn probe_model(mut w: bxr.World,mut a: MeterShell,i: u64) {
+    let root=branch(mut w,a.root)
+    let hue=LEAD_COLOR[i]
+    a.probes[i]=root
+    cylinder(mut w,root,MIRROR,STEEL,v(0.0,0.0,0.021),0.005,0.048,rx(HALF))
+    cylinder(mut w,root,ENAMEL,hue,v(0.0,0.0,0.059),0.014,0.055,rx(HALF))
+    cylinder(mut w,root,ENAMEL,hue,v(0.0,0.0,0.089),0.028,0.012,rx(HALF))
+    cylinder(mut w,root,ENAMEL,hue,v(0.0,0.0,0.131),0.018,0.083,rx(HALF))
+    for j in 0..5u64 {
+        cylinder(mut w,root,RUBBER,if i==0 { GRAY } else { BLACK },v(0.0,0.0,0.104+0.011*j.to_f32()),0.019,0.005,rx(HALF))
+    }
+    cylinder(mut w,root,RUBBER,BLACK,v(0.0,0.0,0.179),0.012,0.033,rx(HALF))
+    for _ in 0..16u64 { a.cables.push(piece(mut w,a.root,LINE,ENAMEL,hue,zero(),scale(0.01))) }
+}
+
+fn test_panel(mut w: bxr.World,mut a: MeterShell,room: bxr.Entity) {
+    let group=branch(mut w,room)
+    a.root=group
+    let table=rack(mut w,group,v(0.0,0.0,-0.033),0.0,1.493)
+    soft(mut w,table,SATIN,BLACK,v(0.0,1.011,0.0),v(1.485,0.026,0.71))
+    shadow(mut w,group,v(0.0,1.026,0.012),1.48,0.67)
+    meter_case(mut w,mut a)
+    let center=v(0.231,1.428,-0.039)
+    soft(mut w,group,SATIN,BLACK,center,v(0.878,0.657,0.143))
+    soft(mut w,group,ALLOY,GRAY,center.add(v(0.0,0.0,0.044)),v(0.856,0.633,0.094))
+    label(mut w,group,DMM_PANEL,center.add(v(0.0,0.0,0.093)),0.817,0.596)
+    for x in [-0.17f32,0.634] {
+        soft(mut w,group,RUBBER,BLACK,v(x,1.102,-0.036),v(0.081,0.153,0.236))
+        for y in [1.133f32,1.718] {
+            cylinder(mut w,group,MIRROR,STEEL,v(x,y,0.056),0.009,0.005,rx(HALF))
+            box(mut w,group,ROUGH,BLACK,v(x,y,0.059),v(0.009,0.003,0.001),rz(0.54))
+        }
+    }
+    for j in 0..8u64 {
+        let pt=jack_point(j)
+        cylinder(mut w,group,RUBBER,BLACK,pt.add(v(0.0,0.0,-0.042)),0.047,0.038,rx(HALF))
+        cylinder(mut w,group,ENAMEL,jack_color(j),pt.add(v(0.0,0.0,-0.021)),0.037,0.036,rx(HALF))
+        cylinder(mut w,group,MIRROR,BRASS,pt.add(v(0.0,0.0,-0.002)),0.023,0.011,rx(HALF))
+        cylinder(mut w,group,RUBBER,BLACK,pt.add(v(0.0,0.0,0.003)),0.015,0.004,rx(HALF))
+        a.highlights[j]=piece(mut w,group,RING,MARK,AMBER,pt.add(v(0.0,0.0,-0.045)),scale(0.054),rx(HALF))
+    }
+    soft(mut w,group,SATIN,GRAPHITE,v(0.231,1.068,0.216),v(0.736,0.088,0.16))
+    label(mut w,group,DMM_RACK,v(0.231,1.069,0.299),0.71,0.061)
+    for i in 0..2u64 {
+        let c=probe_at(i)
+        for x in [-0.058f32,0.058] {
+            soft(mut w,group,RUBBER,BLACK,c.add(v(x,0.017,-0.027)),v(0.034,0.061,0.084))
+        }
+        probe_model(mut w,mut a,i)
+    }
+}
+
+fn route_wire(mut w: bxr.World,a: MeterShell,i: u64,end: math.Vec3) {
+    // An insulated return lead bows forward of the worktop and hangs
+    // lower when slack. Keep both loops clear of the target rows.
+    let start=socket_at(i).add(v(0.0,0.0,0.062))
+    let sag=clamp(0.91-end.sub(start).length()*0.26,0.582,0.828)
+    let front=0.473+0.049*i.to_f32()
+    let left=start.add(v(0.0,-0.091,0.267))
+    let middle=v(blend(start.x,end.x,0.456),sag,front)
+    let right=v(end.x,blend(sag,end.y,0.315),front+0.053)
+    let prev=start
+    for j in 0..16u64 {
+        let t=(j%8+1).to_f32()/8.0
+        let pt=if j<8 { start.lerp(left,t).lerp(left.lerp(middle,t),t) }
+            else { middle.lerp(right,t).lerp(right.lerp(end,t),t) }
+        let e=a.cables[i*16+j]
+        let delta=pt.sub(prev)
+        w.set_pos(e,pt.lerp(prev,0.5))
+        w.set_rot(e,rot_axis(delta))
+        w.set_scale(e,v(0.0075,delta.length()+0.0031,0.0075))
+        prev=pt
+    }
+}
+
+fn run_meter(mut w: bxr.World,mut a: MeterShell,room: bxr.Entity,s: Shop,t: DmmState,dt: f32) {
+    if s.view!=CIRCUIT {
+        if a.root!=VOID { w.despawn(a.root);a=MeterShell {} }
+        return
+    }
+    if a.root==VOID { test_panel(mut w,mut a,room) }
+    let turn=dial_radian(t.range)
+    a.angle=if option(s,2) { turn } else { towards(a.angle,turn,dt*14.0) }
+    w.set_rot(a.rotary,rz(-a.angle))
+    let pulse=dmm_signal(s,t)
+    let logged=pulse.error==ERR_OK && t.logged!=NO_PART
+    w.set_color(a.lamp,tint(if logged { 0x37fdab } else if pulse.both { AMBER } else { 0x29405d }))
+    for j in 0..8u64 {
+        let live=t.ends[1]==j && !t.moving[1]
+        let low=t.ends[0]==j && !t.moving[0]
+        let glow=j/2==meter_column(t.target) && option(s,0)
+        w.set_shown(a.highlights[j],live || low || glow)
+        w.set_color(a.highlights[j],tint(if live { 0xff2f55 } else if low { 0x77baff } else { 0xebb745 }))
+    }
+    for i in 0..2u64 {
+        let j=t.ends[i]
+        let flying=t.moving[i]
+        let at=if flying { t.tips[i] } else if j<8 { jack_point(j) } else { probe_at(i).add(v(-0.094,0.047,0.0)) }
+        let short=j<8 && j==t.ends[1-i] && !t.moving[1-i]
+        let rotation=if !flying && j>=8 { ry(HALF) }
+            else { ry((if i==0 { -1.0f32 } else { 1.0f32 })*(if short { 0.422f32 } else { 0.118f32 })).mul(rx(0.489)) }
+        let cable=at.add(rotation.mul_vec3(v(0.0,0.0,0.193)))
+        if cable.sub(a.ends[i]).length_sq()>0.0000001 {
+            w.set_pos(a.probes[i],at)
+            w.set_rot(a.probes[i],rotation)
+            route_wire(mut w,a,i,cable)
+            a.ends[i]=cable
+        }
+    }
+}
+
+/// During a drag the probe touches no circuit. A release on a jack uses
+/// PROBE. A cancelled release restores the old endpoint without logging.
+@export("shop_trace")
+pub fn shop_trace(h: u64,lead: u32,mode: u32,x: f32,y: f32,z: f32,dx: f32,dy: f32,dz: f32) {
+    let i=lead.to_u64()
+    if i>=2 { return }
+    let (lease,g)=open(h)
+    if g.game.shop.view==CIRCUIT {
+        let current=mode!=0
+        let was=g.game.stand.dmm.moving[i]
+        if current!=was {
+            g.game.stand.dmm.moving[i]=current
+            g.game.stand.dmm.held=0.0
+            g.game.stand.dmm.logged=NO_PART
+        }
+        if current {
+            let at=v(x,y,z)
+            if mode==1 && dz.abs()>0.01 {
+                at=at.add(v(dx,dy,dz).scale(clamp((0.158-z)/dz,0.0,3.0)))
+            }
+            g.game.stand.dmm.tips[i]=v(clamp(at.x,-0.226,0.665),clamp(at.y,1.097,1.782),clamp(at.z,0.125,0.63))
+        }
+    }
+    close(move lease,move g)
+}

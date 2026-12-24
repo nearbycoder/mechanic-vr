@@ -46,6 +46,16 @@ Version 3 keeps the model, part and fleet dimensions. The importer expands the 7
 
 In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
+## Electrical diagnosis and test values
+
+[Service readings](../game/readings.blood) calculate each component's measurement and its reference interval. Integer status fields use thousandths. The public UI receives a zero measurement until a test, inspection or repair identifies that part. These fields are derived from the vehicle and have no effect on save length.
+
+`METER` selects view 16. [The circuit](../game/circuit.blood) has eight test points. DC mode uses the series resistances of the battery, fuse, harness and fixture. Selecting load adds a test resistor. A break stops current through the entire circuit. At G/H, a closed fixture reports supply voltage for passive loads, a scaled test signal for an inverter, or the calibrated output from the selected voltage source. In the two resistance modes the contactors open, isolating each pair. Only the correct pair and range with a stable reading may `RECORD` a test. A repeated reading of a known component does not increment the test count.
+
+`LOAD_BANK` chooses a component. `RANGE` sets DC, load, ohms or continuity. `PROBE` clips one lead to a terminal. `UNCLIP` releases either or both. The host sends `shop_trace` while moving either lead. Both can be in flight. Releasing off the board or losing tracking restores that lead’s previous connection. Direct contacts and rays share [the panel geometry](../game/multimeter.blood). Probe IDs 229–236 select the terminals, 237–238 select the leads and 239–242 turn the dial.
+
+Meter words 130–134 identify range, black and red terminals, target and accessory. Words 135–144 describe the signed measured value, connection, paired component, settled fraction, overload, loaded supply, recorded component, validation result, failure and expected range. Words 145–155 describe the reference interval, current, next lead, continuity, target terminals, moving probes and component availability. Results are formatted by [the meter face](../web/circuit.js).
+
 ## Closed-loop fluid service
 
 [Fluid rules](../game/fluids.blood) calculate a capacity for each fitted reservoir and move fluid in time steps of at most 1/120 second. Outflow varies with valve opening and the square root of the remaining head. A moving jug must clear its lip angle before it pours. Fluid grade changes the rate. A mixed charge requires a flush. Leaving the fill band resets the pump count. [Dispenser geometry](../game/dispenser.blood) and [the instrument](../web/transfer.js) use this same state.

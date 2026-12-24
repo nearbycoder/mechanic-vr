@@ -2,6 +2,7 @@ import { byId, narrow } from './display.js';
 import { label, parts, keys, leads, signal, sockets, binName } from './jobs.js';
 import { clamp } from './graphics.js';
 import { dispenserAction } from './transfer.js';
+import { probeAction } from './circuit.js';
 
 export class FlatInput {
   constructor(app, display, director, unlock) {
@@ -122,7 +123,9 @@ export class FlatInput {
       moved: false,
       work: false,
     };
-    if (this.a.s.view === 15 && !this.drag.pan && dispenserAction(hit.bolt)) {
+    if (this.a.s.view === 16 && !this.drag.pan && probeAction(hit.bolt)) {
+      this.drag.work = this.a.stageInput(hit, 'pointer');
+    } else if (this.a.s.view === 15 && !this.drag.pan && dispenserAction(hit.bolt)) {
       this.drag.work = this.a.stageInput(hit, 'pointer');
     } else if (this.a.s.view === 14 && hit.bolt === 221 && !this.drag.pan) {
       this.drag.wheel = true;
@@ -167,6 +170,12 @@ export class FlatInput {
         totalY = y - g.startY;
       if (Math.hypot(totalX, totalY) > 4) g.moved = true;
       if (g.work) {
+        if (this.a.s.view === 16)
+          return this.a.probes.move(
+            'pointer',
+            this.cam.eye,
+            this.cam.aim((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
+          );
         if (this.a.s.view === 15) return this.a.fluid.move(this.hit(x, y), 'pointer');
         if (this.a.sweep) return this.a.brush(this.hit(x, y), 'pointer');
         if (this.a.cable) {
@@ -195,6 +204,7 @@ export class FlatInput {
       hover.hidden = hit.part >= parts.length && hit.bolt !== 221;
       if (!hover.hidden) {
         hover.textContent =
+          probeAction(hit.bolt) ||
           dispenserAction(hit.bolt) ||
           (hit.bolt === 221
             ? 'Drag to turn the shaft'
@@ -225,7 +235,12 @@ export class FlatInput {
     this.pinch = 0;
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
-    if (d.work) this.a.release('pointer', abort, this.a.cable ? this.hit(e.clientX, e.clientY) : null);
+    if (d.work)
+      this.a.release(
+        'pointer',
+        abort,
+        this.a.cable || this.a.probes.held.has('pointer') ? this.hit(e.clientX, e.clientY) : null,
+      );
     else if (!d.moved && !d.pan && !abort && !d.wheel && this.a.s.view !== 6) this.a.stageInput(d.hit, 'tap');
     if (this.a.stroke?.source === 'tap') this.a.release('tap');
     this.drag = null;

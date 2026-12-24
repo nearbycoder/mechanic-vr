@@ -47,6 +47,8 @@ import {
   stateOf,
   complaint,
   reading,
+  instrument,
+  problems,
   viewFor,
   describeLock,
   binName,
@@ -55,6 +57,7 @@ import {
 } from './jobs.js';
 import { pointFor, rigReadout } from './instruments.js';
 import { grades, transferReadout, litres } from './transfer.js';
+import { jacks, ranges, probeName, meterReadout, meterGuidance, circuitParts } from './circuit.js';
 
 export const tabs = [
   ['service', 'work', 'Work order'],
@@ -74,6 +77,7 @@ export const getTab = (page) =>
     stock: 'catalog',
     gear: 'tools',
     rig: 'tools',
+    circuit: 'tools',
     transfer: 'catalog',
     paint: 'build',
     dyno: 'service',
@@ -378,6 +382,7 @@ function workRows(a, manual = false) {
       ),
     );
   if (test) {
+    if (part.test === toolId.meter) rows.push(btn('Trace with probes', 'meter:' + p, 'diag', 'Multimeter'));
     const testPoint = pointFor(s, p);
     if (testPoint) rows.push(btn('Powertrain stand', 'rig:' + testPoint.join(':'), 'motor', 'Cutaway'));
     rows.push(link('View test procedure', 'page:method', 'help'));
@@ -395,6 +400,72 @@ function workRows(a, manual = false) {
   )
     rows.push(note(reading(s), 'warn'));
   return rows;
+}
+
+function circuitScreen(a) {
+  const { s, sim } = a;
+  const m = sim.meter;
+  const data = meterReadout(m);
+  const { text, spec } = meterGuidance(m);
+  const banks = circuitParts(s),
+    count = banks.length,
+    at = banks.indexOf(m[133]);
+  const selected = a.probes.select;
+  const mate = m[131 + selected];
+  const name = label(s, m[133]);
+  const logged = data.recording;
+  const fill = logged ? m[141] : m[133];
+  const help = !m[154]
+    ? 'Refit the missing component and secure every fastener to get a reading.'
+    : problems[m[142]]?.[0] === 'FEED'
+      ? 'The supply is low. Test A/B, C/D and E/F first.'
+      : guided(s)
+        ? text
+        : 'The top row is A, C, E, G. The lower row is B, D, F, H. Read the circuit before recording a result.';
+  return card(
+    'Test panel   /   ' + s.car.name,
+    'Multimeter',
+    [
+      meter('rig'),
+      control('Circuit', name, 'bank:' + banks[(at + count - 1) % count], 'bank:' + banks[(at + 1) % count]),
+      tokens(ranges.map((text, i) => ({ text, cmd: 'range:' + i, selected: m[130] === i }))),
+      logged
+        ? primary('Inspect ' + label(s, fill), 'part:' + fill, 'parts')
+        : data.ready
+          ? primary('Log ' + label(s, m[137]), 'record', 'check')
+          : note(help),
+      tokens(
+        ['Black · COM', 'Red · VΩ'].map((text, i) => ({
+          text: text + '   ' + probeName(m[131 + i]),
+          cmd: 'probe:' + i,
+          selected: selected === i,
+        })),
+      ),
+      ...[0, 1].map((row) =>
+        tokens(
+          [0, 2, 4, 6].map((i) => ({
+            text: jacks[row + i]+(m[131]===row+i?' −':'')+(m[132]===row+i?' +':''),
+            cmd: 'jack:' + (row + i),
+            selected: mate === row + i,
+          })),
+        ),
+      ),
+      row('Reference', spec),
+      logged && row('Result', m[143] ? 'Fault confirmed' : 'Within limits', m[143] ? 'warn' : 'ok'),
+      m[130] === 1 && data.settled && row('Test load', m[147].toFixed(2) + ' A'),
+      btn('Return probes to rack', 'unclip', 'rotate'),
+      note(
+        'Drag each probe to a jack, or choose a lead and a letter. Test the battery at A/B. C/D is the fuse and E/F is the harness. G/H follows the selected accessory.',
+      ),
+      note(
+        'DC V shows supply voltage. Load closes a test resistor so you can measure a voltage drop. Ω isolates each component. Beep confirms continuity below 0.5 Ω. OL means the circuit is open or outside the meter range.',
+      ),
+      !logged && btn('Show ' + name, 'part:' + fill, 'focus'),
+      btn('Return to work order', 'page:service', 'next'),
+    ],
+    a.probes.returnTo,
+    'diag',
+  );
 }
 
 function fluidScreen(a) {
@@ -616,6 +687,7 @@ export function screen(a) {
   }
   if (page === 'rig' && s.active && s.view === 14) return rigScreen(a);
   if (page === 'transfer' && s.active && s.view === 15) return fluidScreen(a);
+  if (page === 'circuit' && s.active && s.view === 16) return circuitScreen(a);
   if (page === 'service' && s.active) {
     return card(head(s), nextTitle(s), [
       s.mode === 4 && bar('Time left', 1 - s.seconds / s.limit, duration(s.limit - s.seconds), 'time'),
@@ -627,6 +699,7 @@ export function screen(a) {
         bar('Condition', s.condition / 100, s.condition + '%'),
       ...workRows(a),
       s.mode === 3 && btn('Powertrain stand', 'rig:0', 'motor', 'Inspect'),
+      s.mode === 3 && btn('Circuit tester', 'meter', 'diag', 'Probe'),
       s.mode !== 1 && link('Order details', 'page:report', 'work'),
     ]);
   }
@@ -657,11 +730,15 @@ export function screen(a) {
       [
         cue(label(s)),
         note(tools[p.test].help),
+        s.unitKind !== 0 && row(instrument(s).title, instrument(s).spec),
+        p.test === toolId.meter && btn('Trace with probes', 'meter:' + p.id, 'diag', 'Multimeter'),
         note(
           p.test === toolId.meter
-            ? 'Inspect the supply and return. Look for low battery voltage or an open circuit.'
+            ? 'Compare the indicated voltage or resistance to the reference range. Check the feed under load if the signal is low.'
             : p.test === toolId.gauge
-              ? 'Compare cylinder pressure with the rest of the bank. The gauge will flag a weak cylinder.'
+              ? 'Compare the measured ' +
+                instrument(s).title.toLowerCase() +
+                ' with the reference limits. Use the stand for a bank comparison.'
               : 'Inspect the surface for wear, corrosion, leaks or play. Parts below 55% condition need service.',
         ),
         p.clue && note('Typical symptom — ' + p.clue),
@@ -682,6 +759,10 @@ export function screen(a) {
         d.known === 1 && note(reading(s), bad(d) ? 'warn' : 'ok'),
         ...workRows(a, true),
         title('Service options'),
+        s.unitKind !== 0 && row(instrument(s).title, instrument(s).spec),
+        p.test === toolId.meter &&
+          s.manualStep !== 'TEST' &&
+          btn('Trace with probes', 'meter:' + p.id, 'diag', 'Multimeter'),
         pointFor(s, p.id) &&
           s.manualStep !== 'TEST' &&
           btn('Powertrain stand', 'rig:' + pointFor(s, p.id).join(':'), 'motor', 'Cutaway'),
@@ -781,6 +862,7 @@ export function screen(a) {
           : s.tool !== 0 && btn('Inspect tool in 3D', 'view:10', 'rotate'),
         btn('Operate lift', 'page:lift', 'lift', 'Level ' + s.lift),
         btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
+        btn('Circuit tester', 'meter', 'diag', 'Multimeter'),
         title('Available tools', free ? 'All unlocked' : 'Bay 01'),
         ...tools.map((t) =>
           btn(

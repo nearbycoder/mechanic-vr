@@ -210,6 +210,11 @@ fn material_stock(mut w: bxr.World) {
         flags:bxr.abi.MATF_BLEND|bxr.abi.MATF_NO_DEPTH_WRITE|bxr.abi.MATF_TWO_SIDED,params:math.Vec4.new(0.0,0.0,0.0,6.0) })
     let _=w.material(decal(44,1.0,0))
     let _=w.material(decal(45,1.0,0))
+    assert w.material_count()==DMM_LCD
+    let _=w.material(decal(46,1.0,0))
+    let _=w.material(decal(47,1.0,0))
+    let _=w.material(decal(48,1.0,0))
+    let _=w.material(decal(49,1.0,0))
 }
 
 fn root(mut w: bxr.World) -> bxr.Entity { w.spawn(mesh(EMPTY),mat(ROUGH),zero()) }

@@ -1,0 +1,176 @@
+/// Eight labeled test points on a protected low-voltage breakout panel.
+/// A/B are the battery, C/D the fuse, E/F the harness and G/H a switchable
+/// accessory. DC follows the series path. Ohms opens all four contactors.
+namespace mechanic
+
+const CIRCUIT: u64=16
+const DC: u64=0
+const LOADED: u64=1
+const OHMS: u64=2
+const BEEPER: u64=3
+const SETTLE: f32=0.34
+const JACK: u64=229
+const PROBE_RACK: u64=237
+const RANGE_DIAL: u64=239
+
+struct DmmState {
+    target: u64=P_BATTERY
+    load: u64=P_STARTER
+    range: u64=DC
+    ends: [u64;2]=[NO_PART;2]
+    moving: [bool;2]=[false;2]
+    tips: [math.Vec3;2]=[math.Vec3.ZERO;2]
+    held: f32=0.0
+    logged: u64=NO_PART
+    pick: u64=0
+}
+struct TestSignal {
+    value: f32=0.0
+    part: u64=NO_PART
+    error: u64=ERR_PROBES
+    both: bool=false
+    overload: bool=false
+    power: bool=false
+    amps: f32=0.0
+}
+
+fn column_part(t: DmmState,col: u64) -> u64 {
+    if col==0 { P_BATTERY } else if col==1 { P_FUSE } else if col==2 { P_WIRING } else { t.load }
+}
+fn meter_column(part: u64) -> u64 { if part<=P_WIRING { part-P_BATTERY } else { 3 } }
+fn meter_range(part: u64) -> u64 {
+    if part==P_BATTERY { return DC }
+    if part==P_ALTERNATOR || part==P_INVERTER || part==P_CELLS { LOADED } else { OHMS }
+}
+
+fn dmm_signal(s: Shop,t: DmmState) -> TestSignal {
+    let r=TestSignal {}
+    let minus=t.ends[0]
+    let plus=t.ends[1]
+    if minus>=8 || plus>=8 || t.moving[0] || t.moving[1] { return r }
+    r.both=true
+    let col=minus/2
+    let p=column_part(t,col)
+    let paired=col==plus/2 && minus!=plus
+    let stable=t.held>=SETTLE
+    if paired { r.part=p }
+    let ok=paired && in_position(s,p)
+    let requested=meter_range(p)
+    let code=if !paired { ERR_RANGE } else if !ok { ERR_OPEN } else { ERR_OK }
+    if t.range>=OHMS {
+        // Cross-circuit probing gives overload with the contactors open.
+        let passive=ok && requested==OHMS
+        let ohm=if plus==minus { 0.0f32 } else if passive { electric_value(s,p).value } else { OPEN_LINE }
+        r.value=ohm
+        r.overload=ohm>=OPEN_LINE
+        if stable { r.error=if code!=ERR_OK { code } else if !passive { ERR_RANGE } else { ERR_OK } }
+        return r
+    }
+
+    let battery=if in_position(s,P_BATTERY) { electric_value(s,P_BATTERY).value } else { 0.0f32 }
+    let fuse=if in_position(s,P_FUSE) { electric_value(s,P_FUSE).value } else { OPEN_LINE }
+    let cable=if in_position(s,P_WIRING) { electric_value(s,P_WIRING).value } else { OPEN_LINE }
+    let internal=if s.parts[P_BATTERY].health<BAD { 0.285f32 } else { 0.025f32 }
+    let load=if t.range==LOADED { 1.34f32 } else { 50000.0f32 }
+    // A broken series path carries no current. Do not apply half voltage
+    // downstream when two series elements are simultaneously open.
+    let broken=fuse>=OPEN_LINE || cable>=OPEN_LINE
+    let current=if broken { 0.0f32 } else { battery/(internal+fuse+cable+load) }
+    let source=battery-current*internal
+    let afterFuse=if fuse>=OPEN_LINE { 0.0f32 } else { source-current*fuse }
+    let supply=if broken { 0.0f32 } else { maxf(0.0,afterFuse-current*cable) }
+    let active=t.range==LOADED && supply>=10.5
+    // The last pair is the output of a sealed transducer for voltage
+    // channels, or the incoming supply at a passive load.
+    let output=if meter_range(t.load)==LOADED {
+        if active && in_position(s,t.load) { electric_value(s,t.load).value } else { 0.0f32 }
+    } else { supply }
+    let volts=[source,0.0,source,afterFuse,afterFuse,supply,output,0.0]
+    r.value=volts[plus]-volts[minus]
+    r.power=active
+    r.amps=current
+    if !stable { return r }
+    if code==ERR_OK {
+        if requested==LOADED && t.range==LOADED {
+            if !active { code=ERR_FEED }
+        } else if requested!=t.range { code=ERR_RANGE }
+    }
+    r.error=code
+    r
+}
+
+fn set_bank(s: Shop,mut t: DmmState,part: u64) -> u64 {
+    if part>=PARTS || PART_TEST[part]!=T_METER || !fitted(s.vehicle,part) { return ERR_MISSING }
+    t.target=part
+    if meter_column(part)==3 { t.load=part }
+    t.held=0.0;t.logged=NO_PART
+    ERR_OK
+}
+
+fn multimeter(mut s: Shop,mut r: Stand,op: u64,a: u64,b: u64) -> u64 {
+    if op==DO_METER {
+        let t=DmmState {load:if CAR_CYL[s.vehicle]==0 { P_PORT } else { P_STARTER }}
+        let result=set_bank(s,mut t,a)
+        if result!=ERR_OK { return result }
+        s.view=CIRCUIT;s.focus=0;s.bench=0;s.tool=T_METER
+        r=Stand { dmm:t }
+        return ERR_OK
+    }
+    if s.view!=CIRCUIT { return ERR_INVALID }
+    if op==DO_LOAD_BANK { return set_bank(s,mut r.dmm,a) }
+    if op==DO_RECORD {
+        let signal=dmm_signal(s,r.dmm)
+        if signal.error!=ERR_OK { return signal.error }
+        let p=signal.part
+        let e=diagnose(mut s,p)
+        if e!=ERR_OK { return e }
+        r.dmm.logged=p
+        return ERR_OK
+    }
+    if op==DO_RANGE && a<=BEEPER { r.dmm.range=a }
+    else if op==DO_PROBE && a<2 && b<8 {
+        r.dmm.ends[a]=b;r.dmm.moving[a]=false;r.dmm.pick=1-a
+        let other=r.dmm.ends[1-a]
+        if other!=b && b/2==other/2 && !r.dmm.moving[1-a] {
+            r.dmm.target=column_part(r.dmm,b/2)
+        }
+    } else if op==DO_UNCLIP && a<=2 {
+        for i in 0..2u64 {
+            if i==a || a==2 { r.dmm.ends[i]=NO_PART;r.dmm.moving[i]=false }
+        }
+        r.dmm.pick=if a<2 { a } else { 0 }
+    } else { return ERR_INVALID }
+    r.dmm.held=0.0;r.dmm.logged=NO_PART
+    ERR_OK
+}
+fn steady_meter(mut s: Shop,mut t: DmmState,dt: f32) {
+    if t.ends[0]>=8 || t.ends[1]>=8 || t.moving[0] || t.moving[1] { t.held=0.0;return }
+    if t.held<SETTLE {
+        t.held=minf(SETTLE,t.held+dt)
+        if t.held==SETTLE { s.serial+=1 }
+    }
+}
+
+fn dmm_meter(s: Shop,t: DmmState,mut d: [f32]) {
+    let pulse=dmm_signal(s,t)
+    let spec=electric_value(s,t.target)
+    let recorded=t.logged!=NO_PART && pulse.error==ERR_OK
+    d[130]=t.range.to_f32();d[131]=t.ends[0].to_f32();d[132]=t.ends[1].to_f32()
+    d[133]=t.target.to_f32();d[134]=t.load.to_f32()
+    d[135]=if pulse.overload { 0.0 } else { pulse.value }
+    d[136]=if pulse.both { 1.0 } else { 0.0 }
+    d[137]=pulse.part.to_f32();d[138]=t.held/SETTLE
+    d[139]=if pulse.overload { 1.0 } else { 0.0 }
+    d[140]=if pulse.power { 1.0 } else { 0.0 }
+    d[141]=if recorded { t.logged.to_f32() } else { NO_PART.to_f32() }
+    d[142]=pulse.error.to_f32()
+    d[143]=if recorded && s.parts[t.logged].health<BAD { 1.0 } else { 0.0 }
+    d[144]=meter_range(t.target).to_f32();d[145]=spec.lo;d[146]=spec.hi
+    d[147]=pulse.amps
+    d[148]=t.pick.to_f32()
+    d[149]=if t.range==BEEPER && pulse.both && pulse.value<0.5 && t.held==SETTLE { 1.0 } else { 0.0 }
+    d[150]=(meter_column(t.target)*2).to_f32();d[151]=d[150]+1.0
+    d[152]=if t.moving[0] { 1.0 } else { 0.0 };d[153]=if t.moving[1] { 1.0 } else { 0.0 }
+    d[154]=if in_position(s,t.target) { 1.0 } else { 0.0 }
+    d[155]=if pulse.part!=NO_PART && s.parts[pulse.part].known==1 { 1.0 } else { 0.0 }
+}

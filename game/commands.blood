@@ -2,7 +2,7 @@
 /// service tablet, keyboard shortcuts and automated players.
 namespace mechanic
 
-fn instrument_bay(s: Shop) -> bool { s.view==CUTAWAY || s.view==FLUID_BAY }
+fn instrument_bay(s: Shop) -> bool { s.view==CUTAWAY || s.view==FLUID_BAY || s.view==CIRCUIT }
 
 fn equip(mut s: Shop, p: u64, step: u64) {
     s.tool=tool_for(s,p,step)
@@ -82,6 +82,9 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
     }
     if op==DO_DYNO || op==DO_DRIVE { return begin_test(mut s,mut r,if op==DO_DYNO { DYNO } else { TRACK },a) }
     if s.view==DYNO || s.view==TRACK { return ERR_UNDER }
+    if op==DO_METER || op==DO_LOAD_BANK || op==DO_RANGE || op==DO_PROBE || op==DO_RECORD || op==DO_UNCLIP {
+        return multimeter(mut s,mut r,op,a,b)
+    }
     if op==DO_TRANSFER || op==DO_VALVE || op==DO_CARTRIDGE || op==DO_BLEED || op==DO_CLOSE_LINE {
         return control_fluid(mut s,mut r,op,a,b)
     }
@@ -135,7 +138,7 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
 
 fn valid(s: Shop) -> bool {
     if s.vehicle>=MODELS || s.selected>=PARTS || s.mode>PERSONAL || s.active>1 || s.lift>3 || s.tool>=TOOLS ||
-       s.view>FLUID_BAY || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
+       s.view>CIRCUIT || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
        s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
        s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
        (s.target!=NO_PART && s.target>=PARTS) || !valid_offer(s.mode,s.offer) { return false }

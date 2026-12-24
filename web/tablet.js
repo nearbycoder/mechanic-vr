@@ -1,8 +1,7 @@
 import { texture, clamp } from './graphics.js';
 import { tabs, getTab } from './screens.js';
 import { money, tools, serviceLabel } from './jobs.js';
-import { rigReadout } from './instruments.js';
-import { transferReadout } from './transfer.js';
+import { benchReadout } from './bench.js';
 
 const W = 720,
   H = 802;
@@ -197,8 +196,7 @@ export class Tablet {
     } else if (i.kind === 'meter') {
       const m = this.a.sim.meter;
       if (i.type === 'rig') {
-        const { primary, secondary, status, color, result, tone, level } =
-          this.a.s.view === 15 ? transferReadout(m) : rigReadout(m);
+        const { primary, secondary, status, color, result, tone, level } = benchReadout(this.a);
         this.line(primary, 27, y + 24, font(27), tone, 325);
         this.line(secondary, right, y + 24, font(25), text, 290, 'right');
         this.box(26, y + 50, w, 9, line);
@@ -258,7 +256,7 @@ export class Tablet {
   draw(now) {
     const { a } = this,
       { s, model } = a;
-    const live = s.view === 6 || s.view === 7 || s.view === 14 || s.view === 15 || a.stroke;
+    const live = s.view === 6 || s.view === 7 || s.view >= 14 || a.stroke;
     if (
       !this.changed &&
       this.lastRevision === a.revision &&

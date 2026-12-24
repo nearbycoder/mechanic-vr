@@ -30,6 +30,7 @@ import {
   serviceLabel,
 } from './jobs.js';
 import { FluidControls } from './fluid-controls.js';
+import { Probes } from './probes.js';
 
 const taskSteps = {
   SCAN: 'SCAN',
@@ -75,6 +76,7 @@ export class Workshop {
     this.s = sim.s;
     this.hooks = hooks;
     this.fluid = new FluidControls(this);
+    this.probes = new Probes(this);
     this.saves = new Saves(sim, (msg) => this.message(msg, 'error'));
     this.page = 'service';
     this.resume = 'service';
@@ -263,6 +265,7 @@ export class Workshop {
     if (this.cable) this.release(this.cable, true);
     if (this.s.view === 14 && page !== 'rig') this.leaveRig();
     if (this.s.view === 15 && page !== 'transfer') this.fluid.leave();
+    if (this.s.view === 16 && page !== 'circuit') this.probes.leave();
     if (this.page === 'surface' && page !== 'surface') {
       this.sweep = null;
       if (this.s.view === 13) this.view(0);
@@ -349,6 +352,7 @@ export class Workshop {
     if (step === 'TEST' && view === 0) this.aim('part', 0.26);
   }
   select(id) {
+    if (this.s.view === 16) this.probes.leave();
     if (this.s.view === 15) this.fluid.leave();
     if (this.s.view === 14) this.leaveRig();
     if (!this.run('SELECT', id)) return;
@@ -463,6 +467,7 @@ export class Workshop {
     if (delta) w.delta = delta;
   }
   release(source, abort = false, hit = null) {
+    if (this.probes.held.has(source)) return this.probes.release(source, abort, hit);
     if (this.fluid.grip?.source === source) return this.fluid.release(source);
     if (this.sweep?.source === source) {
       this.sweep = null;
@@ -502,6 +507,7 @@ export class Workshop {
     this.stroke.length = Math.min(this.stroke.length, workTime[this.stroke.step]);
   }
   cancelStroke() {
+    this.probes.reset();
     if (this.fluid.grip) this.fluid.release(this.fluid.grip.source);
     this.sweep = null;
     if (this.cable) this.release(this.cable, true);
@@ -568,6 +574,7 @@ export class Workshop {
     const { s } = this;
     if (this.preview) return false;
     if (s.view === 15) return this.fluid.acquire(hit, source);
+    if (s.view === 16) return this.probes.down(hit, source);
     if (s.view === 14) {
       if (bolt >= 200 && bolt < 212) this.act('channel:' + (bolt - 200));
       if (bolt === 221) this.handwheel(part);
@@ -699,6 +706,7 @@ export class Workshop {
   feedback() {
     const m = this.sim.meter;
     if (this.s.view === 15) return this.fluid.update();
+    if (this.s.view === 16) return this.probes.update();
     if (this.s.view === 14) {
       if (this.sampling && !m[142]) {
         this.sampling = false;
@@ -718,7 +726,8 @@ export class Workshop {
       }
       return;
     }
-    if (this.page === 'rig' || this.page === 'transfer') {
+    if (['rig', 'transfer', 'circuit'].includes(this.page)) {
+      this.probes.reset();
       this.sampling = false;
       this.indexing = false;
       this.go('service');
@@ -823,7 +832,16 @@ export class Workshop {
     if (this.page === 'surface' && ['focus', 'center', 'view'].includes(op)) this.go(this.resume);
     if (this.page === 'transfer' && ['focus', 'center', 'view'].includes(op)) this.go(this.fluid.wayBack);
     if (this.page === 'rig' && ['focus', 'center', 'view'].includes(op)) this.go(this.rigReturn);
+    if (this.page === 'circuit' && ['focus', 'center', 'view'].includes(op)) this.go(this.probes.returnTo);
     switch (op) {
+      case 'meter':
+      case 'bank':
+      case 'record':
+      case 'range':
+      case 'probe':
+      case 'jack':
+      case 'unclip':
+        return this.probes.action(op, k);
       case 'transfer':
       case 'flow':
       case 'bottle':
