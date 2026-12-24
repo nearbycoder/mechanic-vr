@@ -14,11 +14,14 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | `npm run test:bench` | Physical coolant change, cylinder and gear checks, bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
 | `npm run test:drive` | Use the visible lane indicator and keyboard controls to get a clean time, check the save after reload and drive a motorcycle using multitouch in both orientations. |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
-| `npm run test:xr` | Three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Check bodywork, the physical throttle, two-handed steering, braking and tabletop recall. Exit back to flat mode. |
+| `npm run test:hands` | A robot in an emulated headset plays the complete first lesson with controllers and again with tracked hands, then a fuse, wiring, spark plug, exhaust, tire, brake, traction and chain job. It follows only the instructor's marker, so a wrong or unreachable marker fails. Also walking, solid objects, the cart, height and reach. |
+| `npm run test:xr` | The older laser and tablet controls, in three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Check bodywork, the physical throttle, two-handed steering, braking and tabletop recall. Exit back to flat mode. |
 | `npm run test:offline` | Load a ticket, disconnect the browser context, reopen and continue |
 | `npm run test:all` | Node and all browser suites in sequence |
 | `npm run test:native` | 300 stereo frames in native code and Wasm with identical output and mesh checksums on the build host |
 | `npm run test:android` | Native comparison followed by Android aarch64 builds using `ANDROID_NDK_HOME` |
+
+`node tests/hands.mjs tire` runs one hands scenario, and `PAGES=1` runs them one at a time on a small machine.
 
 The browser runner starts a temporary loopback server for the test and closes it afterwards. It uses an installed Chrome or Chromium executable, configurable with `CHROME_PATH`. Software WebGL is the portable default. If you have a working Vulkan driver on Linux, try `CHROME_GPU=vulkan npm run test:all`. The automated XR tests are input emulations. Follow the [device checklist](xr.md) on real hardware.
 

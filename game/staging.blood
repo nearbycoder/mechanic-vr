@@ -30,6 +30,16 @@ struct Stage {
     leadEnd: math.Vec3=math.Vec3.ZERO
     duration: f32=0.0
     left: f32=0.0
+    // Hands-first play. The held tool and the parts mat belong to the player,
+    // so they survive a change of selection, station or work order.
+    hands: bool=false
+    tool: u64=0
+    mat: math.Vec3=math.Vec3.ZERO
+    lidHeld: bool=false
+    lid: f32=0.0
+    fall: f32=0.0
+    fall_pos: math.Vec3=math.Vec3.ZERO
+    fall_rot: math.Quat=math.Quat.IDENTITY
 }
 
 fn locate(c: Automobile,local: math.Vec3) -> math.Vec3 {
@@ -139,7 +149,7 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     if inspect==T_HOIST { place_machine(mut w,bay.hoist,v(0.0,1.035,0.0),-0.791,0.324) }
     else if hoist { place_machine(mut w,bay.hoist,v(0.0,g.car.elevation,profile(s.vehicle).power+(if rear { -0.755 } else { 0.755 })),if rear { 0.0 } else { HALF*2.0 },1.0) }
     else { place_machine(mut w,bay.hoist,v(-4.461,0.0,-1.71),0.59,1.0) }
-    let desk=if s.view==10 { v(0.0,0.0,0.0) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
+    let desk=if s.view==10 { v(0.0,0.0,0.0) } else if g.stage.hands { v(DESK_X,0.0,DESK_Z) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
     w.set_pos(bay.bench,desk)
     w.set_shown(bay.bench,s.view!=SURFACE && !instrument_bay(s) && !wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
 }
@@ -167,10 +177,11 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
     let insta=reset || option(s,2)
     let previous=c.hood
     let before=c.explode
-    c.hood=if insta { hoodGoal } else { towards(c.hood,hoodGoal,dt*2.81) }
+    c.hood=if j.lidHeld { towards(c.hood,if open { 1.0-j.lid } else { j.lid },dt*3.4) }
+        else if insta { hoodGoal } else { towards(c.hood,hoodGoal,dt*(if j.hands { 1.37 } else { 2.81 })) }
     c.explode=if insta { spreadGoal } else { towards(c.explode,spreadGoal,dt*2.1) }
     let sweep=smooth(c.explode)
-    let move_all=dirty || before!=c.explode || previous!=c.hood || j.holding
+    let move_all=dirty || before!=c.explode || previous!=c.hood || j.holding || j.fall>0.0
     let benchRot=c.facing.conjugate().mul(ry(j.swivel)).mul(rx(j.tilt))
     let station=wheel_station(s)
     let bolts_visible=highlight && s.view!=5 && p0<P_RAIL && s.tool!=T_SCANNER && s.tool!=T_LIFT && s.tool!=T_DYNO
@@ -223,7 +234,9 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
         if m.motion>0.0 {
             let t=smooth(m.motion)
             let radius=if is_rim(p) { b.tire } else { m.size }
-            let factor=clamp(0.257/radius,0.31,3.04)/c.small
+            // In the hand a part keeps its real size. Only a casting too big to
+            // lift is scaled to the mat.
+            let factor=(if j.hands && s.view!=5 { clamp(0.171/radius,0.2,1.0) } else { clamp(0.257/radius,0.31,3.04) })/c.small
             mag=blend(1.0,factor,t)
             let to=local_at(c,c.desk)
             pos=pos.lerp(to,t).add(m.normal.scale(sn(t*HALF*2.0)*0.336)).add(v(0.0,sn(t*HALF*2.0)*0.178,0.0))
@@ -232,6 +245,10 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
         if drag {
             pos=local_at(c,j.grip.add(j.offset))
             q=c.facing.conjugate().mul(j.spin)
+        } else if j.fall>0.0 && p==j.part {
+            let t=smooth(1.0-j.fall)
+            pos=local_at(c,j.fall_pos).lerp(pos,t)
+            q=c.facing.conjugate().mul(j.fall_rot).nlerp(q,t)
         }
         if together {
             let rim=c.parts[p-1]
@@ -271,13 +288,14 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
     let spin=if in_seat(s,j.visor) { HALF*2.0 } else if road { HALF*2.0-r.lateral*0.019 } else if testing { 0.0 } else { j.angle }
     let size=if table { COURSE_SCALE } else if testing { 1.0f32 } else { j.ratio }
     let pos=if table { v(r.side*size,COURSE_Y,COURSE_Z) } else if testing { v(0.0,c.elevation,0.0) } else { j.center.add(v(0.0,c.elevation*size,0.0)) }
-    let moved=c.origin!=pos || c.turn!=spin || size!=c.small
+    let bench=if j.hands && s.view!=5 { j.mat } else { v(DESK_X,1.294,DESK_Z) }
+    let moved=c.origin!=pos || c.turn!=spin || size!=c.small || (j.hands && !j.bench && c.desk!=bench)
     if dirty || moved {
         c.turn=spin
         c.facing=ry(spin)
         c.small=size
         c.origin=pos
-        c.desk=v(DESK_X,1.294,DESK_Z)
+        c.desk=bench
         if j.bench { c.desk=j.grip }
         w.set_pos(c.base,pos)
         w.set_rot(c.base,c.facing)

@@ -37,6 +37,9 @@ struct Pilot {
     height: f32=1.27
     at: math.Vec3=math.Vec3.ZERO
     closed: bool=false
+    cell: Workcell=Workcell {}
+    coach: Coach=Coach {}
+    arriving: bool=false
 }
 
 fn build_visor(mut w: bxr.World) -> Pilot {
@@ -62,14 +65,18 @@ fn build_visor(mut w: bxr.World) -> Pilot {
         let side=if i==0 { -1.0f32 } else { 1.0f32 }
         pilot.gloves[i]=make_glove(mut w,group,side)
     }
+    pilot.cell=build_workcell(mut w,group)
+    pilot.coach=build_coach(mut w,group)
     w.set_shown(group,false)
     pilot
 }
 
 fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
     let seat=in_seat(s,true)
+    let shown=p.seen
     let side=if option(s,5) || seat { 1.0f32 } else { -1.0f32 }
     let depth=if seat { clamp(0.478*100.0/s.reach.to_f32(),0.38,0.51) }
+        else if work_view(s) && p.cell.on { 0.585f32 }
         else { clamp(0.815*100.0/s.reach.to_f32(),0.51,1.19) }
     let body=ry(bxr.input.heading(f.head))
     // Place the tablet over the centre console, clear of the instruments.
@@ -81,7 +88,7 @@ fn dock(mut p: Pilot,f: bxr.input.Frame,s: Shop) {
     let at=f.head.pos.add(body.mul_vec3(offset))
     let rot=body.mul(ry(if seat { -0.82 } else { -0.468*side })).mul(rx(-0.146))
     p.anchor=f.rig.to_room(bxr.input.Pose { pos:at,rot })
-    p.seen=true;p.pinned=false;p.hold=NO_PART
+    p.seen=shown || !p.cell.on;p.pinned=false;p.hold=NO_PART
 }
 
 fn screen_hit(at: bxr.input.Pose,ray: bxr.input.Pose) -> math.Vec3 {
@@ -165,7 +172,7 @@ fn point_beam(mut w: bxr.World,p: Pilot,a: bxr.interact.Actor,h: u64,length: f32
 fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobile,where: u64) {
     let at=v(0.0,0.0,4.342)
     let yaw=0.0f32
-    let targetY=if s.height>0 { 0.92+s.height.to_f32()*0.009 } else { 1.365f32 }
+    let targetY=if s.height>0 && !p.cell.on { 0.92+s.height.to_f32()*0.009 } else { 1.365f32 }
     let b=profile(s.vehicle)
     if where==1 {
         at=v(0.0,0.0,if b.mid { -b.long-0.213 } else { b.long+0.204 })
@@ -213,6 +220,8 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         else if in_seat(s,true) { at=driver_position(b);targetY=at.y }
         else { at=v(0.0,0.0,5.1);targetY=2.16 }
     }
+    if p.cell.on && where!=TRACK { targetY+=eye_trim(s,p.cell.tall) }
+    p.cell.roam=false;p.cell.settling=false
     at.y=clamp(targetY-f.rig.to_room(f.head).pos.y,-1.13,1.5)
     if where==9 { at.y=0.0 }
     w.rig.stand(f.head,at,yaw)
@@ -279,13 +288,20 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     let vr=f.mode==bxr.abi.MODE_VR
     w.set_shown(p.root,vr)
     let test_bay=s.view==TRACK || s.view==DYNO
+    let hands=hands_on(s,vr)
+    let working=hands && work_view(s)
+    let leaving=j.hands && (!hands || !vr)
     // A grip belongs to one session and one station. Never leave a hidden
     // hand carrying a part when the browser returns to a flat display.
-    if entered || !vr || p.old_view!=s.view || (s.active==0 && p.hand!=NO_PART) {
+    if entered || !vr || leaving || (p.old_view!=s.view && !working) || (s.active==0 && p.hand!=NO_PART) {
+        clear_hands(mut p,mut j,mut k)
         p.hand=NO_PART;p.moving=NO_PART;p.hold=NO_PART
         j.holding=false;j.part=NO_PART;j.leadHeld=false;j.latched=false
         k.pick=NO_PART;k.dropped=0.0
     }
+    j.hands=hands
+    if p.cell.on!=hands { p.cell.on=hands; p.seen=!hands; p.pass=1 }
+    p.cell.working=working
     if !vr {
         p.cursor=[0.0f32;64]
         p.tracker=bxr.input.Tracker.new()
@@ -295,22 +311,55 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     let actors=bxr.interact.actors(p.tracker,f)
     if entered {
         p.pass=1
-        p.next=s.view
+        p.next=if hands { NO_PART } else { s.view }
+        p.cell.tall=f.rig.to_room(f.head).pos.y
+        p.cell.roam=false
         p.old_view=s.view
+        p.seen=!hands
+        p.cell.seq=0
         p.hand=NO_PART;p.hold=NO_PART
     }
     if p.old_view!=s.view || p.miniature!=on_table(s,vr) || p.driver!=in_seat(s,vr) {
         p.miniature=on_table(s,vr)
         p.driver=in_seat(s,vr)
         p.old_view=s.view
-        if s.view!=8 && s.view!=11 { p.next=s.view }
+        if hands && s.view<=3 { p.next=NO_PART }
+        else if s.view!=8 && s.view!=11 { p.next=s.view }
         else if s.active==0 { p.next=0 }
+    }
+    if hands {
+        // Command stations from the host still work. In the bay they mean
+        // "put this job in front of me", wherever the car is standing.
+        let ask=p.next!=NO_PART && s.view<=3 && p.next<=12
+        if ask { p.next=NO_PART }
+        if s.view<=3 || s.active==0 { follow_job(mut p,mut w,c,s,f,ask || entered,entered) }
+        let shown=p.cell.ctl[CTL_TABLET]
+        if shown!=p.cell.tablet {
+            p.cell.tablet=shown
+            if p.seen!=(shown>0.0) { p.seen=shown>0.0; if p.seen { dock(mut p,f,s) } }
+        }
     }
     if p.pass>0 {
         dock(mut p,f,s)
+        if hands { dock_cart(mut p.cell,s,c,f,false) }
         p.pass=0
+    } else if hands && p.cell.dock>0 {
+        // Asking for the cart also takes a new measure of someone who stood up.
+        if p.cell.dock>1 { p.cell.tall=f.rig.to_room(f.head).pos.y }
+        dock_cart(mut p.cell,s,c,f,true)
     }
     if p.next!=NO_PART { station(mut p,mut w,f,s,c,p.next) }
+    p.cell.clock+=f.dt
+    if hands {
+        roll_cart(mut p.cell,f.dt)
+        let pad=mat_pose(p.cell,f)
+        p.cell.rest=pad.point(v(0.148*p.cell.side,0.092,0.0))
+        p.cell.box=pad.point(v(-0.162*p.cell.side,0.014,0.0))
+        j.mat=p.cell.rest
+        let slot=slot_of_tool(p.cell,k.solid)
+        if slot!=NO_PART { k.home_to=slot_pose(p.cell,slot) }
+        if !working && p.cell.toolHand<2 { stow_tool(mut p,mut j,mut k,actors[p.cell.toolHand],p.cell.toolHand) }
+    }
     let pad=if p.pinned { p.anchor } else { f.rig.to_world(p.anchor) }
     if p.hold<2 {
         let a=actors[p.hold]
@@ -320,21 +369,49 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.pinned=true
         } else { p.hold=NO_PART }
     }
-    let smooth_move=option(s,4)
+    // In hands-first play the left stick walks unless the player opts out.
+    let smooth_move=if hands { !option(s,14) } else { option(s,4) }
     p.moves.settings=bxr.interact.Settings {
         movement:if test_bay { .Off } else if smooth_move { .Both } else { .Teleport },
         turning:if option(s,3) { .Smooth } else { .Snap30 },walk_speed:1.39,darken:!option(s,6),run_by_hand:false }
-    if !test_bay { let _=p.moves.step(mut w,p.tracker,f) }
+    for h in 0..2u64 {
+        // A tracked hand that is holding something cannot also start a teleport.
+        p.moves.mute[h]=hands && p.tracker.hands[h].source==.Hand && p.cell.hold[h]!=HOLD_NONE
+    }
+    if !test_bay {
+        // The floor follows a raised or lowered rig while walking. An arc
+        // still has to land on the real one.
+        p.moves.teleport.ground[0].center.y=if hands && p.moves.teleport.aiming() is .None { w.rig.pos.y } else { 0.0 }
+        let step=p.moves.step(mut w,p.tracker,f)
+        if step.jumped && p.arriving { p.arriving=false; p.pass=1; p.cell.still=0.0 }
+        else if hands && step.landed.is_some() { p.cell.roam=true; p.cell.still=0.0; p.cell.strolled+=1.0 }
+        if hands { walk_cart(mut p,s,f,step.sliding) }
+        if hands { settle(mut p,mut w,c,s,f,step.sliding) }
+    } else { p.arriving=false }
+    if hands { press_buttons(mut p,actors,f.dt) }
+    p.cell.hot=NO_PART
     for h in 0..2u64 {
         let a=actors[h]
         let offset=h*24
         let active=a.active && (test_bay || !p.moves.busy[h])
-        draw_hand(mut w,p.gloves[h],f,a,h)
-        if p.tracker.hands[h].menu.down { dock(mut p,f,s) }
-        let bit=if active && k.pick==h { bit_contact(c,s,hand_tool(s.tool,a.grip).pos) } else { Hit {} }
-        let near=if bit.part!=NO_PART { bit } else if active && s.view!=TRACK { glove_contact(c,s,a) } else { Hit {} }
+        let actor=a
+        if working && p.cell.bolt[h]!=NO_PART && k.handle!=zero() && a.kind!=bxr.abi.HAND_TRACKED_HAND {
+            // While a socket is on, the glove rides the handle.
+            let grip=tool_grip(p.cell.tool,k.pose)
+            actor.grip=bxr.input.Pose { pos:grip.pos,rot:if p.cell.tool==T_RATCHET || p.cell.tool==T_TORQUE { grip.rot } else { a.grip.rot } }
+            actor.grab.value=1.0
+        }
+        draw_hand(mut w,p.gloves[h],f,actor,h)
+        if p.tracker.hands[h].menu.down {
+            if hands {
+                p.seen=!p.seen
+                if p.seen { dock(mut p,f,s) }
+            } else { dock(mut p,f,s) }
+        }
+        let bit=if active && !hands && k.pick==h { bit_contact(c,s,hand_tool(s.tool,a.grip).pos) } else { Hit {} }
+        let near=if bit.part!=NO_PART { bit } else if active && s.view!=TRACK && !working { glove_contact(c,s,a) } else { Hit {} }
         let direct=near.part!=NO_PART
-        let hit=if direct { near } else if active && s.view!=TRACK { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
+        let hit=if direct { near } else if active && s.view!=TRACK && (!working || (!option(s,0) && p.cell.hold[h]==HOLD_NONE)) { cast(c,s,a.aim.pos,a.aim.forward()) } else { Hit {} }
         let uv=if p.seen && active { screen_hit(pad,a.aim) } else { v(-1.0,-1.0,0.0) }
         let touch=if p.seen && active && a.kind==bxr.abi.HAND_TRACKED_HAND { finger_hit(pad,a.tip) } else { v(-1.0,-1.0,0.0) }
         let poke=inside_pad(touch)
@@ -345,10 +422,18 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.hold=h
             p.bezel=a.grip.relative(pad)
         }
-        if !test_bay && s.active!=0 && s.view!=YARD && s.view!=SURFACE && !instrument_bay(s) { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
+        let found=Reach {}
+        if hands {
+            found=hand_step(mut p,mut j,mut k,c,s,f,actors,h,over || p.hold==h)
+            if found.kind==HOLD_TOOL { p.cell.hot=found.item; p.cell.hotHand=h }
+        }
+        if !working && !test_bay && s.active!=0 && s.view!=YARD && s.view!=SURFACE && !instrument_bay(s) { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
         if j.leadHeld && p.hand==h && active && !over { trace_lead(mut j,c,a.aim.pos,a.aim.forward()) }
         let rayLength=if over { uv.z } else { minf(2.5,hit.distance) }
-        point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)
+        let reaching=hands && !over && found.far
+        if reaching { rayLength=a.aim.pos.sub(reach_point(p,c,s,found)).length() }
+        let quiet=(working || s.active==0) && hands && !over && !reaching && hit.part==NO_PART
+        point_beam(mut w,p,a,h,if active && !quiet { rayLength } else { 0.0 },over || hit.part!=NO_PART || reaching)
         let delta=a.grip.pos.sub(p.start.pos)
         let spin=a.grip.rot.mul(p.start.rot.conjugate())
         // Viewed from the wrist, positive is counterclockwise. Project
@@ -356,6 +441,15 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         let angle=if j.latched { grip_angle(j,a.grip.pos)-j.startAngle }
             else { -2.0*std.f32.atan2(v(spin.x,spin.y,spin.z).dot(p.axis),spin.w) }
         let d=offset
+        let grasped=hands && p.cell.hold[h]!=HOLD_NONE
+        if working {
+            let from=p.cell.start[h]
+            delta=a.grip.pos.sub(from.pos)
+            if !j.latched || p.cell.bolt[h]==NO_PART {
+                let twist=a.grip.rot.mul(from.rot.conjugate())
+                angle= -2.0*std.f32.atan2(v(twist.x,twist.y,twist.z).dot(p.cell.axis),twist.w)
+            }
+        }
         p.cursor[d]=if over { uv.x } else { -1.0 }
         p.cursor[d+1]=if over { uv.y } else { -1.0 }
         p.cursor[d+2]=if over { 255.0 } else { hit.part.to_f32() }
@@ -366,20 +460,23 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
         p.cursor[d+7]=f.hands[h].buttons.to_f32()
         p.cursor[d+8]=a.stick.x
         p.cursor[d+9]=a.stick.y
-        p.cursor[d+10]=if p.hand==h { delta.length() } else { 0.0 }
-        p.cursor[d+11]=if p.hand==h { bxr.input.wrap_angle(angle) } else { 0.0 }
+        p.cursor[d+10]=if p.hand==h || grasped { delta.length() } else { 0.0 }
+        p.cursor[d+11]=if p.hand==h || grasped { bxr.input.wrap_angle(angle) } else { 0.0 }
         p.cursor[d+12]=if p.hold==h || p.moving==h { 1.0 } else { 0.0 }
         p.cursor[d+13]=if poke { 1.0 } else { 0.0 }
         p.cursor[d+14]=if a.kind==bxr.abi.HAND_TRACKED_HAND { 1.0 } else { 0.0 }
         laid(mut p.cursor,d+15,a.pinch)
         laid(mut p.cursor,d+18,a.aim.forward())
         p.cursor[d+21]=rayLength
-        p.cursor[d+22]=if p.hand==h && j.holding { 1.0 } else { 0.0 }
-        p.cursor[d+23]=if p.hand==h && k.pick==h { 1.0 } else { 0.0 }
+        p.cursor[d+22]=if (p.hand==h && j.holding) || (hands && p.cell.hold[h]==HOLD_PART) { 1.0 } else { 0.0 }
+        p.cursor[d+23]=if k.pick==h && (p.hand==h || hands) { 1.0 } else { 0.0 }
     }
     w.set_pos(p.tablet,pad.pos)
     w.set_rot(p.tablet,pad.rot)
     w.set_shown(p.tablet,p.seen)
+    if j.fall>0.0 { j.fall=maxf(0.0,j.fall-f.dt*3.1) }
+    show_workcell(mut w,mut p,j,k,c,s,f)
+    run_coach(mut w,mut p,c,s,f)
     // Keep the active bolt and the gauge together when the user turns
     // their head, even with the tablet stowed. Leave the socket visible.
     let turning=c.turning.index<6 && j.work>0.0
@@ -405,12 +502,29 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     p.cursor[63]=if p.moving<2 { 1.0 } else { 0.0 }
 }
 
+/// The cart stays parked while the player looks around or works, and rolls
+/// over when they stop somewhere it cannot be reached from.
+fn walk_cart(mut p: Pilot,s: Shop,f: bxr.input.Frame,sliding: bool) {
+    if sliding {
+        p.cell.roam=true
+        p.cell.still=0.0
+        p.cell.strolled+=f.dt
+        return
+    }
+    p.cell.still+=f.dt
+    if p.arriving || p.cell.still<0.26 || p.cell.glide>0.0 || p.cell.hold[0]==HOLD_CART || p.cell.hold[1]==HOLD_CART { return }
+    let d=p.cell.at.pos.sub(f.head.pos)
+    let flat=std.f32.hypot(d.x,d.z)
+    if flat>0.98*maxf(1.0,arm(s)) || flat<0.24 { p.cell.dock=1 }
+}
+
 @export("shop_xr")
 pub fn shop_xr(h: u64,op: u32,index: u32) {
     let (lease,g)=open(h)
     if g.game.pilots.len()!=0 {
         if op==0 { g.game.pilots[0].pass=1 }
         if op==1 { g.game.pilots[0].seen=!g.game.pilots[0].seen }
+        if op==3 { g.game.pilots[0].cell.dock=2 }
         if op==2 { g.game.pilots[0].next=index.to_u64() }
     }
     close(move lease,move g)

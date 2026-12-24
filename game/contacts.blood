@@ -90,9 +90,19 @@ fn animated(op: u64) -> bool {
 
 fn animate(mut g: Game,op: u64,index: u64) {
     if op==DO_ACCEPT || op==DO_PARK || op==DO_ABANDON || op==DO_FINISH || op==DO_RESUME {
-        let visor=g.stage.visor
-        g.stage=Stage { visor }
-        g.kit.pick=NO_PART;g.kit.dropped=0.0
+        let old=g.stage
+        g.stage=Stage { visor:old.visor,hands:old.hands,tool:old.tool,mat:old.mat }
+        if !old.hands { g.kit.pick=NO_PART;g.kit.dropped=0.0 }
+        return
+    }
+    // A real hand decides when it lets go. The work order only changes what
+    // the held part or tool is now allowed to do.
+    if g.stage.hands {
+        if op==DO_SELECT || op==DO_REMOVE || op==DO_TIGHTEN || animated(op) {
+            g.stage.left=0.0
+            g.stage.work=0.0
+            g.stage.effort=Effort {}
+        }
         return
     }
     if op==DO_SELECT || op==DO_ASSIST || op==DO_TOOL {

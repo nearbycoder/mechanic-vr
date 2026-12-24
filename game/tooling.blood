@@ -27,6 +27,11 @@ struct Kit {
     drop_pos: math.Vec3=math.Vec3.ZERO
     drop_rot: math.Quat=math.Quat.IDENTITY
     bang: f32=0.0
+    // Seconds left on the way back to a tray slot.
+    home: f32=0.0
+    home_from: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    home_to: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    pose: bxr.input.Pose=bxr.input.Pose.IDENTITY
 }
 
 fn socket_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
@@ -330,7 +335,69 @@ fn sparks_at(mut w: bxr.World,k: Kit,effect: u64,at: math.Vec3,q: math.Quat,time
     }
 }
 
+/// A held tool stays in the hand. It only leaves for a fastener the socket has
+/// already been placed on, and then the glove follows the handle.
+fn carry_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f32,dt: f32) {
+    let t=if k.pick<2 { j.tool } else if k.dropped>0.0 || k.home>0.0 { k.solid } else { T_HANDS }
+    w.set_shown(k.sparks,false)
+    w.set_shown(k.extension,false)
+    if k.current!=t && t<TOOLS {
+        if k.current<TOOLS { w.set_shown(k.tools[k.current],false) }
+        w.set_shown(k.tools[t],true)
+        k.current=t
+    }
+    k.at=zero();k.handle=zero()
+    w.set_shown(k.location,t!=T_HANDS && t<TOOLS)
+    if t==T_HANDS || t>=TOOLS { k.home=0.0; return }
+    if t==T_PLIERS {
+        let grip=0.102*sn(j.work*3.14)
+        w.set_rot(k.jaws[0],rz(-grip));w.set_rot(k.jaws[1],rz(grip))
+    }
+    if socket_ready(t) {
+        w.set_pos(k.bits[t],zero())
+        w.set_rot(k.bits[t],q0())
+    }
+    let n=j.exercise
+    let fitted=k.pick<2 && j.work>0.0 && n<6 && c.turning.index==n && (socket_ready(t) || t==T_PLIERS || t==T_DRIVER)
+    if k.pick<2 { k.physical.hold(k.object,k.drop_pos,k.drop_rot,1.0) }
+    k.physical.step(dt)
+    let (pos,q)=k.physical.pose(k.object)
+    if k.pick<2 && pos.sub(k.drop_pos).length()<0.07 { pos=k.drop_pos;q=k.drop_rot }
+    if fitted {
+        pos=c.turning.tip
+        let base=c.facing.mul(rot_axis(c.parts[s.selected].normal))
+        if t==T_DRIVER || t==T_PLIERS { q=base.mul(ry(c.turning.wrist)) }
+        else {
+            // The handle stays under the hand while the socket follows the bolt.
+            let swing=if j.latched { j.startAngle+c.turning.wrist } else { 0.0f32 }
+            q=if t==T_IMPACT { rot_axis(c.aim).mul(ry(std.f32.atan2(k.drop_pos.z-pos.z,pos.x-k.drop_pos.x))) } else { base.mul(ry(swing)) }
+            w.set_rot(k.bits[t],ry(c.turning.spindle-swing))
+        }
+        if t==T_IMPACT { pos=pos.add(q.mul_vec3(v(0.003*sn(150.0*age),0.004*cs(169.0*age),0.0))) }
+    } else if k.pick>=2 && k.home>0.0 {
+        k.home=maxf(0.0,k.home-dt)
+        let u=smooth(1.0-k.home/0.24)
+        pos=k.home_from.pos.lerp(k.home_to.pos,u).add(v(0.0,0.05*sn(u*HALF*2.0),0.0))
+        q=k.home_from.rot.nlerp(k.home_to.rot,u)
+    } else if k.pick>=2 {
+        k.dropped=maxf(0.0,k.dropped-dt)
+        if k.physical.contacts_begun().len()>0 { k.bang=age }
+    } else if j.work>0.0 && (t==T_WELDER || t==T_FUNNEL || t==T_WASHER || t==T_DRAIN) {
+        sparks_at(mut w,k,t,c.focus.add(c.aim.scale(c.parts[s.selected].depth*c.small)),rot_axis(c.aim),age)
+    }
+    w.set_pos(k.location,pos)
+    w.set_rot(k.location,q)
+    w.set_scale(k.location,math.Vec3.ONE)
+    k.pose=bxr.input.Pose { pos,rot:q }
+    k.at=pos
+    k.handle=if fitted { pos.add(q.mul_vec3(tool_handle(t))) } else { zero() }
+}
+
 fn deploy_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f32,dt: f32) {
+    if j.hands && s.active==1 && s.view<=4 {
+        carry_tool(mut w,mut k,j,c,s,age,dt)
+        return
+    }
     let gallery=s.view==10
     let t=s.tool
     if k.current!=t {

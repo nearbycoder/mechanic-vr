@@ -4,6 +4,32 @@
 
 Choose **Work order** to see what the driver reported. **Parts** is the service catalog. **Tools** opens the tool chest and socket settings. **Build** changes the vehicle. **Jobs** selects contracts and **Shop** manages the business.
 
+## In a headset
+
+Press **Enter VR**, sit or stand, and look at the car. Mack, who runs the bay, talks you through a complete repair the first time. A card floats beside whatever you should do next, a cyan arrow and ring mark the spot, and a ghost glove shows the motion. The lesson takes about five minutes. The tablet stays away until the end.
+
+The work is done with your hands:
+
+| To do this | Do this |
+| --- | --- |
+| Take a tool | Reach for its handle on the cart and hold the grip button. With tracked hands, close your fingers. It stays until your palm opens flat. |
+| Put it back | Let go over the cart. It finds its own slot. |
+| Read the car | Hold the scan tool on the blue socket, or the meter on the part. |
+| Open the hood | Grab the front edge with an empty hand and lift. Pull the red strap to close it. |
+| Turn a bolt | Touch the socket to the glowing bolt and swing the handle. Swing back and pull again. The torque wrench clicks when it is tight. |
+| Work a screw or a clip | Twist your wrist with the screwdriver. Squeeze the trigger with the pliers. |
+| Change a part | Pull it clear with an empty hand, set it on the mat, take the new one from its box and move it into the green ring. |
+| Balance a wheel or wire a plug | Touch the marked dot or terminal with a fingertip. |
+| Run a machine | Push the round green button on the cart. |
+| Raise the car | Push the yellow lift buttons on the cart. |
+| Choose the next job | Pull one of the three clipboards toward you. |
+
+**Walking.** The left stick walks and the right stick turns. Push the right stick forward to aim a teleport. With tracked hands, make an L with thumb and finger, aim at the floor and close your hand. The car, the lift and the machines are solid. The cart rolls after you when you stop, and stands on the side where there is room. Nobody has to walk: after each step the bay brings you to the next place by itself. Set **Go to each job** to **I'll walk** to do that part yourself, or set **Left stick** to **Off**.
+
+**Your height and reach.** The lesson measures your arm: stretch it out in front and squeeze. The two purple buttons on the cart raise and lower you at any time. **Settings → Headset & comfort** has the same two adjustments as numbers, plus the tablet side, handedness, snap or smooth turn, and the vignette. A longer arm puts the cart and the work further away, a shorter one brings them closer.
+
+**The tablet.** The blue button on the cart, or B or Y, shows and hides it. It holds upgrades, paint, your cars, the parts catalog and settings. **Settings** can also repeat the lesson, hide the instructor, keep a tool in your hand without holding the grip, or bring back the older laser and tablet controls.
+
 ## First repair
 
 1. Start a new career. Read the Raven owner's complaint. The starting balance is $850.

@@ -1,0 +1,292 @@
+/// The instructor's side of the lesson: a card at reading distance, a marker
+/// on the thing to use next, an arrow when it is out of view, and a ghost
+/// glove that performs the motion where the player should make it.
+namespace mechanic
+
+const AIM_NONE: u64=0
+const AIM_TOOL: u64=1
+const AIM_BOLT: u64=2
+const AIM_PART: u64=3
+const AIM_MOUNT: u64=4
+const AIM_MAT: u64=5
+const AIM_CRATE: u64=6
+const AIM_PORT: u64=7
+const AIM_HOOD: u64=8
+const AIM_GO: u64=9
+const AIM_TABLET: u64=10
+const AIM_LIFT: u64=11
+const AIM_CLIP: u64=12
+const AIM_LEVER: u64=13
+const AIM_BAR: u64=14
+const AIM_STOW: u64=15
+const AIM_CAR: u64=16
+const AIM_SCREEN: u64=17
+const AIM_SPOT: u64=18
+const AIM_ARM: u64=19
+const AIM_HEIGHT: u64=20
+const AIM_WHEEL: u64=21
+
+const SHOW_GRAB: u64=1
+const SHOW_LOOSEN: u64=2
+const SHOW_TIGHTEN: u64=3
+const SHOW_PULL: u64=4
+const SHOW_PLACE: u64=5
+const SHOW_PRESS: u64=6
+const SHOW_LIFT: u64=7
+const SHOW_LOWER: u64=8
+const SHOW_TOUCH: u64=9
+const SHOW_SQUEEZE: u64=10
+const SHOW_SLIDE: u64=11
+const SHOW_STRETCH: u64=12
+const DOTS: u64=11
+
+struct Coach {
+    ghost: Glove=Glove {}
+    card: bxr.Entity=VOID
+    marker: bxr.Entity=VOID
+    ring: bxr.Entity=VOID
+    pointer: bxr.Entity=VOID
+    dots: [bxr.Entity;11]=[VOID;11]
+    target: math.Vec3=math.Vec3.ZERO
+    place: math.Vec3=math.Vec3.ZERO
+    facing: f32=3.14
+    yaw: f32=0.0
+    set: bool=false
+    last: u64=0
+    age: f32=0.0
+}
+
+fn build_coach(mut w: bxr.World,parent: bxr.Entity) -> Coach {
+    let t=Coach {}
+    t.card=branch(mut w,parent)
+    let _=piece(mut w,t.card,QUAD,CARD,WHITE,zero(),v(0.41,0.205,1.0))
+    let mark=branch(mut w,parent)
+    t.marker=mark
+    form(mut w,mark,CONE,GLOW,0x62e4ff,v(0.0,0.021,0.0),v(0.0145,0.034,0.0145),rx(HALF*2.0))
+    cylinder(mut w,mark,GLOW,0x62e4ff,v(0.0,0.058,0.0),0.0045,0.034)
+    t.ring=piece(mut w,parent,RING,GLOW,0x62e4ff,zero(),scale(0.05))
+    let arrow=branch(mut w,parent)
+    t.pointer=arrow
+    form(mut w,arrow,CONE,GLOW,0x62e4ff,v(0.0,0.026,0.0),v(0.019,0.041,0.019))
+    cylinder(mut w,arrow,GLOW,0x62e4ff,v(0.0,-0.021,0.0),0.0062,0.053)
+    for i in 0..DOTS { t.dots[i]=piece(mut w,parent,ORB,GLOW,0x5dffa9,zero(),scale(0.005)) }
+    t.ghost=make_glove(mut w,parent,1.0)
+    w.set_tree_material(t.ghost.whole,mat(HOLO))
+    for e in [t.card,mark,t.ring,arrow,t.ghost.whole] { w.set_shown(e,false) }
+    for e in t.dots { w.set_shown(e,false) }
+    t
+}
+
+fn coach_target(cell: Workcell,c: Automobile,s: Shop) -> math.Vec3 {
+    let kind=cell.ctl[CTL_TARGET].to_u64()
+    let q=s.selected
+    if kind==AIM_TOOL {
+        let i=slot_of_tool(cell,cell.ctl[CTL_TOOL].to_u64())
+        if i!=NO_PART { return slot_handle(cell,i) }
+    }
+    if kind==AIM_BOLT && c.fastener<6 { return c.marks[c.fastener] }
+    if kind==AIM_BOLT || kind==AIM_PART { return c.focus.add(c.aim.scale(c.parts[q].depth*c.small*c.parts[q].magnify)) }
+    if kind==AIM_MOUNT { return mount_at(c,s) }
+    if kind==AIM_MAT { return cell.rest }
+    if kind==AIM_CRATE { return cell.box.add(v(0.0,0.12,0.0)) }
+    if kind==AIM_PORT { return port_at(c) }
+    if kind==AIM_HOOD { return hood_grip(c,s) }
+    if kind==AIM_GO { return cell.at.point(button_at(0)) }
+    if kind==AIM_TABLET { return cell.at.point(button_at(1)) }
+    if kind==AIM_LIFT { return cell.at.point(button_at(2)) }
+    if kind==AIM_CLIP { return clip_pose(cell,0).pos }
+    if kind==AIM_LEVER { return v(DIAL_X-RAIL_WIDTH*0.5,DIAL_Y,DIAL_Z) }
+    if kind==AIM_BAR { return cell.at.point(v(0.412,0.041,0.0)) }
+    if kind==AIM_STOW { return cell.at.point(v(-0.2,0.05,-0.02)) }
+    if kind==AIM_HEIGHT { return cell.at.point(button_at(4)) }
+    if kind==AIM_WHEEL {
+        let i=cell.ctl[CTL_SPOT].to_u64()
+        return c.desk.add(if harness_station(s) { contact_at(lowest(5,i)) } else { weight_mark(i%8) })
+    }
+    if kind==AIM_SPOT { return v(-2.13,0.92,1.62) }
+    if kind==AIM_SCREEN { return cell.at.point(v(0.0,0.413,-0.224)) }
+    locate(c,v(0.0,profile(c.model).deck,profile(c.model).long*0.5))
+}
+
+fn on_cart(kind: u64) -> bool {
+    kind==AIM_TOOL || kind==AIM_GO || kind==AIM_TABLET || kind==AIM_LIFT || kind==AIM_BAR || kind==AIM_STOW || kind==AIM_SCREEN || kind==AIM_HEIGHT
+}
+
+/// Eased cycle with a short hold at each end, so the pose can be read.
+fn beat(t: f32) -> f32 { smooth(clamp((t-0.16)/0.56,0.0,1.0)) }
+
+fn ghost_actor(at: math.Vec3,rot: math.Quat,grab: f32,select: f32) -> bxr.interact.Actor {
+    let a=bxr.interact.Actor.new(1)
+    a.active=true
+    a.grip=bxr.input.Pose { pos:at,rot }
+    a.grab.value=grab
+    a.select.value=select
+    a
+}
+
+fn on_arc(at: math.Vec3,plane: math.Quat,a: f32,r: f32) -> math.Vec3 {
+    at.add(plane.mul_vec3(v(cs(a)*r,0.073,-sn(a)*r)))
+}
+
+/// Once the socket is on and turning, the bolt itself shows what to do.
+fn arcs_done(p: Pilot) -> bool { p.cell.toolHand<2 && p.cell.bolt[p.cell.toolHand]!=NO_PART && p.coach.age>5.2 }
+
+fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Frame) {
+    let on=p.cell.on
+    let kind=p.cell.ctl[CTL_TARGET].to_u64()
+    let show=p.cell.ctl[CTL_GHOST].to_u64()
+    let carded=on && p.cell.ctl[CTL_CARD]>0.0
+    let key=kind*64+show
+    if p.coach.last!=key { p.coach.last=key; p.coach.age=0.0 }
+    p.coach.age+=f.dt
+    let clock=p.cell.clock
+    let at=coach_target(p.cell,c,s)
+    if kind==AIM_ARM {
+        at=f.head.pos.add(ry(bxr.input.heading(f.head)).mul_vec3(v(0.16*p.cell.side,-0.17,-0.56*arm(s))))
+    }
+    p.coach.target=at
+    let head=f.head.pos
+    let to=at.sub(head)
+    let align=clamp(f.head.forward().dot(to.normalize_or_zero()),-1.0,1.0)
+    let facing=std.f32.atan2(std.f32.sqrt(1.0-align*align),align)
+    p.coach.facing=facing
+    let pointed=on && kind!=AIM_NONE && !p.arriving
+    let visible=facing<0.62
+    w.set_shown(p.coach.card,carded)
+    if carded {
+        // Stay between the player's view and the work. Move only when the
+        // work leaves that sector, never with each nod of the head.
+        let look=bxr.input.heading(f.head)
+        let goal=look
+        if kind!=AIM_NONE {
+            let yaw=std.f32.atan2(-to.x,-to.z)
+            goal=look+clamp(bxr.input.wrap_angle(yaw-look),-0.44,0.44)
+        }
+        goal+=0.2*p.cell.side
+        if on_cart(kind) {
+            // Beside the monitor, on the side of the work, never over it.
+            let d=p.cell.at.point(v(0.0,0.4,-0.22)).sub(head)
+            let there=std.f32.atan2(-d.x,-d.z)+0.66*p.cell.side
+            goal=look+clamp(bxr.input.wrap_angle(there-look),-0.6,0.6)
+        }
+        let error=bxr.input.wrap_angle(goal-p.coach.yaw)
+        if !p.coach.set || p.arriving { p.coach.yaw=goal; error=0.0 }
+        if error.abs()>0.2 { p.coach.yaw+=(error-(if error>0.0 { 0.2f32 } else { -0.2f32 }))*minf(1.0,f.dt*5.2) }
+        // Just above the line of sight to the target, and in front of it.
+        let far=to.length()
+        let slope=if kind==AIM_NONE || kind==AIM_CAR { -0.13f32 }
+            else if kind==AIM_SPOT { 0.15f32 }
+            else { clamp(std.f32.atan2(to.y,std.f32.hypot(to.x,to.z))+0.4,-0.47,0.13) }
+        let depth=clamp(far*0.83,0.43,0.72)
+        let offset=ry(p.coach.yaw).mul_vec3(v(0.0,sn(slope),-cs(slope)).scale(depth))
+        let goal_at=head.add(offset)
+        p.coach.place=if p.coach.set && !p.arriving { p.coach.place.lerp(goal_at,minf(1.0,f.dt*7.0)) } else { goal_at }
+        p.coach.set=true
+        w.set_pos(p.coach.card,p.coach.place)
+        w.set_rot(p.coach.card,face_head(p.coach.place,f))
+    } else { p.coach.set=false }
+    // A small arrow bobs over the target, or turns the head toward it.
+    let bob=0.011*sn(clock*5.4)
+    // A real hand that has arrived does not need the demonstration.
+    let arrived=show!=SHOW_LOOSEN && show!=SHOW_TIGHTEN && show!=SHOW_STRETCH &&
+        minf(p.cell.poke[0].sub(at).length(),p.cell.poke[1].sub(at).length())<0.17
+    let ghosting=pointed && show!=0 && visible && p.coach.age>0.55 && !arrived && (!arcs_done(p) || show==SHOW_STRETCH)
+    let mark=pointed && kind!=AIM_CAR && kind!=AIM_SCREEN && kind!=AIM_ARM
+    w.set_shown(p.coach.marker,mark)
+    w.set_shown(p.coach.ring,mark && kind!=AIM_BOLT)
+    if mark {
+        let clear=if kind==AIM_HOOD || kind==AIM_PART { 0.045f32 } else { 0.034f32 }
+        w.set_pos(p.coach.marker,at.add(v(0.0,clear+bob,0.0)))
+        w.set_pos(p.coach.ring,at.add(v(0.0,0.004,0.0)))
+        // Around a button or a place on the floor the ring lies flat.
+        let flat=kind==AIM_SPOT || kind==AIM_GO || kind==AIM_TABLET || kind==AIM_LIFT || kind==AIM_HEIGHT || kind==AIM_MAT
+        w.set_rot(p.coach.ring,if flat { ry(0.0) } else { face_head(at,f).mul(rx(HALF)) })
+        w.set_scale(p.coach.ring,scale(0.044+0.017*std.f32.rem_euclid(clock*0.9,1.0)))
+        // A place to walk to is marked on the floor, large enough to see across the bay.
+        let spot=kind==AIM_SPOT
+        w.set_scale(p.coach.marker,scale(if spot { 4.2 } else { 1.0 }))
+        if spot {
+            w.set_pos(p.coach.ring,v(at.x,0.013,at.z))
+            w.set_scale(p.coach.ring,scale(0.38+0.06*sn(clock*3.4)))
+            w.set_pos(p.coach.marker,at.add(v(0.0,bob*4.0,0.0)))
+        }
+    }
+    w.set_shown(p.coach.pointer,pointed && !visible)
+    if pointed && !visible {
+        let local=f.head.rot.conjugate().mul_vec3(to)
+        let side=v(local.x,local.y,0.0).try_normalize() ?? math.Vec3.X
+        // Behind the player there is no nearest edge. Prefer a level turn.
+        if local.z>0.0 && local.x.abs()<0.2 { side=v(if local.x<0.0 { -1.0 } else { 1.0 },0.0,0.0) }
+        let spot=side.scale(0.145+0.012*sn(clock*6.0)).add(v(0.0,-0.02,-0.54))
+        w.set_pos(p.coach.pointer,f.head.point(spot))
+        w.set_rot(p.coach.pointer,f.head.rot.mul(rot_axis(side)))
+    }
+    w.set_shown(p.coach.ghost.whole,false)
+    let arcs=ghosting && (show==SHOW_LOOSEN || show==SHOW_TIGHTEN)
+    for i in 0..DOTS { w.set_shown(p.coach.dots[i],arcs) }
+    if !ghosting { return }
+    let t=std.f32.rem_euclid((p.coach.age-0.55)/2.35,1.0)
+    let go=beat(t)
+    let yaw=std.f32.atan2(-to.x,-to.z)
+    let turned=ry(yaw)
+    let near=turned.mul_vec3(v(0.0,0.0,1.0))
+    let q=turned.mul(rx(-0.32))
+    let pos=at
+    let grab=0.0f32
+    let select=0.0f32
+    if arcs {
+        let axis=c.aim.try_normalize() ?? math.Vec3.Y
+        let plane=rot_axis(axis)
+        let local=plane.conjugate().mul_vec3(head.sub(at))
+        let base=std.f32.atan2(-local.z,local.x)
+        let sign=if show==SHOW_LOOSEN { 1.0f32 } else { -1.0f32 }
+        let long=if s.tool==T_TORQUE || p.cell.tool==T_TORQUE { 0.358f32 } else { 0.209f32 }
+        let angle=base+sign*(go-0.5)*1.25
+        pos=on_arc(at,plane,angle,long)
+        // Keep the grip along the handle, thumb toward the ratchet head.
+        q=plane.mul(ry(angle)).mul(ry(HALF))
+        grab=1.0
+        for i in 0..DOTS {
+            let u=i.to_f32()/(DOTS-1).to_f32()
+            let lit=go>=u-0.04
+            w.set_pos(p.coach.dots[i],on_arc(at,plane,base+sign*(u-0.5)*1.25,long+0.055))
+            w.set_scale(p.coach.dots[i],scale(if i==DOTS-1 { 0.0094 } else if lit { 0.0062 } else { 0.0034 }))
+            w.set_color(p.coach.dots[i],tint(if lit { 0x5dffa9 } else { 0x2c6a80 }))
+        }
+    } else if show==SHOW_GRAB {
+        pos=at.add(near.scale(0.17*(1.0-go))).add(v(0.0,0.02+0.075*(1.0-go),0.0))
+        grab=smooth(clamp((t-0.66)*7.0,0.0,1.0))
+    } else if show==SHOW_PULL {
+        let out=if c.aim.y.abs()>0.6 { v(0.0,if c.aim.y<0.0 { -1.0 } else { 1.0 },0.0) } else { c.aim }
+        pos=at.add(out.scale(0.03+0.23*go)).add(near.scale(0.02))
+        grab=1.0
+    } else if show==SHOW_PLACE {
+        pos=at.add(v(0.0,0.05+0.21*(1.0-go),0.0)).add(near.scale(0.035+0.09*(1.0-go)))
+        grab=if t>0.86 { 0.1 } else { 1.0 }
+    } else if show==SHOW_PRESS {
+        // The index tip leads the wrist by a hand's length.
+        q=turned.mul(rx(-0.62))
+        pos=at.add(near.scale(0.118)).add(v(0.0,0.086+0.066*(1.0-go),0.0))
+        grab=0.92
+    } else if show==SHOW_LIFT {
+        pos=at.add(near.scale(0.035)).add(v(0.0,-0.02+0.29*go,0.0))
+        grab=1.0
+    } else if show==SHOW_LOWER {
+        pos=at.add(near.scale(0.035)).add(v(0.0,0.02-0.27*go,0.0))
+        grab=1.0
+    } else if show==SHOW_TOUCH {
+        pos=at.add(near.scale(0.06+0.13*(1.0-go))).add(v(0.0,0.05+0.08*(1.0-go),0.0))
+        grab=0.8
+    } else if show==SHOW_SQUEEZE {
+        pos=at.add(near.scale(0.09)).add(v(0.0,0.05,0.0))
+        grab=1.0;select=go
+    } else if show==SHOW_STRETCH {
+        pos=head.add(v(0.0,-0.24,0.0)).add(at.sub(head.add(v(0.0,-0.24,0.0))).scale(0.42+0.58*go))
+        grab=0.75;select=smooth(clamp((t-0.72)*7.0,0.0,1.0))
+    } else if show==SHOW_SLIDE {
+        pos=at.add(v(RAIL_WIDTH*0.92*go,0.018,0.015))
+        q=rx(-0.35)
+        grab=1.0
+    }
+    draw_glove(mut w,p.coach.ghost,ghost_actor(pos,q,grab,select),1)
+}

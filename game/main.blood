@@ -67,18 +67,19 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     if vr && g.pilots.len()==0 { g.pilots.push(build_visor(mut w)) }
     // Recompute the selected part at its mount on the very first frame
     // after a station or presentation change, before the pose cache settles.
-    if entered || (vr && g.pilots[0].old_view!=scene.view) { g.stage.holding=false }
+    if entered || (vr && !g.stage.hands && g.pilots[0].old_view!=scene.view) { g.stage.holding=false }
     g.stage.visor=vr
     let dirty=g.car.seen!=scene.serial || entered
     let b=profile(scene.vehicle)
     let elev=g.car.elevation
-    let pose=if g.inspecting || scene.view==SURFACE { Stage { visor:vr } } else { g.stage }
+    let pose=if g.inspecting || scene.view==SURFACE { Stage { visor:vr,hands:g.stage.hands,mat:g.stage.mat } } else { g.stage }
     position_car(mut w,mut g.car,scene,pose,g.stand,b,f.dt,dirty)
     if dirty || elev!=g.car.elevation {
         if dirty { finishes(mut w,scene) }
         arrange_bay(mut w,g,scene)
     }
     if vr || (entered && g.pilots.len()>0) {
+        bay_walls(mut g.pilots[0],w,g.bay,g.car,scene)
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
     }
     run_rollers(mut w,mut g.rollers,g.bay.room,scene,g.stand,b,dirty)

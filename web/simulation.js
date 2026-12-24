@@ -12,7 +12,8 @@ export const saveWords = wearAt + parts.length * vehicles.length;
 const total = saveWords + telemetry.length;
 // 64 service + 64 headset + frame-specific diagnostics. Never reclaim
 // the last bolt or a controller word for another device.
-const meterWords = 160;
+// Words 160 and up carry the hands-first cart, its events and the instructor.
+const meterWords = 256;
 export const currentDay = () => Math.floor(Date.now() / 86400000);
 export const key = 'mechanic-vr.shop.v1';
 

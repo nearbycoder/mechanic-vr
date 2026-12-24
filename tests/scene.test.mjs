@@ -365,6 +365,8 @@ test('shopping and project previews leave a customer repair and its exact fasten
 test('a controller can touch a bolt or carry a part with its ray pointed away, and leaving XR clears the grip', async () => {
   const sim = await game();
   sim.require('ACCEPT', 1, 0);
+  // The laser controls, which a player can still choose.
+  sim.require('OPTIONS', 4096 | sim.s.settings);
   sim.require('SELECT', 0);
   sim.require('PULL');
   sim.require('SELECT', id.battery);
@@ -555,7 +557,7 @@ test('the real socket turns on a fixed seat, ratchet return preserves thread tra
 test('a socket can contact a bolt while the controller ray misses, and a free tool falls out of the hand', async () => {
   const sim = await game();
   sim.require('ACCEPT', 1, 0);
-  sim.require('OPTIONS', 1029);
+  sim.require('OPTIONS', 1029 | 4096);
   sim.require('PULL');
   sim.require('SELECT', id.battery);
   sim.require('ASSIST', 1);

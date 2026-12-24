@@ -90,7 +90,13 @@ fn draw_hand(mut w: bxr.World,g: Glove,f: bxr.input.Frame,a: bxr.interact.Actor,
         }
         return
     }
+    draw_glove(mut w,g,a,h)
+}
 
+/// The analog pose. It also animates the instructor's demonstration hand.
+fn draw_glove(mut w: bxr.World,g: Glove,a: bxr.interact.Actor,h: u64) {
+    w.set_shown(g.whole,a.active)
+    let side=if h==0 { -1.0f32 } else { 1.0f32 }
     // Controller grip space. Point with the index and progressively wrap
     // the remaining fingers around a tool when the squeeze increases.
     let q=a.grip.rot.mul(rz(-side*1.22))

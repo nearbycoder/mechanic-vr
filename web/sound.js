@@ -240,6 +240,52 @@ export class GarageAudio {
       pitch,
     );
   }
+  // ── The instructor's voice ─────────────────────────────────────────
+  // Played close and dry, and never over itself.
+  async speak(id) {
+    this.hush();
+    if (!this.volume) return;
+    this.unlock();
+    const c = this.ac;
+    if (!c) return;
+    const turn = (this.turn = (this.turn || 0) + 1);
+    this.pending = performance.now() + 1500;
+    const name = 'voice/' + id;
+    this.preload([name]);
+    await this.cache[name];
+    this.pending = 0;
+    const buf = this.buf[name];
+    if (!buf || turn !== this.turn || c.state !== 'running') return;
+    const source = c.createBufferSource(),
+      level = c.createGain();
+    source.buffer = buf;
+    level.gain.value = 1.15;
+    source.connect(level).connect(this.out);
+    source.start();
+    this.voice = { source, level, until: performance.now() + buf.duration * 1000 };
+    this.duck(true);
+    source.onended = () => {
+      level.disconnect();
+      if (this.voice?.source === source) this.voice = null;
+      if (!this.voice) this.duck(false);
+    };
+  }
+  hush() {
+    this.turn = (this.turn || 0) + 1;
+    const v = this.voice;
+    this.voice = null;
+    if (!v || !this.ac) return;
+    v.level.gain.setTargetAtTime(0, this.ac.currentTime, 0.03);
+    v.source.stop(this.ac.currentTime + 0.15);
+  }
+  speaking() {
+    const now = performance.now();
+    return !!(this.voice && now < this.voice.until) || now < (this.pending || 0);
+  }
+  duck(on) {
+    if (this.room && !this.rev)
+      this.room.level.gain.setTargetAtTime(on ? 0.075 : 0.195, this.ac.currentTime, 0.2);
+  }
   motors(t, m) {
     const { a } = this;
     const active = (a.s.view === 6 || a.s.view === 7) && !m[13] && this.volume > 0;

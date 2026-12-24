@@ -196,3 +196,17 @@ pub fn World.set_tree_param(mut w: World, e: Entity, value: f32) {
         k = w.nodes[k.to_u64()].next
     }
 }
+
+/// Mechanic VR extension. Redraw a whole subassembly in one material and drop
+/// its tints, for the demonstration hand.
+pub fn World.set_tree_material(mut w: World, e: Entity, material: MaterialId) {
+    let i = slot(w,e)
+    w.set_material(e, material)
+    w.color[i] = 0xffff_ffff
+    if w.links.len() == 0 { return }
+    let k = w.nodes[i].first
+    while k != 0xffff_ffff {
+        if w.entity_at(k.to_u64()) is .Some(child) { w.set_tree_material(child,material) }
+        k = w.nodes[k.to_u64()].next
+    }
+}

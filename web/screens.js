@@ -55,6 +55,7 @@ import {
   recovered,
   prerequisites,
 } from './jobs.js';
+import { handsOn } from './hands.js';
 import { pointFor, rigReadout } from './instruments.js';
 import { grades, transferReadout, litres } from './transfer.js';
 import { jacks, ranges, probeName, meterReadout, meterGuidance, circuitParts } from './circuit.js';
@@ -444,7 +445,7 @@ function circuitScreen(a) {
       ...[0, 1].map((row) =>
         tokens(
           [0, 2, 4, 6].map((i) => ({
-            text: jacks[row + i]+(m[131]===row+i?' −':'')+(m[132]===row+i?' +':''),
+            text: jacks[row + i] + (m[131] === row + i ? ' −' : '') + (m[132] === row + i ? ' +' : ''),
             cmd: 'jack:' + (row + i),
             selected: mate === row + i,
           })),
@@ -1098,13 +1099,18 @@ export function screen(a) {
       'Settings',
       [
         title('Workshop'),
+        btn('Hands-on lesson', 'lesson', 'help', a.xr ? 'Start' : 'In VR'),
+        a.xr && option('Hands-first controls', 'toggle:12', !(s.settings & 4096), 'On', 'Laser'),
+        a.xr && option('Floating instructor', 'coach', prefs.coach),
+        a.xr && option('Tool grip', 'toggle:13', !!(s.settings & 8192), 'Click to hold', 'Hold'),
         option('Guided repairs', 'toggle:0', guided(s)),
         s.commission >= 2 && s.active
           ? row('Strict torque order', 'Required')
           : option('Strict torque order', 'toggle:1', strict(s)),
         option('Reduced motion', 'toggle:2', s.settings & 4),
-        option('Physical tool strokes', 'toggle:10', !!(s.settings & 1024) && !prefs.switch),
-        !!(s.settings & 1024) &&
+        !handsOn(a) && option('Physical tool strokes', 'toggle:10', !!(s.settings & 1024) && !prefs.switch),
+        !handsOn(a) &&
+          !!(s.settings & 1024) &&
           !prefs.switch &&
           note(
             'Turn the wrist to drive fasteners and move your hand to pull or seat parts. On a flat screen, drag left to loosen and right to tighten. Tablet actions stay available.',
@@ -1130,26 +1136,50 @@ export function screen(a) {
       'settings',
     );
   }
+  if (page === 'lesson')
+    return card(
+      'Lesson',
+      'Take your time',
+      [
+        note('The card in front of you shows the next step. The green button on the cart repeats it.'),
+        primary('Say that again', 'repeat', 'rotate'),
+        btn('Comfort & height', 'page:comfort', 'xr'),
+        btn('Skip the lesson', 'skip', 'next'),
+        a.saves.aside && note('Your own shop is safe. It returns when the lesson ends.'),
+      ],
+      '',
+      'help',
+    );
   if (page === 'comfort')
     return card(
       'Headset',
       'Comfort',
       [
-        control('Reach', s.reach + '%', 'reach:-10', 'reach:10'),
+        a.xr && !(s.settings & 4096)
+          ? control('Arm length', (6000 / s.reach).toFixed(0) + ' cm', 'reach:8', 'reach:-8')
+          : control('Reach', s.reach + '%', 'reach:-10', 'reach:10'),
         control(
-          'Seated height',
+          a.xr ? 'Eye level' : 'Seated height',
           s.height ? (92 + s.height * 0.9).toFixed(0) + ' cm' : 'Auto',
           'height:-5',
           'height:5',
         ),
         a.xr && btn('Use current height', 'calibrate', 'focus'),
         option('Turn', 'toggle:3', s.settings & 8, 'Smooth', '30° snap'),
-        option('Locomotion', 'toggle:4', s.settings & 16, 'Walk + teleport', 'Teleport'),
+        a.xr && !(s.settings & 4096)
+          ? option('Left stick', 'toggle:14', !(s.settings & 16384), 'Walk', 'Off')
+          : option('Locomotion', 'toggle:4', s.settings & 16, 'Walk + teleport', 'Teleport'),
+        a.xr &&
+          !(s.settings & 4096) &&
+          option('Go to each job', 'toggle:15', !(s.settings & 32768), 'Automatic', 'I’ll walk'),
         option('Tablet side', 'toggle:5', s.settings & 32, 'Right', 'Left'),
         option('Vignette', 'toggle:6', !(s.settings & 64)),
         option('Tabletop road test', 'toggle:7', s.settings & 128),
         btn('Recenter station', 'center', 'focus'),
         a.xr && btn('Recall tablet', 'dock', 'xr'),
+        a.xr &&
+          !(s.settings & 4096) &&
+          note('Left stick walks. The cart rolls after you. A or X calls it any time.'),
         note(
           'Right stick forward teleports. Tilt sideways to turn. With hand tracking, make an L to teleport and close your hand to land.',
         ),

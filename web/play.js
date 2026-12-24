@@ -73,6 +73,17 @@ async function boot() {
     },
     pulse,
     action,
+    speak: (id) => audio.speak(id),
+    hush: () => audio.hush(),
+    speaking: () => audio.speaking(),
+    lesson: (op) => {
+      if (headset) headset.lesson(op);
+      else {
+        app.saves.prefs.trained = false;
+        app.save();
+        app.message('The lesson starts when you enter VR.');
+      }
+    },
   });
   function pulse(value, ms) {
     if (headset) headset.pulse(value, ms);
@@ -118,6 +129,7 @@ async function boot() {
     byId('vr-info').showModal();
   }
   function leaveXR() {
+    audio.hush();
     headset?.close();
     headset = undefined;
     app.xr = false;
@@ -151,6 +163,7 @@ async function boot() {
       headset = device;
       display.hud.hidden = true;
       app.station(0);
+      device.ready();
     } catch (error) {
       leaveXR();
       warning(error.message + ' You can continue in the browser.');
@@ -274,7 +287,9 @@ async function boot() {
     app.save();
     audio.pause(true);
   });
-  app.init(new URLSearchParams(location.search));
+  const query = new URLSearchParams(location.search);
+  app.init(query);
+  if (query.has('lesson')) app.saves.prefs.trained = false;
   sim.observe();
   display.hud.hidden = true;
   resize();

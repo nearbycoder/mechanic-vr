@@ -1,0 +1,715 @@
+/// The hands-first service station. A tool cart and a parts mat travel with a
+/// seated player, so every tool, control and spare part is a thing to pick up
+/// instead of a line on a menu. Blood decides what a hand touched; the host
+/// turns each event into the same work-order command a flat screen would send.
+namespace mechanic
+
+const CARD: u64=73
+const CONSOLE: u64=74
+const TAG: u64=75
+const CRATE_TAG: u64=76
+const CLIPS: u64=77
+const BAR_TEXT: u64=80
+const HOLO: u64=81
+
+const HOLD_NONE: u64=0
+const HOLD_TOOL: u64=1
+const HOLD_PART: u64=2
+const HOLD_HOOD: u64=3
+const HOLD_CLIP: u64=4
+const HOLD_CART: u64=5
+
+// Event kinds. The host reads them in order from a ring of eight.
+const EV_TOOL: u64=1
+const EV_STOW: u64=2
+const EV_BOLT: u64=3
+const EV_FREE: u64=4
+const EV_TOUCH: u64=5
+const EV_APART: u64=6
+const EV_PART: u64=7
+const EV_DROP: u64=8
+const EV_MOUNT: u64=9
+const EV_CRATE: u64=10
+const EV_HOOD: u64=11
+const EV_BUTTON: u64=12
+const EV_CLIP: u64=13
+const EV_PICK: u64=14
+const RING_WORDS: u64=32
+
+// Words the host writes each frame.
+const CTL_TOOL: u64=0
+const CTL_CRATE: u64=1
+const CTL_CLIPS: u64=2
+const CTL_GO: u64=3
+const CTL_LIFT: u64=4
+const CTL_TARGET: u64=5
+const CTL_GHOST: u64=6
+const CTL_CARD: u64=7
+const CTL_JOB_TOOL: u64=8
+const CTL_IMPACT: u64=9
+const CTL_TABLET: u64=10
+const CTL_TAKE: u64=11
+const CTL_REFUSE: u64=12
+const CTL_PORT: u64=13
+const CTL_SPOT: u64=14
+const CTL_WORDS: u64=16
+
+const PORT: u64=250
+const BUTTONS: u64=6
+const SLOTS: u64=9
+
+@derive(Copy)
+struct Slot {
+    tool: u64
+    at: math.Vec3
+    rot: math.Quat
+    size: f32=1.0
+}
+
+struct Workcell {
+    ready: bool=false
+    on: bool=false
+    working: bool=false
+    cart: bxr.Entity=VOID
+    pole: bxr.Entity=VOID
+    tray: bxr.Entity=VOID
+    mat: bxr.Entity=VOID
+    crate: bxr.Entity=VOID
+    lid: bxr.Entity=VOID
+    port: bxr.Entity=VOID
+    portRing: bxr.Entity=VOID
+    strap: bxr.Entity=VOID
+    seat: bxr.Entity=VOID
+    tools: [bxr.Entity;22]=[VOID;22]
+    halo: bxr.Entity=VOID
+    tag: bxr.Entity=VOID
+    clips: [bxr.Entity;3]=[VOID;3]
+    rack: bxr.Entity=VOID
+    caps: [bxr.Entity;6]=[VOID;6]
+    down: [f32;6]=[0.0f32;6]
+    held: [bool;6]=[false;6]
+    ctl: [f32;16]=[0.0f32;16]
+    ring: [f32;32]=[0.0f32;32]
+    seq: u64=0
+    home: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    at: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    side: f32=1.0
+    dock: u64=1
+    feet: math.Vec3=math.Vec3.ZERO
+    from: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    glide: f32=0.0
+    // Where the player stands: eye height in the room, the rig height it is
+    // easing to, and whether they walked here on their own.
+    tall: f32=1.25
+    eye: f32=0.0
+    goal: f32=0.0
+    settling: bool=false
+    roam: bool=false
+    still: f32=0.0
+    strolled: f32=0.0
+    rest: math.Vec3=math.Vec3.ZERO
+    box: math.Vec3=math.Vec3.ZERO
+    board: bxr.input.Pose=bxr.input.Pose.IDENTITY
+    hold: [u64;2]=[0u64;2]
+    item: [u64;2]=[NO_PART;2]
+    start: [bxr.input.Pose;2]=[bxr.input.Pose.IDENTITY;2]
+    bezel: [bxr.input.Pose;2]=[bxr.input.Pose.IDENTITY;2]
+    away: [f32;2]=[0.0f32;2]
+    open: [f32;2]=[0.0f32;2]
+    cool: [f32;2]=[0.0f32;2]
+    bolt: [u64;2]=[NO_PART;2]
+    axis: math.Vec3=math.Vec3.Y
+    touch: [u64;2]=[NO_PART;2]
+    dab: [u64;2]=[NO_PART;2]
+    tip: math.Vec3=math.Vec3.ZERO
+    poke: [math.Vec3;2]=[math.Vec3.ZERO;2]
+    tool: u64=0
+    toolHand: u64=NO_PART
+    hot: u64=NO_PART
+    hotHand: u64=NO_PART
+    taken: f32=0.0
+    mounted: bool=false
+    pulling: bool=false
+    chosen: u64=NO_PART
+    state: u64=NO_PART
+    view: u64=NO_PART
+    lift: u64=0
+    active: u64=0
+    tablet: f32=0.0
+    clock: f32=0.0
+}
+
+/// Longer arms push the cart and the work a little farther away. The saved
+/// setting is an assist, so a high value means shorter arms.
+fn arm(s: Shop) -> f32 { clamp(100.0/s.reach.to_f32(),0.7,1.3) }
+
+/// The eye level a player chose. Without a choice, someone who stands keeps
+/// their own height and a seated player gets a comfortable stool.
+fn natural_eye(tall: f32) -> f32 { if tall>1.33 { minf(tall,1.93) } else { 1.365 } }
+fn eye_level(s: Shop,tall: f32) -> f32 {
+    if s.height>0 { 0.92+s.height.to_f32()*0.009 } else { natural_eye(tall) }
+}
+/// How much taller or shorter than usual the player asked to be.
+fn eye_trim(s: Shop,tall: f32) -> f32 { eye_level(s,tall)-natural_eye(tall) }
+
+fn hands_on(s: Shop,vr: bool) -> bool { vr && !option(s,12) }
+
+/// Views where the car is in reach and every step is done with a held tool.
+fn work_view(s: Shop) -> bool {
+    s.active==1 && s.view<=4 && !wheel_station(s) && !harness_station(s)
+}
+
+fn tray_slot(i: u64) -> Slot {
+    // Handles lie toward the player. The long torque wrench runs along the back.
+    if i==0 { return Slot { tool:T_RATCHET,at:v(-0.305,0.022,-0.092),rot:ry(-HALF) } }
+    if i==1 { return Slot { tool:T_TORQUE,at:v(-0.312,0.022,-0.168),rot:q0() } }
+    if i==2 { return Slot { tool:T_DRIVER,at:v(-0.222,0.043,-0.108),rot:rx(HALF) } }
+    if i==3 { return Slot { tool:T_PLIERS,at:v(-0.137,0.037,-0.077),rot:rx(HALF) } }
+    if i==4 { return Slot { tool:T_SCANNER,at:v(-0.028,0.021,-0.066),rot:rx(-0.21),size:0.74 } }
+    if i==5 { return Slot { tool:T_METER,at:v(0.141,0.021,-0.066),rot:rx(-0.21),size:0.78 } }
+    if i==6 { return Slot { tool:T_GAUGE,at:v(0.226,0.021,-0.066),rot:rx(-0.21),size:0.78 } }
+    if i==7 { return Slot { tool:T_IMPACT,at:v(-0.047,0.052,-0.004),rot:rx(HALF),size:0.72 } }
+    // Large equipment only comes out for the job that needs it.
+    Slot { tool:NO_PART,at:v(0.183,0.021,0.108),rot:q0(),size:0.52 }
+}
+
+fn slot_tool(cell: Workcell,i: u64) -> u64 {
+    if i<8 { return tray_slot(i).tool }
+    let t=cell.ctl[CTL_JOB_TOOL].to_u64()
+    if t>=TOOLS || t==T_HANDS { return NO_PART }
+    for k in 0..8u64 { if tray_slot(k).tool==t { return NO_PART } }
+    t
+}
+
+fn slot_of_tool(cell: Workcell,t: u64) -> u64 {
+    for i in 0..SLOTS { if slot_tool(cell,i)==t { return i } }
+    NO_PART
+}
+
+fn slot_pose(cell: Workcell,i: u64) -> bxr.input.Pose {
+    let slot=tray_slot(i)
+    let at=slot.at
+    if slot_tool(cell,i)==T_WELDER { at=v(0.146,0.021,0.063) }
+    cell.at.compose(bxr.input.Pose { pos:at,rot:slot.rot })
+}
+
+fn slot_handle(cell: Workcell,i: u64) -> math.Vec3 {
+    slot_pose(cell,i).point(tool_handle(slot_tool(cell,i)).scale(tray_slot(i).size))
+}
+
+fn button_at(i: u64) -> math.Vec3 {
+    let x=[-0.297f32,-0.098,0.022,0.112,0.223,0.313]
+    v(x[i],0.046,0.247)
+}
+
+fn cap_color(i: u64) -> u64 {
+    if i==0 { 0x24d27a } else if i==1 { 0x54cdf5 } else if i<4 { AMBER } else { 0xc3a5ff }
+}
+
+fn build_workcell(mut w: bxr.World,parent: bxr.Entity) -> Workcell {
+    let cell=Workcell { ready:true }
+    let cart=branch(mut w,parent)
+    cell.cart=cart
+    // Rubber-lined tray with a bright enamel rim.
+    soft(mut w,cart,ENAMEL,RED,v(0.0,-0.006,0.0),v(0.752,0.032,0.434))
+    soft(mut w,cart,SATIN,GRAPHITE,v(0.0,0.004,0.0),v(0.722,0.026,0.404))
+    box(mut w,cart,RUBBER,0x24272e,v(0.0,0.0165,0.0),v(0.697,0.003,0.378))
+    for x in [-0.362f32,0.362] {
+        rod(mut w,cart,MIRROR,LIGHT,v(x,0.034,-0.2),v(x,0.034,0.2),0.0075)
+    }
+    // Cut-outs in the foam give every tool a visible home.
+    for i in 0..8u64 {
+        let slot=tray_slot(i)
+        if i<4 {
+            let handle=slot.rot.mul_vec3(tool_handle(slot.tool)).scale(0.62)
+            let wide=if i==1 { v(0.482,0.0016,0.052) } else { v(0.052,0.0016,0.264) }
+            box(mut w,cart,ROUGH,0x0d0f13,slot.at.add(v(handle.x*0.93,-0.0036,handle.z*0.98)).mul(v(1.0,0.0,1.0)).add(v(0.0,0.0184,0.0)),wide)
+        } else {
+            if i==7 { box(mut w,cart,ROUGH,0x0d0f13,v(-0.019,0.0184,0.082),v(0.147,0.0016,0.166)); continue }
+            let wide=if i==4 { 0.187f32 } else { 0.098 }
+            box(mut w,cart,ROUGH,0x0d0f13,v(slot.at.x+0.122*slot.size,0.0184,slot.at.z),v(wide,0.0016,0.072))
+        }
+    }
+    // The control bar sits closest to the player.
+    soft(mut w,cart,SATIN,0x1a1e25,v(0.0,0.012,0.256),v(0.752,0.062,0.108))
+    label(mut w,cart,BAR_TEXT,v(0.0,0.0436,0.256),0.728,0.098,rx(-HALF))
+    for i in 0..BUTTONS {
+        let radius=if i==0 { 0.038f32 } else { 0.021f32 }
+        cylinder(mut w,cart,TRIM,STEEL,button_at(i).sub(v(0.0,0.003,0.0)),radius*1.16,0.009)
+        cell.caps[i]=piece(mut w,cart,CYL,ENAMEL,cap_color(i),button_at(i),v(radius,0.02,radius))
+    }
+    let monitor=branch(mut w,cart)
+    w.set_pos(monitor,v(0.0,0.413,-0.224));w.set_rot(monitor,rx(-0.142))
+    soft(mut w,monitor,SATIN,0x171b22,v(0.0,0.0,-0.013),v(0.492,0.264,0.024))
+    label(mut w,monitor,CONSOLE,v(0.0,0.0,0.0004),0.476,0.248)
+    for x in [-0.143f32,0.143] {
+        rod(mut w,cart,ALLOY,STEEL,v(x,0.004,-0.214),v(x,0.331,-0.232),0.0085)
+    }
+    // Grab this bar to place the cart somewhere more comfortable.
+    rod(mut w,cart,RUBBER,BLACK,v(0.412,0.041,-0.104),v(0.412,0.041,0.104),0.014)
+    for z in [-0.109f32,0.109] { rod(mut w,cart,MIRROR,LIGHT,v(0.367,0.012,z),v(0.412,0.041,z),0.0085) }
+    let pole=branch(mut w,parent)
+    cell.pole=pole
+    cylinder(mut w,pole,ALLOY,STEEL,v(0.0,0.5,0.0),0.023,1.0)
+    cell.tray=branch(mut w,parent)
+    for i in 1..22u64 {
+        if i==T_LIFT || i==T_DYNO || i==T_CHANGER || i==T_BALANCER || i==T_SANDER || i==T_POLISH || i==T_SPRAY || i>=TOOLS { continue }
+        let node=branch(mut w,cell.tray)
+        tool_shape(mut w,i,node)
+        if i==T_PLIERS { for side in [-1.0f32,1.0] { let _=clamp_arm(mut w,node,side) } }
+        if socket_ready(i) {
+            let bit=deep_socket(mut w,node,i==T_IMPACT)
+            w.set_scale(bit,v(0.0145,1.0,0.0145))
+        }
+        cell.tools[i]=node
+        w.set_shown(node,false)
+    }
+    cell.halo=piece(mut w,parent,LOOP,GLOW,0x62e4ff,zero(),scale(0.05),rx(HALF))
+    cell.tag=piece(mut w,parent,QUAD,TAG,WHITE,zero(),v(0.212,0.053,1.0))
+    // Parts mat and the delivery crate.
+    let pad=branch(mut w,parent)
+    cell.mat=pad
+    soft(mut w,pad,ENAMEL,0x4a515e,v(0.0,-0.006,0.0),v(0.642,0.028,0.334))
+    soft(mut w,pad,RUBBER,0x1a1d23,v(0.0,0.003,0.0),v(0.618,0.022,0.31))
+    for i in 0..11u64 {
+        box(mut w,pad,RUBBER,0x30343d,v((i.to_f32()-5.0)*0.053,0.0143,0.0),v(0.017,0.0018,0.281))
+    }
+    let crate=branch(mut w,parent)
+    cell.crate=crate
+    soft(mut w,crate,ROUGH,0xc29357,v(0.0,0.062,0.0),v(0.226,0.124,0.172))
+    cell.lid=branch(mut w,crate)
+    soft(mut w,cell.lid,ROUGH,0xd6a868,v(0.0,0.13,0.0),v(0.234,0.021,0.18))
+    box(mut w,cell.lid,ENAMEL,RED,v(0.0,0.1412,0.0),v(0.043,0.0012,0.181))
+    box(mut w,crate,ENAMEL,RED,v(0.0,0.06,0.0865),v(0.043,0.121,0.0014))
+    label(mut w,crate,CRATE_TAG,v(0.0,0.064,0.0885),0.194,0.0728)
+    // The diagnostic socket hangs below the nose of the car.
+    let port=branch(mut w,parent)
+    cell.port=port
+    soft(mut w,port,RUBBER,BLACK,v(0.0,0.0,-0.012),v(0.091,0.052,0.043))
+    box(mut w,port,ENAMEL,0x2b8de0,v(0.0,0.0,0.0102),v(0.073,0.031,0.003))
+    for i in 0..5u64 { box(mut w,port,MIRROR,BRASS,v((i.to_f32()-2.0)*0.0125,0.0,0.0125),v(0.0052,0.015,0.003)) }
+    wire(mut w,port,RUBBER,BLACK,v(-0.043,0.0,-0.013),v(-0.127,-0.071,-0.031),v(-0.171,-0.004,-0.092),0.0072)
+    cell.portRing=piece(mut w,port,LOOP,GLOW,0x62e4ff,v(0.0,0.0,0.012),scale(0.069),rx(HALF))
+    let strap=branch(mut w,parent)
+    cell.strap=strap
+    bar(mut w,strap,RUBBER,RED,zero(),v(0.0,-0.52,0.0),0.026,0.004)
+    band(mut w,strap,ENAMEL,RED,v(0.0,-0.568,0.0),0.051,q0())
+    band(mut w,strap,RUBBER,BLACK,v(0.0,-0.568,0.0),0.049,rx(HALF))
+    cell.seat=piece(mut w,parent,LOOP,GLOW,0x5dffa9,zero(),scale(0.1))
+    // Three work orders on a wire stand.
+    let rack=branch(mut w,parent)
+    cell.rack=rack
+    rod(mut w,rack,ALLOY,STEEL,v(-0.442,-0.172,-0.022),v(0.442,-0.172,-0.022),0.009)
+    soft(mut w,rack,ENAMEL,RED,v(0.0,-0.181,-0.004),v(0.901,0.016,0.044))
+    for i in 0..3u64 {
+        let c=branch(mut w,parent)
+        soft(mut w,c,ROUGH,0x7b4d2a,v(0.0,0.0,-0.006),v(0.252,0.332,0.009))
+        label(mut w,c,CLIPS+i,v(0.0,-0.007,0.0003),0.234,0.302)
+        soft(mut w,c,MIRROR,LIGHT,v(0.0,0.152,0.004),v(0.089,0.026,0.012))
+        cylinder(mut w,c,MIRROR,STEEL,v(0.0,0.161,0.009),0.009,0.054,rz(HALF))
+        cell.clips[i]=c
+    }
+    for e in [cell.cart,pole,cell.tray,pad,crate,port,strap,cell.seat,rack,cell.halo,cell.tag,cell.clips[0],cell.clips[1],cell.clips[2]] {
+        w.set_shown(e,false)
+    }
+    cell
+}
+
+fn announce(mut cell: Workcell,kind: u64,a: u64,b: u64,c: f32=0.0) {
+    let i=(cell.seq%8)*4
+    cell.ring[i]=kind.to_f32()
+    cell.ring[i+1]=a.to_f32()
+    cell.ring[i+2]=b.to_f32()
+    cell.ring[i+3]=c
+    cell.seq+=1
+}
+
+/// True where the cart would stand inside the car or beyond the walls.
+fn crowded(c: Automobile,s: Shop,at: math.Vec3) -> bool {
+    if at.x.abs()>6.1 && at.x<0.0 { return true }
+    if at.z.abs()>5.8 || at.x>11.7 { return true }
+    let b=profile(s.vehicle)
+    let q=c.facing.conjugate().mul_vec3(at.sub(c.origin))
+    c.elevation<1.2 && q.x.abs()<b.wide+0.19 && q.z.abs()<b.long+0.19
+}
+
+/// Put the cart where a relaxed forearm finds it: beside the player, below
+/// the chest, and above the fender when the hood is open. It then stands on
+/// the floor, so turning or leaning never drags the workshop along.
+fn dock_cart(mut cell: Workcell,s: Shop,c: Automobile,f: bxr.input.Frame,roll: bool) {
+    let side=if option(s,5) { -1.0f32 } else { 1.0f32 }
+    let body=ry(bxr.input.heading(f.head))
+    let turn=1.19f32
+    let gap=0.575*blend(1.0,arm(s),0.6)
+    let hood=s.view==1 && s.active==1
+    let at=f.head.pos
+    if cell.roam {
+        // Next to a car or a wall, take the other side or stand a bit behind.
+        for k in 0..4u64 {
+            let a=if k<2 { 1.19f32 } else { 1.83f32 }
+            let q=if k%2==0 { side } else { -side }
+            let spot=f.head.pos.add(body.mul_vec3(v(sn(a)*gap*q,0.0,-cs(a)*gap)))
+            if k==0 || !crowded(c,s,spot) {
+                side=q;turn=a;at=spot
+                if !crowded(c,s,spot) { break }
+            }
+        }
+        if hood { turn=1.19 }
+    }
+    cell.side=side
+    at=f.head.pos.add(body.mul_vec3(v(sn(turn)*gap*side,0.0,-cs(turn)*gap)))
+    let level=f.head.pos.y-0.485
+    if hood && (!cell.roam || crowded(c,s,at)) {
+        let b=profile(s.vehicle)
+        level=maxf(level,b.deck+s.lift.to_f32()*0.49+0.055)
+    }
+    at.y=maxf(level,0.24)
+    cell.from=cell.at
+    cell.glide=if roll && !option(s,2) { 1.0 } else { 0.0 }
+    cell.home=bxr.input.Pose { pos:at,rot:body.mul(ry(-turn*side)) }
+    if cell.glide==0.0 { cell.at=cell.home }
+    cell.feet=f.head.pos
+    cell.board=bxr.input.Pose { pos:f.head.pos.add(body.mul_vec3(v(0.0,-0.235,-0.585*blend(1.0,arm(s),0.7)))),rot:body }
+    cell.dock=0
+}
+
+/// Roll the cart around the player, never through them.
+fn roll_cart(mut cell: Workcell,dt: f32) {
+    if cell.glide<=0.0 { return }
+    cell.glide=maxf(0.0,cell.glide-dt*1.45)
+    let t=smooth(1.0-cell.glide)
+    let a=cell.from.pos.sub(cell.feet)
+    let b=cell.home.pos.sub(cell.feet)
+    let yaw=std.f32.atan2(a.x,a.z)
+    let sweep=bxr.input.wrap_angle(std.f32.atan2(b.x,b.z)-yaw)
+    let far=blend(std.f32.hypot(a.x,a.z),std.f32.hypot(b.x,b.z),t)
+    let dir=ry(yaw+sweep*t).mul_vec3(v(0.0,0.0,far))
+    cell.at.pos=v(cell.feet.x+dir.x,blend(cell.from.pos.y,cell.home.pos.y,t),cell.feet.z+dir.z)
+    cell.at.rot=cell.from.rot.slerp(cell.home.rot,t)
+}
+
+/// What a walking player cannot pass through.
+fn bay_walls(mut p: Pilot,w: bxr.World,bay: Bay,c: Automobile,s: Shop) {
+    let b=profile(s.vehicle)
+    let list: Vec<math.Aabb>=[]
+    let bench=s.view<=5 || s.view==8 || s.view==9 || s.view==13
+    if bench && c.elevation<1.2 {
+        let wide=c.facing.mul_vec3(v(b.wide,0.0,0.0))
+        let long=c.facing.mul_vec3(v(0.0,0.0,b.long))
+        let half=v(wide.x.abs()+long.x.abs(),0.0,wide.z.abs()+long.z.abs())
+        list.push(solid(c.origin.x,c.origin.z,half.x,half.z))
+    }
+    if w.shown(bay.post) && s.view!=10 { for side in [-1.0f32,1.0] { list.push(solid(1.734*side,-0.067,0.26,0.35)) } }
+    if w.shown(bay.hoist) && s.tool!=T_HOIST { list.push(solid(-4.461,-1.71,0.62,0.86)) }
+    if w.shown(bay.lab) { list.push(solid(4.078,-3.725,0.93,0.91)) }
+    if w.shown(bay.bench) && s.view!=10 { let q=w.pos(bay.bench);list.push(solid(q.x,q.z,0.83,0.36)) }
+    list.push(solid(-4.613,-4.049,0.74,0.56))
+    list.push(solid(-4.124,3.891,0.52,0.52))
+    list.push(solid(-3.541,4.984,0.55,0.5))
+    p.moves.teleport.walls=move list
+    // A finished second bay is part of the walk.
+    let right=if w.shown(bay.second) { 11.4f32 } else { 5.39f32 }
+    p.moves.teleport.ground[0].center.x=(right-5.39)*0.5
+    p.moves.teleport.ground[0].half.x=(right+5.39)*0.5
+}
+fn solid(x: f32,z: f32,wide: f32,long: f32) -> math.Aabb { math.Aabb.new(v(x-wide,-2.0,z-long),v(x+wide,3.0,z+long)) }
+
+/// A walk is at eye level. Stopping beside the work bends the knees to the
+/// height that job needs, and walking off stands up again.
+fn settle(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.Frame,sliding: bool) {
+    let eye=eye_level(s,p.cell.tall)
+    let now=w.rig.pos.y
+    if p.cell.eye!=0.0 && eye!=p.cell.eye {
+        p.cell.goal=(if p.cell.settling { p.cell.goal } else { now })+eye-p.cell.eye
+        p.cell.settling=true
+    }
+    p.cell.eye=eye
+    if p.arriving || p.moves.going() { p.cell.settling=false; return }
+    if p.cell.roam && (s.active==0 || s.view<=4) {
+        let goal=eye
+        if s.active==1 && !sliding && at_job(p,c,s,f) { let (to,_)=approach(c,s,p.cell.tall); goal=to.y }
+        p.cell.goal=goal-p.cell.tall
+        p.cell.settling=true
+    }
+    if !p.cell.settling { return }
+    let error=clamp(p.cell.goal,-1.13,1.5)-now
+    let step=if option(s,2) { error } else { clamp(error*minf(1.0,f.dt*6.0),-f.dt*1.2,f.dt*1.2) }
+    if error.abs()<0.002 { step=error; if !p.cell.roam { p.cell.settling=false } }
+    w.rig.pos.y+=step
+    // The cart and the order stand share the change, so nothing leaves the hand.
+    p.cell.at.pos.y+=step;p.cell.home.pos.y+=step;p.cell.from.pos.y+=step
+    p.cell.board.pos.y+=step
+}
+
+/// The point of the current job a player has to get their hands on.
+fn job_point(c: Automobile,s: Shop) -> math.Vec3 {
+    if s.selected==P_HOOD { return hood_grip(c,s) }
+    if s.view==0 || s.selected>=P_RAIL { return port_at(c) }
+    mount_at(c,s)
+}
+fn at_job(p: Pilot,c: Automobile,s: Shop,f: bxr.input.Frame) -> bool {
+    let d=job_point(c,s).sub(f.head.pos)
+    std.f32.hypot(d.x,d.z)<0.79*arm(s)
+}
+
+/// The mat mirrors the cart. A delivered part waits on its far side.
+fn mat_pose(cell: Workcell,f: bxr.input.Frame) -> bxr.input.Pose {
+    let head=cell.feet
+    let away=cell.at.pos.sub(v(head.x,cell.at.pos.y,head.z))
+    let back=ry(2.42*cell.side).mul_vec3(away)
+    let at=v(head.x,cell.at.pos.y,head.z).add(back.scale(0.94))
+    bxr.input.Pose { pos:at,rot:rot_yaw(back.neg()) }
+}
+
+fn rot_yaw(face: math.Vec3) -> math.Quat { ry(std.f32.atan2(face.x,face.z)) }
+
+/// Where the free edge of the hood is now, and the loop that pulls it shut.
+fn hood_edge(c: Automobile) -> math.Vec3 {
+    let m=c.parts[P_HOOD]
+    let span=m.center.sub(c.hinge)
+    let q=rx((if c.hinge.z<0.0 && m.center.z<c.hinge.z { 1.118f32 } else { -1.118f32 })*smooth(c.hood))
+    locate(c,c.hinge.add(q.mul_vec3(v(0.0,span.y,span.z*1.87))))
+}
+fn hood_grip(c: Automobile,s: Shop) -> math.Vec3 {
+    let edge=hood_edge(c)
+    if s.parts[P_HOOD].state==ON_BENCH { edge.sub(v(0.0,0.568,0.0)) } else { edge }
+}
+fn has_hood(s: Shop) -> bool { CAR_SHAPE[s.vehicle]!=SH_BIKE && s.parts[P_HOOD].health>0 }
+
+fn port_at(c: Automobile) -> math.Vec3 {
+    let b=profile(c.model)
+    if b.bike { return locate(c,v(-0.13,b.deck*0.86,b.axle*0.74)) }
+    locate(c,v(-0.21,b.deck*0.79,b.long+0.058))
+}
+
+/// Mount of the selected part once the lift has settled.
+fn mount_at(c: Automobile,s: Shop) -> math.Vec3 {
+    locate(c,c.parts[s.selected].center).add(v(0.0,(s.lift.to_f32()*0.49-c.elevation)*c.small,0.0))
+}
+
+/// The head position and heading that put the current job in easy reach.
+fn approach(c: Automobile,s: Shop,tall: f32) -> (math.Vec3,f32) {
+    let (at,yaw)=stand_for(c,s,tall)
+    // Under a car there is less room to be tall.
+    let trim=if s.active==1 && s.view==3 { minf(eye_trim(s,tall),0.11) } else if s.active==0 { 0.0f32 } else { eye_trim(s,tall) }
+    (at.add(v(0.0,trim,0.0)),yaw)
+}
+fn stand_for(c: Automobile,s: Shop,tall: f32) -> (math.Vec3,f32) {
+    let b=profile(s.vehicle)
+    let reach=arm(s)
+    let lift=s.lift.to_f32()*0.49
+    let p=s.selected
+    let eye=if s.active==0 { eye_level(s,tall) } else { natural_eye(tall) }
+    if s.active==0 { return (v(0.0,eye,b.long+1.66),0.0) }
+    if s.view==0 && p==P_HOOD && has_hood(s) && s.focus==0 && s.scanned==1 && s.parts[P_HOOD].state!=ON_BENCH && s.faults_pending() {
+        let dir=if b.mid { -1.0f32 } else { 1.0f32 }
+        let edge=hood_edge(c)
+        return (v(0.0,maxf(b.deck+0.42,1.12),edge.z+dir*0.46*reach),if b.mid { HALF*2.0 } else { 0.0 })
+    }
+    if s.view==0 || p>=P_RAIL { return (v(-0.04,maxf(minf(eye,1.55)-0.05,b.deck+0.29),b.long+0.62*reach),0.0) }
+    let at=mount_at(c,s)
+    if p==P_HOOD {
+        let dir=if b.mid { -1.0f32 } else { 1.0f32 }
+        return (v(0.0,b.deck+lift+0.45,hood_grip(c,s).z+dir*0.47*reach),if b.mid { HALF*2.0 } else { 0.0 })
+    }
+    if s.view==3 {
+        return (v(at.x,maxf(0.62,at.y-0.36),at.z+0.36*reach),0.0)
+    }
+    if s.view==2 || b.bike {
+        let side=if at.x<0.0 || (b.bike && at.x<0.03) { -1.0f32 } else { 1.0f32 }
+        let edge=maxf(at.x.abs(),if b.bike { 0.11 } else { b.wide-0.17 })
+        return (v((edge+0.47*reach)*side,maxf(0.56,at.y+0.27),at.z),side*HALF)
+    }
+    // A cover on the outside of the body is worked from outside.
+    let face=c.facing.mul_vec3(c.parts[p].normal)
+    if face.y.abs()<0.6 && at.x.abs()>b.wide-0.24 && face.x*at.x>0.0 {
+        return (v(at.x+(if at.x<0.0 { -0.47f32 } else { 0.47f32 })*reach,maxf(0.56,at.y+0.29),at.z),(if at.x<0.0 { -HALF } else { HALF }))
+    }
+    if face.y.abs()<0.6 && at.z.abs()>b.long-0.24 && face.z*at.z>0.0 {
+        let back=at.z<0.0
+        return (v(at.x,maxf(0.56,at.y+0.29),at.z+(if back { -0.47f32 } else { 0.47f32 })*reach),if back { HALF*2.0 } else { 0.0 })
+    }
+    let dir=if b.mid { -1.0f32 } else { 1.0f32 }
+    (v(at.x*0.82,maxf(at.y+0.47,b.deck+lift+0.33),at.z+dir*0.39*reach),if b.mid { HALF*2.0 } else { 0.0 })
+}
+
+/// Travel only when a different job is out of reach. Small changes leave the
+/// player, the cart and the horizon exactly where they were.
+fn follow_job(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.Frame,force: bool,now: bool) {
+    let changed=p.cell.chosen!=s.selected || p.cell.view!=s.view || p.cell.lift!=s.lift || p.cell.active!=s.active ||
+        (s.selected==P_HOOD && p.cell.state!=s.parts[s.selected].state)
+    p.cell.chosen=s.selected
+    p.cell.view=s.view
+    p.cell.lift=s.lift
+    p.cell.active=s.active
+    p.cell.state=s.parts[s.selected].state
+    if !changed && !force { return }
+    if s.view>3 && s.active==1 { return }
+    // Someone who walked to the work, or prefers to, is left standing there.
+    if !force && p.cell.roam && s.active==1 && at_job(p,c,s,f) { return }
+    if !force && option(s,15) && s.active==1 { p.cell.roam=true; return }
+    let (to,yaw)=approach(c,s,p.cell.tall)
+    let flat=v(to.x-f.head.pos.x,0.0,to.z-f.head.pos.z)
+    let turn=bxr.input.wrap_angle(yaw-bxr.input.heading(ry_pose(f.rig.yaw))).abs()
+    if !force && flat.length()<0.27 && turn<0.7 && (to.y-f.head.pos.y).abs()<0.23 { return }
+    let place=v(to.x,clamp(to.y-f.rig.to_room(f.head).pos.y,-1.13,1.5),to.z)
+    // The first frame of a session is still dark, so it starts in place.
+    if now { w.rig.stand(f.head,place,yaw) } else { p.moves.go(place,yaw) }
+    p.arriving=true
+    p.cell.roam=false
+    p.cell.settling=false
+}
+fn ry_pose(yaw: f32) -> bxr.input.Pose { bxr.input.Pose { pos:zero(),rot:ry(yaw) } }
+
+fn show_workcell(mut w: bxr.World,mut p: Pilot,j: Stage,k: Kit,c: Automobile,s: Shop,f: bxr.input.Frame) {
+    let on=p.cell.on
+    let working=on && p.cell.working
+    let road=s.view==TRACK || s.view==YARD
+    let shown=on && !road
+    let cell=p.cell
+    w.set_shown(cell.cart,shown)
+    w.set_shown(cell.tray,shown && working)
+    w.set_shown(cell.mat,working && s.selected!=P_HOOD && s.selected<P_RAIL)
+    let height=cell.at.pos.y
+    w.set_shown(cell.pole,shown && !(working && s.view==1))
+    if !shown {
+        for e in [cell.crate,cell.port,cell.strap,cell.seat,cell.halo,cell.tag,cell.rack,cell.clips[0],cell.clips[1],cell.clips[2]] { w.set_shown(e,false) }
+        return
+    }
+    w.set_pos(cell.cart,cell.at.pos);w.set_rot(cell.cart,cell.at.rot)
+    w.set_pos(cell.pole,cell.at.point(v(0.0,0.0,-0.11)).mul(v(1.0,0.0,1.0)))
+    w.set_scale(cell.pole,v(1.0,height,1.0))
+    for i in 0..BUTTONS {
+        let travel=cell.down[i]
+        w.set_pos(cell.caps[i],button_at(i).sub(v(0.0,travel*0.009,0.0)))
+        let lit=if i==0 { cell.ctl[CTL_GO]>0.0 } else if i==2 { cell.ctl[CTL_LIFT]>0.0 } else { true }
+        let pulse=(i==0 && cell.ctl[CTL_GO]>1.0) || (i==2 && cell.ctl[CTL_LIFT]>1.0)
+        let bright=pulse && sn(cell.clock*7.0)>-0.2
+        w.set_material(cell.caps[i],mat(if bright || travel>0.6 { GLOW } else { ENAMEL }))
+        w.set_color(cell.caps[i],tint(if lit { cap_color(i) } else { 0x3b434d }))
+    }
+    // Tools rest in their own cut-outs. The one that is needed gets a halo.
+    let want=cell.ctl[CTL_TOOL].to_u64()
+    for t in 1..22u64 { if cell.tools[t]!=VOID { w.set_shown(cell.tools[t],false) } }
+    let ringed=false
+    for i in 0..SLOTS {
+        let t=slot_tool(cell,i)
+        if !working || t==NO_PART || t>=22 || cell.tools[t]==VOID { continue }
+        if t==T_IMPACT && cell.ctl[CTL_IMPACT]==0.0 { continue }
+        if cell.tool==t || (k.solid==t && (k.dropped>0.0 || k.home>0.0)) { continue }
+        let pose=slot_pose(cell,i)
+        let hot=cell.hot==t
+        let e=cell.tools[t]
+        w.set_shown(e,true)
+        w.set_pos(e,pose.pos.add(v(0.0,if hot { 0.016 } else { 0.0 },0.0)))
+        w.set_rot(e,pose.rot)
+        w.set_scale(e,scale(tray_slot(i).size))
+        if want==t && cell.tool!=t {
+            ringed=true
+            let at=slot_handle(cell,i)
+            let beat=0.056+0.009*sn(cell.clock*5.3)
+            w.set_pos(cell.halo,v(at.x,maxf(at.y,cell.at.pos.y)+0.034,at.z))
+            w.set_rot(cell.halo,rx(HALF))
+            w.set_scale(cell.halo,scale(beat))
+        }
+    }
+    w.set_shown(cell.halo,ringed)
+    let named=working && cell.hot<TOOLS && slot_of_tool(cell,cell.hot)!=NO_PART
+    w.set_shown(cell.tag,named)
+    if named {
+        let at=slot_handle(cell,slot_of_tool(cell,cell.hot)).add(v(0.0,0.112,0.0))
+        w.set_pos(cell.tag,at)
+        w.set_rot(cell.tag,face_head(at,f))
+    }
+    let pad=mat_pose(cell,f)
+    w.set_pos(cell.mat,pad.pos);w.set_rot(cell.mat,pad.rot)
+    let boxed=working && cell.ctl[CTL_CRATE]>0.0
+    w.set_shown(cell.crate,boxed)
+    if boxed {
+        w.set_pos(cell.crate,cell.box);w.set_rot(cell.crate,rot_yaw(cell.feet.sub(cell.box)))
+        w.set_rot(cell.lid,rz(0.045*sn(cell.clock*4.1)*maxf(0.0,sn(cell.clock*0.9))))
+    }
+    let scan=working && cell.ctl[CTL_PORT]>0.0
+    w.set_shown(cell.port,scan)
+    if scan {
+        w.set_pos(cell.port,port_at(c));w.set_rot(cell.port,c.facing)
+        w.set_scale(cell.portRing,scale(0.066+0.012*sn(cell.clock*5.0)))
+    }
+    let strap=working && s.view<3 && s.parts[P_HOOD].state==ON_BENCH && c.hood>0.94 && has_hood(s)
+    w.set_shown(cell.strap,strap)
+    if strap { w.set_pos(cell.strap,hood_edge(c)); w.set_rot(cell.strap,c.facing) }
+    // A carried part shows the spot it belongs in.
+    let carry=j.holding && s.parts[s.selected].state==ON_BENCH && s.selected!=P_HOOD
+    w.set_shown(cell.seat,working && carry)
+    if carry {
+        let m=c.parts[s.selected]
+        w.set_pos(cell.seat,mount_at(c,s))
+        w.set_rot(cell.seat,rot_axis(c.facing.mul_vec3(m.normal)))
+        w.set_scale(cell.seat,scale(clamp(m.size*0.9,0.06,0.3)*(1.0+0.07*sn(cell.clock*6.0))))
+    }
+    let cards=if s.active==0 { cell.ctl[CTL_CLIPS].to_u64() } else { 0u64 }
+    w.set_shown(cell.rack,cards>0)
+    w.set_pos(cell.rack,cell.board.pos);w.set_rot(cell.rack,cell.board.rot)
+    for i in 0..3u64 {
+        w.set_shown(cell.clips[i],i<cards)
+        let pose=clip_pose(cell,i)
+        w.set_pos(cell.clips[i],pose.pos)
+        w.set_rot(cell.clips[i],pose.rot)
+    }
+}
+
+fn clip_pose(cell: Workcell,i: u64) -> bxr.input.Pose {
+    cell.board.compose(bxr.input.Pose { pos:v((i.to_f32()-1.0)*0.291,0.0,(i.to_f32()-1.0).abs()*0.071),rot:ry(-0.31*(i.to_f32()-1.0)).mul(rx(-0.24)) })
+}
+
+fn face_head(at: math.Vec3,f: bxr.input.Frame) -> math.Quat {
+    let d=f.head.pos.sub(at)
+    let yaw=std.f32.atan2(d.x,d.z)
+    let pitch=std.f32.atan2(d.y,std.f32.sqrt(d.x*d.x+d.z*d.z))
+    ry(yaw).mul(rx(-pitch))
+}
+
+@export("shop_cell")
+pub fn shop_cell(h: u64,data: [f32]) {
+    let (lease,g)=open(h)
+    if g.game.pilots.len()!=0 {
+        for i in 0..lowest(data.len(),CTL_WORDS) { g.game.pilots[0].cell.ctl[i]=data[i] }
+    }
+    close(move lease,move g)
+}
+
+/// Words 160 to 243 of the live meter. Older readers can ask for fewer.
+fn cell_meter(p: Pilot,j: Stage,mut d: [f32]) {
+    let cell=p.cell
+    d[160]=cell.seq.to_f32()
+    d[161]=if cell.on { 1.0 } else { 0.0 }
+    for i in 0..RING_WORDS { d[162+i]=cell.ring[i] }
+    d[194]=cell.hot.to_f32()
+    d[195]=cell.tool.to_f32()
+    d[196]=cell.toolHand.to_f32()
+    d[197]=if cell.toolHand<2 { cell.bolt[cell.toolHand].to_f32() } else { NO_PART.to_f32() }
+    d[198]=if j.holding { 1.0 } else { 0.0 }
+    d[199]=if cell.working { 1.0 } else { 0.0 }
+    laid(mut d,200,cell.at.pos)
+    laid(mut d,203,cell.rest)
+    laid(mut d,206,cell.box)
+    laid(mut d,209,cell.board.pos)
+    d[212]=cell.hold[0].to_f32()
+    d[213]=cell.hold[1].to_f32()
+    laid(mut d,214,p.coach.target)
+    d[217]=p.coach.facing
+    d[218]=if p.arriving || p.moves.going() { 1.0 } else { 0.0 }
+    d[219]=cell.side
+    laid(mut d,220,p.coach.place)
+    d[223]=cell.touch[0].to_f32()
+    d[224]=cell.touch[1].to_f32()
+    d[225]=cell.strolled
+    d[226]=cell.eye
+    d[227]=if cell.roam { 1.0 } else { 0.0 }
+    d[228]=cell.glide
+    laid(mut d,229,cell.tip)
+    laid(mut d,232,cell.axis)
+    laid(mut d,235,j.grip)
+    laid(mut d,238,cell.poke[0])
+    laid(mut d,241,cell.poke[1])
+}

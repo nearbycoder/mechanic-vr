@@ -106,7 +106,7 @@ fn bolt_travel(s: Shop,j: Stage,i: u64,refit: bool,at: math.Vec3,axis: math.Vec3
         else { engaged*(0.08*(1.0-t)+0.92*smooth(clamp(t/0.115,0.0,1.0))*(1.0-smooth(clamp((t-0.13)/0.15,0.0,1.0)))) }
     let spin=if clip { 0.0f32 } else { 5.44*TAU*fraction }
     let ratchet=if s.tool==T_IMPACT || s.tool==T_PLIERS { 0.0f32 }
-        else if option(s,10) && j.effort.traced { j.effort.angle }
+        else if (option(s,10) || j.hands) && j.effort.traced { j.effort.angle }
         else if s.tool==T_DRIVER { spin }
         else { reverse*(-0.56*cs(t*HALF*6.0)+0.263*t) }
     let reject=check_tool(s,p,if refit { STEP_TIGHTEN } else { STEP_REMOVE })
@@ -140,7 +140,7 @@ fn stage_bolts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,show: bool) {
         let height=0.0f32
         if working {
             let turn=bolt_travel(s,j,i,refit,c.marks[i],c.aim,c.small)
-            if socket_ready(s.tool) && c.explode<0.3 {
+            if socket_ready(s.tool) && c.explode<0.3 && !j.hands {
                 turn.extension=extension_length(m,profile(s.vehicle),pt)
             }
             c.turning=turn

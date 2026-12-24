@@ -210,9 +210,23 @@ test('restored preferences are validated and applied alongside the active shop',
   malformed.options = '{';
   assert.throws(() => b.restoreShop(JSON.stringify(malformed)));
   assert.deepEqual(b.saves.prefs, a.saves.prefs);
-  malformed.options = JSON.stringify({ volume: 230, quality: 99, switch: 'false' });
+  malformed.options = JSON.stringify({
+    volume: 230,
+    quality: 99,
+    switch: 'false',
+    heard: [4],
+    coach: 0,
+    trained: 1,
+  });
   b.restoreShop(JSON.stringify(malformed));
-  assert.deepEqual(b.saves.prefs, { volume: 100, quality: 0, switch: false });
+  assert.deepEqual(b.saves.prefs, {
+    volume: 100,
+    quality: 0,
+    switch: false,
+    trained: false,
+    coach: true,
+    heard: [],
+  });
 });
 
 test('daily offers refresh at UTC midnight while an accepted ticket keeps its original day', async () => {

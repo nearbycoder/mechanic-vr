@@ -31,6 +31,7 @@ import {
 } from './jobs.js';
 import { FluidControls } from './fluid-controls.js';
 import { Probes } from './probes.js';
+import { handsOn, handView } from './hands.js';
 
 const taskSteps = {
   SCAN: 'SCAN',
@@ -63,6 +64,7 @@ const gates = [
   'lot',
   'invoice',
   'garage',
+  'lesson',
 ];
 const startingPose = () => [0, 0, 0, 0, 1, 0, 0];
 const modOptions = {
@@ -321,6 +323,12 @@ export class Workshop {
     this.pose = startingPose();
     this.sim.pose();
   }
+  /** The eye level in use when none was chosen, on the saved 1 to 100 scale. */
+  eye() {
+    const tall = this.sim.meter[121];
+    const cm = this.xr && tall > 1.33 ? Math.min(193, tall * 100) : 136.5;
+    return Math.round((cm - 92) / 0.9);
+  }
   station(op, index = 0) {
     const { x } = this.sim;
     if (this.xr) x.e.shop_xr(x.h, op, index);
@@ -346,10 +354,13 @@ export class Workshop {
     const old = s.selected,
       view = s.view;
     if (!this.run('ASSIST', 0)) return;
-    const goal = viewFor(s, step);
+    const goal = this.viewFor(step);
     const focus = !['LIFT', 'SCAN', 'SAND', 'SPRAY', 'POLISH'].includes(step) && s.selected !== 0;
     if (goal !== view || old !== s.selected || !!s.focus !== focus || initial) this.view(goal, focus);
     if (step === 'TEST' && view === 0) this.aim('part', 0.26);
+  }
+  viewFor(step) {
+    return handsOn(this) ? handView(this.s, step) : viewFor(this.s, step);
   }
   select(id) {
     if (this.s.view === 16) this.probes.leave();
@@ -357,7 +368,7 @@ export class Workshop {
     if (this.s.view === 14) this.leaveRig();
     if (!this.run('SELECT', id)) return;
     if (guided(this.s)) this.run('ASSIST', 1);
-    const goal = viewFor(this.s, this.s.manualStep);
+    const goal = this.viewFor(this.s.manualStep);
     if (this.s.view === 4 && goal !== 5) this.view(4, true);
     else this.view(goal, id !== 0 && id !== partId.finish && id !== partId.detail);
     this.go('part');
@@ -414,7 +425,7 @@ export class Workshop {
     const index = turning ? bolt : 255;
     const physical =
       animated &&
-      !!(s.settings & 1024) &&
+      (!!(s.settings & 1024) || handsOn(this)) &&
       (source === 'pointer' || source.startsWith('xr')) &&
       (turning
         ? [toolId.ratchet, toolId.torque, toolId.driver].includes(s.tool)
@@ -702,10 +713,13 @@ export class Workshop {
     const { s } = this;
     if (['wiring', 'balance', 'surface'].includes(this.page)) this.page = this.resume;
     if (this.page === 'service' && guided(s)) this.guide();
-    else if (this.page === 'part' || this.page === 'gear') {
+    else if (handsOn(this) && guided(s)) {
+      this.page = 'service';
+      this.guide();
+    } else if (this.page === 'part' || this.page === 'gear') {
       this.page = 'part';
       if (guided(s)) this.run('ASSIST', 1);
-      const view = viewFor(s, s.manualStep);
+      const view = this.viewFor(s.manualStep);
       if (s.view !== view && !(s.view === 4 && view !== 5))
         this.view(view, s.selected !== 0 && s.selected < 138);
     }
@@ -1208,7 +1222,7 @@ export class Workshop {
         break;
       case 'focus':
         if (!s.active || inTest(s)) break;
-        this.view(viewFor(s, s.manualStep), true);
+        this.view(this.viewFor(s.manualStep), true);
         this.station(2, 12);
         break;
       case 'view':
@@ -1225,8 +1239,9 @@ export class Workshop {
         break;
       case 'toggle':
         if (run('OPTIONS', s.settings ^ (1 << k))) {
+          if (k === 12) this.station(2, 0);
           if (k === 0) this.message(guided(s) ? 'Guided repairs enabled.' : 'Manual repairs enabled.');
-          if (k === 5) this.station(0);
+          if (k === 5) this.station(handsOn(this) ? 3 : 0);
           if (k === 10 && s.settings & 1024) prefs.switch = false;
         }
         break;
@@ -1235,16 +1250,17 @@ export class Workshop {
         if (prefs.switch && s.settings & 1024) run('OPTIONS', s.settings & ~1024);
         break;
       case 'height':
-        run('HEIGHT', clamp((s.height || 50) + k, 1, 100));
-        this.station(2, 0);
+        run('HEIGHT', clamp((s.height || this.eye()) + k, 1, 100));
+        if (!handsOn(this)) this.station(2, 0);
+        else this.message('Eye level ' + (92 + s.height * 0.9).toFixed(0) + ' cm.');
         break;
       case 'calibrate':
         run('HEIGHT', clamp(Math.round((sim.meter[121] * 100 - 92) / 0.9), 1, 100));
-        this.station(2, 0);
+        if (!handsOn(this)) this.station(2, 0);
         break;
       case 'reach':
         run('REACH', clamp(s.reach + k, 50, 200));
-        this.station(0);
+        this.station(handsOn(this) ? 3 : 0);
         break;
       case 'volume':
         prefs.volume = clamp(prefs.volume + k, 0, 100);
@@ -1260,6 +1276,14 @@ export class Workshop {
         break;
       case 'stats':
         this.stats = !this.stats;
+        break;
+      case 'lesson':
+      case 'repeat':
+      case 'skip':
+        this.hooks.lesson?.(op);
+        return;
+      case 'coach':
+        prefs.coach = !prefs.coach;
         break;
       case 'home':
       case 'exitVR':

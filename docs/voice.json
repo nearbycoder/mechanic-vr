@@ -1,0 +1,264 @@
+{
+  "takes": {
+    "welcome": {
+      "say": "Hey, welcome to Blood Works. I'm Mack, and I run this bay. No menus today. You're going to fix a car with your own two hands. That's her, right in front of you.",
+      "seed": 41,
+      "seconds": 9.12
+    },
+    "fit": {
+      "say": "First, let's fit this place to you. Stretch one arm straight out in front, as far as it goes, and squeeze.",
+      "seed": 41,
+      "seconds": 7.61
+    },
+    "cart": {
+      "say": "Perfect. This is your tool cart, and it stays in reach wherever you go. Too high or too low? The purple buttons change your height. When it feels right, push the big green one.",
+      "seed": 41,
+      "seconds": 12.35
+    },
+    "grab": {
+      "say": "Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle, then squeeze the grip button and keep holding it.",
+      "seed": 41,
+      "seconds": 9.31
+    },
+    "grab-hand": {
+      "say": "Good. Now pick up the ratchet, the one with the glowing ring. Put your hand on the handle and close your fingers. It'll stay with you until you open your palm flat.",
+      "seed": 41,
+      "seconds": 11.51
+    },
+    "stow": {
+      "say": "That's all there is to holding a tool. Bring it back over the cart and let go. It finds its own spot.",
+      "seed": 41,
+      "seconds": 6.84
+    },
+    "scan.take": {
+      "say": "Here's the job. The owner turns the key and nothing happens. Before we touch a bolt, we ask the car what's wrong. Grab the scan tool.",
+      "seed": 41,
+      "seconds": 7.92
+    },
+    "scan.port": {
+      "say": "See the blue socket under the nose? Hold the scan tool against it until it finishes reading.",
+      "seed": 41,
+      "seconds": 5.99
+    },
+    "hood.open": {
+      "say": "Low voltage. Let’s get in there. Take the front edge of the hood with an empty hand, and lift. The struts do the rest.",
+      "seed": 41,
+      "seconds": 6.77
+    },
+    "meter.take": {
+      "say": "Never trust a code on its own. Test it. Pick up the yellow multimeter.",
+      "seed": 41,
+      "seconds": 4.89
+    },
+    "meter.touch": {
+      "say": "Rest the probes on the part, and hold still while it takes the reading.",
+      "seed": 41,
+      "seconds": 3.7
+    },
+    "ratchet.take": {
+      "say": "There's our fault. It's coming out. Take the ratchet.",
+      "seed": 41,
+      "seconds": 4.86
+    },
+    "ratchet.turn": {
+      "say": "Set the socket on the glowing bolt. It clicks on by itself. Now swing the handle to the left, counterclockwise. When you run out of room, swing back and pull again.",
+      "seed": 41,
+      "seconds": 12.67
+    },
+    "ratchet.next": {
+      "say": "That's one. Same again on the next bolt.",
+      "seed": 41,
+      "seconds": 2.57
+    },
+    "pull": {
+      "say": "All loose. Take hold of it with an empty hand, and pull it clear.",
+      "seed": 41,
+      "seconds": 6.98
+    },
+    "mat": {
+      "say": "Set the old one down on the mat.",
+      "seed": 41,
+      "seconds": 2.36
+    },
+    "mat.hoist": {
+      "say": "That one’s too heavy to hang by hand. Set it on the mat, and let the machine take it.",
+      "seed": 41,
+      "seconds": 4.45
+    },
+    "crate": {
+      "say": "The new one's in the box beside it. Grab it. The price is on the label, and it comes out of the job.",
+      "seed": 41,
+      "seconds": 6.38
+    },
+    "seat.take": {
+      "say": "Good as new. Pick it up off the mat.",
+      "seed": 41,
+      "seconds": 2.5
+    },
+    "seat": {
+      "say": "Now carry it over to the green ring and move it in. You'll feel it drop home.",
+      "seed": 41,
+      "seconds": 4.58
+    },
+    "torque.take": {
+      "say": "Last bit of wrenching. Take the long one along the back. That's the torque wrench.",
+      "seed": 41,
+      "seconds": 4.63
+    },
+    "torque.turn": {
+      "say": "Set it on the bolt, and pull clockwise this time. Stop when it clicks. That click means it's exactly tight enough.",
+      "seed": 41,
+      "seconds": 7.74
+    },
+    "torque.next": {
+      "say": "Nice click. Now the next one.",
+      "seed": 41,
+      "seconds": 2.51
+    },
+    "hood.close": {
+      "say": "Always close up after yourself. Reach up, and pull the red strap down.",
+      "seed": 41,
+      "seconds": 4.7
+    },
+    "dyno.go": {
+      "say": "Now we prove it. Push the green button, and we'll put her on the rollers.",
+      "seed": 41,
+      "seconds": 4.33
+    },
+    "dyno.lever": {
+      "say": "Take the red throttle lever, and slide it to the right until the needle sits in the green. Then hold it there.",
+      "seed": 41,
+      "seconds": 6.86
+    },
+    "dyno.done": {
+      "say": "Listen to that. She's healthy. Push green to roll her back.",
+      "seed": 41,
+      "seconds": 4.11
+    },
+    "finish": {
+      "say": "Green button one more time. That signs the work order, and gets you paid.",
+      "seed": 41,
+      "seconds": 5.09
+    },
+    "paid": {
+      "say": "That's a finished repair, start to finish. Not bad at all.",
+      "seed": 41,
+      "seconds": 3.95
+    },
+    "walk": {
+      "say": "You're not bolted down, either. Push the left stick to walk, and tilt the right one to turn. Come over to the ring on the floor. The cart rolls after you.",
+      "seed": 41,
+      "seconds": 9.23
+    },
+    "walk-hand": {
+      "say": "You're not bolted down, either. Make an L with your thumb and finger, point it at the ring on the floor, and close your hand. You'll land right there, and the cart rolls after you.",
+      "seed": 41,
+      "seconds": 10.82
+    },
+    "tablet": {
+      "say": "One last thing. The blue button brings up your tablet. That's where upgrades, paint, your cars and your settings live. Press it now.",
+      "seed": 41,
+      "seconds": 6.33
+    },
+    "away": {
+      "say": "Press it again to put it away.",
+      "seed": 41,
+      "seconds": 2.29
+    },
+    "done": {
+      "say": "New work orders hang right in front of you. Pull one off the stand whenever you're ready. The bay's yours.",
+      "seed": 41,
+      "seconds": 6.35
+    },
+    "lift": {
+      "say": "This one's underneath. Push the lift button, and I'll bring you down there with it.",
+      "seed": 41,
+      "seconds": 6.35
+    },
+    "inspect": {
+      "say": "No instrument for this one. Rest an empty hand on it and feel for wear.",
+      "seed": 41,
+      "seconds": 5.1
+    },
+    "gauge.take": {
+      "say": "This one needs numbers. Take the gauge.",
+      "seed": 41,
+      "seconds": 2.95
+    },
+    "pliers.take": {
+      "say": "These are spring clips. Take the pliers.",
+      "seed": 41,
+      "seconds": 2.72
+    },
+    "pliers.squeeze": {
+      "say": "Set the jaws on the clip, then squeeze.",
+      "seed": 41,
+      "seconds": 2.98
+    },
+    "driver.take": {
+      "say": "Screws on this one. Take the screwdriver.",
+      "seed": 41,
+      "seconds": 3
+    },
+    "driver.twist": {
+      "say": "Set the tip on the screw, and twist your wrist. Turn back and go again, just like the real thing.",
+      "seed": 41,
+      "seconds": 7.55
+    },
+    "tool.take": {
+      "say": "This next step needs something bigger. It’s at the front of the cart.",
+      "seed": 41,
+      "seconds": 4.26
+    },
+    "tool.touch": {
+      "say": "Hold it on the part, and keep it steady until the job is done.",
+      "seed": 41,
+      "seconds": 3.96
+    },
+    "machine": {
+      "say": "That one takes a machine. Push the green button, and it does the heavy lifting.",
+      "seed": 41,
+      "seconds": 5.86
+    },
+    "balance": {
+      "say": "The orange dot is the heavy spot. Touch the dot straight across from it.",
+      "seed": 41,
+      "seconds": 4.24
+    },
+    "balance.fit": {
+      "say": "That’s the one. Push green, and the weight goes on.",
+      "seed": 41,
+      "seconds": 3.15
+    },
+    "wire.lead": {
+      "say": "Three leads on the left, three terminals on the right. Touch the marked lead.",
+      "seed": 41,
+      "seconds": 4.41
+    },
+    "wire.pin": {
+      "say": "Now the terminal that gives the same reading.",
+      "seed": 41,
+      "seconds": 3.3
+    },
+    "bench": {
+      "say": "This job has its own station. Your tablet has the details.",
+      "seed": 41,
+      "seconds": 4.97
+    },
+    "road": {
+      "say": "Last check is on the road. Push green and pick a course.",
+      "seed": 41,
+      "seconds": 3.61
+    },
+    "choose": {
+      "say": "Nobody knows what's wrong with this one. Point at a part, pull the trigger, and test it.",
+      "seed": 41,
+      "seconds": 5.45
+    }
+  },
+  "speaker": "Mack",
+  "model": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+  "license": "Apache-2.0",
+  "voice": "ryan",
+  "direction": "Warm, easygoing veteran mechanic in his fifties, slightly gravelly, relaxed and encouraging, talking to a new apprentice beside him"
+}

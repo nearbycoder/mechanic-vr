@@ -11,6 +11,10 @@ function playerPreferences(raw) {
     volume: Number.isFinite(prefs?.volume) ? Math.min(100, Math.max(0, prefs.volume)) : 68,
     quality: [0, 1, 2, 3].includes(prefs?.quality) ? prefs.quality : 0,
     switch: prefs?.switch === true,
+    // The headset lesson runs once, then the instructor only guides.
+    trained: prefs?.trained === true,
+    coach: prefs?.coach !== false,
+    heard: Array.isArray(prefs?.heard) ? prefs.heard.filter((id) => typeof id === 'string').slice(0, 80) : [],
   };
 }
 export class Saves {
@@ -82,7 +86,32 @@ export class Saves {
     this.write();
     return restored;
   }
+  /** Keep the shop untouched while a lesson uses its own copy. */
+  setAside() {
+    if (this.aside) return;
+    this.write();
+    const { settings, height, reach } = this.sim.s;
+    this.aside = this.sim.save();
+    this.sim.restore(this.fresh);
+    this.sim.run('OPTIONS', settings);
+    this.sim.run('HEIGHT', height);
+    this.sim.run('REACH', reach);
+  }
+  bringBack() {
+    if (!this.aside) return;
+    const { settings, height, reach } = this.sim.s;
+    this.sim.restore(this.aside);
+    this.aside = null;
+    this.sim.run('OPTIONS', settings);
+    this.sim.run('HEIGHT', height);
+    this.sim.run('REACH', reach);
+    this.write();
+  }
   write() {
+    if (this.aside) {
+      this.put(options, JSON.stringify(this.prefs));
+      return;
+    }
     if (this.blocked.has(this.slot)) return;
     const snapshot = this.sim.save();
     this.put(this.slot, JSON.stringify(snapshot));

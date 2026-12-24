@@ -42,7 +42,7 @@ The [player manual](docs/player-manual.md) covers the controls, your first invoi
 ## Browser and headset support
 
 - Use a current WebGL 2 browser with WebAssembly. On a desktop, drag to orbit and scroll to zoom. On a phone, drag, pinch and tap. Guided work starts enabled.
-- On a Meta Quest 3, Quest 3S or Android XR headset, open the [game](https://nearbycoder.github.io/mechanic-vr/play.html) in a compatible WebXR browser. Choose **Enter VR**. Controllers and articulated hands use the same service tablet. Use **Settings → Headset & comfort** for height, reach, turning and the miniature road test.
+- On a Meta Quest 3, Quest 3S or Android XR headset, open the [game](https://nearbycoder.github.io/mechanic-vr/play.html) in a compatible WebXR browser. Choose **Enter VR**. A guided first repair teaches you to pick up tools, turn bolts, change a part and walk the bay with controllers or bare hands. It measures your arm and sets your height. No menus are needed for guided repairs.
 - The game saves locally after actions. Career and sandbox use separate slots. Export a JSON backup under **Settings** before changing browser or device. Once the service worker finishes caching the game, the same play URL can reopen locally without a connection on supporting browsers.
 - Browser play, synthetic WebXR sessions and native ABI replays are automated. Physical headset comfort, thermal behavior and sustained 90 Hz still need device measurements. The Android build is a portable game library and a replay executable. [Native investigation and device test plan](docs/xr.md).
 

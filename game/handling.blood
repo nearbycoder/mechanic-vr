@@ -21,12 +21,20 @@ fn tool_handle(t: u64) -> math.Vec3 {
 fn hand_tool(t: u64,grip: bxr.input.Pose) -> bxr.input.Pose {
     // Handle along local +Z points toward the player, with the socket
     // facing down. Upright controls keep their screens facing the player.
-    let q=if t==T_RATCHET || t==T_TORQUE { ry(-HALF) }
+    let rot=grip.rot.mul(tool_turn(t))
+    bxr.input.Pose { pos:grip.pos.sub(rot.mul_vec3(tool_handle(t))),rot }
+}
+
+fn tool_turn(t: u64) -> math.Quat {
+    if t==T_RATCHET || t==T_TORQUE { ry(-HALF) }
         else if t==T_DRIVER || t==T_PLIERS || t==T_CHANGER { rx(HALF) }
         else if pistol(t) { rx(HALF).mul(ry(-HALF)) }
         else { q0() }
-    let rot=grip.rot.mul(q)
-    bxr.input.Pose { pos:grip.pos.sub(rot.mul_vec3(tool_handle(t))),rot }
+}
+
+/// The hand pose that holds a tool lying at `pose`. The inverse of `hand_tool`.
+fn tool_grip(t: u64,pose: bxr.input.Pose) -> bxr.input.Pose {
+    bxr.input.Pose { pos:pose.point(tool_handle(t)),rot:pose.rot.mul(tool_turn(t).conjugate()) }
 }
 
 /// When the player actually places a held socket on the bolt, measure the

@@ -15,6 +15,7 @@
 | Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
 | Driving | [testing](../game/testing.blood), [course](../game/course.blood), [scenery](../game/scenery.blood), [cockpit](../game/cockpit.blood) | Power band, traction, suspension, rolling course, miniature table and driver station |
 | XR | [visor](../game/visor.blood), [gloves](../game/gloves.blood), [tool strokes](../game/strokes.blood), [headset](../web/headset.js) | Room transforms, finger articulation, direct and distant contact, locomotion, grip, ratchet travel and haptics |
+| Hands and instructor | [workcell](../game/workcell.blood), [grasp](../game/grasp.blood), [coach](../game/coach.blood), [hands](../web/hands.js), [coach](../web/coach.js), [script](../content/lesson.mjs) | Tool cart, grabbing, walking, fit to the player, the first lesson and guidance |
 | Bridge | [exports](../game/exports.blood), [simulation](../web/simulation.js) | Versioned state transfer, actions, quotes, frame and mesh access |
 | User interface | [controller](../web/controller.js), [screens](../web/screens.js), [display](../web/display.js), [tablet](../web/tablet.js) | Shared work order and action records, DOM, touch and the in-world panel |
 

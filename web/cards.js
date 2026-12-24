@@ -1,0 +1,152 @@
+// Printed and lit surfaces of the workstation. Each canvas is redrawn only
+// when its words change, so a still scene uploads nothing.
+import { texture } from './graphics.js';
+import { money } from './jobs.js';
+
+const face = (px, weight = 700) => weight + ' ' + px + 'px Inter, Arial, sans-serif';
+export function wrap(g, text, width, max = 3) {
+  const out = [];
+  let row = '';
+  for (const word of String(text).split(' ')) {
+    if (row && g.measureText(row + ' ' + word).width > width) {
+      out.push(row);
+      row = '';
+    }
+    row += (row ? ' ' : '') + word;
+  }
+  if (row) out.push(row);
+  if (out.length > max) {
+    out.length = max;
+    out[max - 1] += '…';
+  }
+  return out;
+}
+const round = (g, x, y, w, h, r, color) => {
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+};
+const write = (g, text, x, y, font, color, max, align = 'left') => {
+  g.font = font;
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'alphabetic';
+  g.fillText(text, x, y, max);
+};
+
+export class Cards {
+  constructor(r) {
+    this.r = r;
+    this.made = {};
+    this.keys = {};
+  }
+  put(slot, w, h, key, draw) {
+    if (this.keys[slot] === key) return;
+    this.keys[slot] = key;
+    const surface = (this.made[slot] ??= texture(w, () => {}, h));
+    const g = surface.getContext('2d');
+    g.clearRect(0, 0, w, h);
+    draw(g, w, h);
+    this.r.setTexture(slot, surface);
+  }
+  /** The instructor's card. */
+  coach({ title, text, note, tone, chip, share, live }) {
+    this.put(
+      51,
+      820,
+      410,
+      [title, text, note, tone, chip, Math.round(share * 200), live].join('|'),
+      (g, w, h) => {
+        round(g, 0, 0, w, h, 34, 'rgba(12,15,21,.93)');
+        round(g, 0, 0, 14, h, 7, tone === 'warn' ? '#ffb53b' : live ? '#5dffa9' : '#54cdf5');
+        g.font = face(21);
+        round(g, 44, 34, g.measureText(chip).width + 40, 38, 19, '#222b37');
+        write(g, chip, 64, 61, face(21), '#9fdcf5', w - 120);
+        write(g, title, 44, 141, face(57, 800), '#ffffff', w - 84);
+        g.font = face(37, 500);
+        const rows = wrap(g, text, w - 92, 3);
+        rows.forEach((row, i) => write(g, row, 44, 200 + i * 47, face(37, 500), '#d5dde8', w - 84));
+        if (note) write(g, note, 44, h - 47, face(29), tone === 'warn' ? '#ffb53b' : '#7dfcbf', w - 84);
+        round(g, 44, h - 28, w - 88, 8, 4, '#2a323e');
+        if (share > 0) round(g, 44, h - 28, Math.max(8, (w - 88) * Math.min(1, share)), 8, 4, '#24d27a');
+      },
+    );
+  }
+  /** The monitor above the tray. */
+  monitor({ head, name, lines, go, cash }) {
+    this.put(52, 640, 334, [head, name, go, cash, ...lines.flat()].join('|'), (g, w, h) => {
+      g.fillStyle = '#0c0f15';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#cf1b34';
+      g.fillRect(0, 0, w, 52);
+      write(g, head, 22, 36, face(24, 800), '#fff', w - 210);
+      write(g, cash, w - 22, 36, face(24, 800), '#fff', 170, 'right');
+      write(g, name, 22, 104, face(38, 800), '#fff', w - 44);
+      lines.slice(0, 3).forEach(([a, b, color], i) => {
+        const y = 150 + i * 39;
+        write(g, a, 22, y, face(24, 500), '#aab5c4', w * 0.5);
+        write(g, b, w - 22, y, face(24), color || '#fff', w * 0.52, 'right');
+      });
+      round(g, 16, h - 66, w - 32, 50, 12, go ? '#0f6c41' : '#20262f');
+      g.fillStyle = go ? '#24d27a' : '#56606e';
+      g.beginPath();
+      g.arc(46, h - 41, 13, 0, 7);
+      g.fill();
+      write(g, go || 'Working', 72, h - 32, face(26, 800), go ? '#fff' : '#8d99a8', w - 104);
+    });
+  }
+  tag(name) {
+    this.put(53, 384, 96, name, (g, w, h) => {
+      round(g, 0, 0, w, h, 26, 'rgba(12,15,21,.94)');
+      write(g, name, w / 2, 62, face(40, 800), '#fff', w - 36, 'center');
+    });
+  }
+  crate(name, price) {
+    this.put(54, 384, 144, name + price, (g, w, h) => {
+      g.fillStyle = '#f3efe4';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#cf1b34';
+      g.fillRect(0, 0, w, 15);
+      write(g, name, 18, 70, face(38, 800), '#14181f', w - 36);
+      write(g, price, 18, 122, face(38, 800), '#b3142b', w - 36);
+      write(g, 'NEW', w - 18, 121, face(28, 800), '#6b6f77', 90, 'right');
+    });
+  }
+  /** One paper work order. */
+  order(i, o) {
+    this.put(55 + i, 400, 516, JSON.stringify(o), (g, w, h) => {
+      g.fillStyle = o.locked ? '#c9c4b8' : '#f7f3e8';
+      g.fillRect(0, 0, w, h);
+      write(g, 'WORK ORDER', 24, 78, face(23, 800), '#b3142b', w - 48);
+      write(g, o.car, 24, 126, face(39, 800), '#14181f', w - 48);
+      write(g, o.kind, 24, 160, face(23, 500), '#5c626c', w - 48);
+      g.fillStyle = '#d5cfc0';
+      g.fillRect(24, 180, w - 48, 2);
+      g.font = face(28, 500);
+      wrap(g, o.note, w - 48, 5).forEach((row, k) =>
+        write(g, row, 24, 222 + k * 38, face(28, 500), '#242a33', w - 48),
+      );
+      write(g, o.locked ? o.lock : 'PAYS', 24, h - 62, face(23, 800), '#5c626c', w - 48);
+      if (!o.locked) write(g, money(o.pay), 24, h - 22, face(45, 800), '#0d7a45', w - 48);
+      if (!o.locked) write(g, o.level, w - 24, h - 24, face(23), '#5c626c', 170, 'right');
+    });
+  }
+  bar() {
+    this.put(58, 1024, 138, 'bar', (g, w, h) => {
+      g.fillStyle = '#1a1e25';
+      g.fillRect(0, 0, w, h);
+      // Printed beside each cap, in the same coordinates as the buttons.
+      const x = (at) => w * (0.5 + at / 0.728);
+      const pair = (a, b, word, color) => {
+        write(g, '▲', x(a) - 8, 126, face(19, 800), color, 40, 'center');
+        write(g, '▼', x(b) + 8, 126, face(19, 800), color, 40, 'center');
+        write(g, word, x((a + b) / 2), 126, face(19, 800), color, 96, 'center');
+      };
+      write(g, 'GO', x(-0.244), 82, face(47, 800), '#5dffa9', 130);
+      write(g, 'TABLET', x(-0.098), 126, face(19, 800), '#8fdcf6', 130, 'center');
+      pair(0.022, 0.112, 'LIFT', '#ffc65c');
+      pair(0.223, 0.313, 'HEIGHT', '#d3bcff');
+    });
+  }
+}
