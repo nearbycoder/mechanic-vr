@@ -600,7 +600,11 @@ export class Workshop {
     }
     const end = hit.bolt - 80,
       start = sweep.last < 0 ? end : sweep.last;
-    if (sweep.last === end) return;
+    if (sweep.last === end && !this.hands) return;
+    // In the headset a coat goes on at the speed of a real one. It trails a
+    // fast hand and catches up while the trigger is held.
+    const slow = this.hands;
+    if (slow && performance.now() < (sweep.wet ??= performance.now() + 160)) return;
     sweep.last = end;
     const dir = start < end ? 1 : -1,
       step = s.manualStep,
@@ -610,7 +614,11 @@ export class Workshop {
       if (s.surfaceBits & (1 << i)) continue;
       if (!this.run('BRUSH', i)) break;
       changed = true;
-      if (s.view !== 13) break;
+      if (slow) {
+        sweep.last = i;
+        sweep.wet = performance.now() + 250;
+      }
+      if (slow || s.view !== 13) break;
     }
     if (!changed) return;
     const now = performance.now();

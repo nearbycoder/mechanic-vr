@@ -651,7 +651,9 @@ void main() {
   alpha = mix(alpha, 1.0, rim * rim * rim * 0.85);
 #endif
 #elif SHADE == LIT
-  c = shop(c,n,v,lit(c,n,v)) + m_emissive.rgb;
+  // The workshop floor and the open ground light themselves.
+  bool ground=m_params.w==8.0 || m_params.w==11.0;
+  c = shop(c,n,v,ground ? c : lit(c,n,v)) + m_emissive.rgb;
 #elif SHADE == WET
   highp vec3 across = fwidth(v_skin);
   // Bumps smaller than a pixel would only sparkle, so they flatten out first.

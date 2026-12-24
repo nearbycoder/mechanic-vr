@@ -10,7 +10,15 @@ in highp vec3 v_place;
 in highp vec3 v_part;
 flat in highp float v_wear;
 vec3 probe(highp vec3 d, float lod) {
-  highp vec2 uv = vec2(0.5+atan(d.x,-d.z)*0.15915494, 0.5-asin(clamp(d.y,-1.0,1.0))*0.31830989);
+  // Fitted curves for the longitude and latitude of a unit vector, within a
+  // tenth of a degree. The exact functions cost more than the texture read.
+  highp vec3 a=abs(d);
+  highp float q=min(a.x,a.z)/max(max(a.x,a.z),1e-5), s=q*q;
+  highp float turn=q*(0.15915494+s*(-0.05214278+s*(0.02535564-0.00736794*s)));
+  if(a.x>a.z) turn=0.25-turn;
+  if(d.z>0.0) turn=0.5-turn;
+  highp float tilt=0.5-sqrt(max(0.0,1.0-a.y))*(0.49997851-a.y*(0.06751811-a.y*(0.02363801-0.00596172*a.y)));
+  highp vec2 uv=vec2(d.x<0.0 ? 0.5-turn : 0.5+turn, d.y<0.0 ? 0.5+tilt : 0.5-tilt);
   bool outside=e_horizon.w>0.0;
   if(outside) uv.y=1.0-uv.y;
   if(e_horizon.w>27.5) {
@@ -52,21 +60,28 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     return (patina*sky+shaded*0.31+vec3(.036,.022,.025)*h)*(0.48+0.52*smoothstep(-0.08,0.71,rock.y));
   }
   // How far into the cabin or the engine bay this point lies: zero outside,
-  // one at the bottom. Rooms six and seven are boxes that follow the car.
-  highp vec3 inCab=(v_place-e_rooms[14].xyz)/max(e_rooms[15].xyz,vec3(1e-4));
-  highp vec3 inBay=(v_place-e_rooms[12].xyz)/max(e_rooms[13].xyz,vec3(1e-4));
-  bool seated=e_rooms[15].x>0. && max(max(abs(inCab.x),abs(inCab.y)),abs(inCab.z))<1.;
-  float deep=0.0;
-  if(seated) deep=0.66*smoothstep(0.05,1.05,-inCab.y);
-  else if(e_rooms[13].x>0.) {
-    highp vec3 rim6=smoothstep(vec3(1.0,1.04,1.0),vec3(0.82,0.86,0.9),abs(inBay));
-    deep=rim6.x*rim6.z*(inBay.y<0. ? 1.0 : rim6.y)*step(-1.35,inBay.y)*smoothstep(-0.95,1.0,-inBay.y);
+  // one at the bottom. Rooms six and seven are boxes that follow the car, so
+  // the floor and the walls never ask.
+  float open=1.0;
+  bool inward=false;
+  if(style<7.5 || style==10.0) {
+    if(e_rooms[13].x>0.) {
+      vec3 inBay=(v_place-e_rooms[12].xyz)/e_rooms[13].xyz;
+      vec3 edge=1.0-abs(inBay);
+      if(edge.x>0.0 && edge.z>0.0 && inBay.y>-1.35 && inBay.y<1.0)
+        open-=0.8*min(1.0,min(edge.x*5.6,edge.z*10.0))*clamp(0.49-0.56*inBay.y,0.0,1.0)*clamp((1.0-inBay.y)*6.0,0.0,1.0);
+    }
+    if(e_rooms[15].x>0.) {
+      vec3 inCab=v_place-e_rooms[14].xyz;
+      if(all(lessThan(abs(inCab),e_rooms[15].xyz))) {
+        open=1.0-0.53*clamp(-inCab.y/e_rooms[15].y,0.0,1.0);
+        inward=dot(n,vec3(0.0,0.2,0.0)-inCab)>0.;
+      }
+    }
+    // Whatever stands near the ground loses the light the floor would return.
+    float low=max(0.0,1.0-1.45*max(v_place.y,0.0));
+    open*=1.0-0.46*low*low*(1.2-h);
   }
-  float open=1.0-0.8*deep;
-  // Whatever stands near the ground loses the light the floor would return.
-  float low=1.0-smoothstep(0.0,0.62,v_place.y);
-  open*=1.0-0.46*low*low*(1.2-h);
-  bool inward=seated && dot(n,vec3(e_rooms[14].x,e_rooms[14].y+0.2,e_rooms[14].z)-v_place)>0.;
   if(style==1.0 && (!gl_FrontFacing || inward)) {
     // The inside of a pressed sheet is lined, not lacquered: headliner, door
     // cards, carpet, hood blanket and wheel tubs all come from this.
@@ -139,27 +154,27 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     if(style==1.0) {
       // A pressed crease runs along the flank and a scallop above the sill.
       // They only bend the light, so the panels stay as they were built.
-      float flank=smoothstep(0.52,0.88,abs(n.x))*step(0.2,v_part.y);
-      highp float y=v_part.y;
-      float upper=smoothstep(0.668,0.676,y)*(1.0-smoothstep(0.676,0.83,y));
-      float lower=smoothstep(0.47,0.664,y)*(1.0-smoothstep(0.664,0.672,y));
-      float scallop=1.0-smoothstep(0.31,0.47,y);
-      n=normalize(n+vec3(0.0,flank*(0.34*upper-0.25*lower-0.3*scallop),0.0));
-      r=reflect(-v,n);
-      h=clamp(n.y*0.5+0.5,0.0,1.0);
+      float y=v_part.y;
+      float flank=clamp(abs(n.x)*2.8-1.45,0.0,1.0);
+      if(flank>0.0 && y>0.2) {
+        vec4 fold=clamp(vec4(y*125.0-83.5,5.4-y*6.5,y*5.15-2.42,2.94-y*6.25),0.0,1.0);
+        n.y+=flank*(0.34*fold.x*fold.y-0.25*fold.z*(1.0-fold.x)-0.3*fold.w);
+        n=normalize(n);
+        r=reflect(-v,n);
+        h=clamp(n.y*0.5+0.5,0.0,1.0);
+      }
       // The far wall meets the floor somewhere behind the viewer. That edge,
       // drawn across every curve, is what makes lacquer look deep.
-      line=smoothstep(-0.05,0.07,r.y)*(1.0-smoothstep(0.09,0.5,r.y));
+      line=clamp(r.y*8.3+0.42,0.0,1.0)*clamp(1.22-r.y*2.44,0.0,1.0);
     }
     vec3 mir=probe(r,wide);
     if(style==1.0) {
       // Colored base coat under a colorless clear coat. The edge of each
       // pressed sheet reflects the strip lights before the diffuse base.
       vec3 paint=base*(0.1+0.61*h*h+rim*1.9);
-      bool outdoors=e_horizon.w>0.0;
-      vec3 wall=outdoors ? e_above.rgb*0.34 : vec3(0.225,0.262,0.33);
+      vec3 wall=(e_horizon.w>0.0 ? e_above.rgb*0.34 : vec3(0.225,0.262,0.33))*line;
       result=paint*(0.56+0.14*line)+shaded*0.49 + (0.038+base*0.123+0.47*fresnel)*mir;
-      result+=wall*line*(0.17+0.55*g*g*g)+wall*base*line*0.6;
+      result+=wall*(0.17+0.55*g*g*g+base*0.6);
       result+=base*0.28*max(0.0,dot(n,vec3(-0.74,0.28,0.49)));
       result+=vec3(0.038,0.051,0.073)*g*g*g;
       if(m_params.y>0.5) {

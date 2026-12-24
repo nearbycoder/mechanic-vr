@@ -465,6 +465,11 @@ figcaption {
   align-items: flex-start;
   flex-direction: column;
 }
+.origin {
+  margin-top: 34px;
+  font-size: 14px;
+  opacity: 0.66;
+}
 .still {
   position: relative;
   overflow: hidden;

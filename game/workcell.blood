@@ -407,6 +407,12 @@ fn dock_cart(mut cell: Workcell,s: Shop,c: Automobile,f: bxr.input.Frame,roll: b
         }
         if hood { turn=1.19 }
     }
+    if hood && !cell.roam {
+        // Work on the cart's own side needs room for the wrench to swing.
+        // Stand the cart level with the player, clear of the job.
+        let job=body.conjugate().mul_vec3(c.focus.sub(f.head.pos))
+        if job.x*side>0.02 && -job.z>0.0 { turn=1.62;gap*=1.17 }
+    }
     cell.side=side
     at=f.head.pos.add(body.mul_vec3(v(sn(turn)*gap*side,0.0,-cs(turn)*gap)))
     let level=f.head.pos.y-0.485

@@ -1,5 +1,5 @@
 // The cost of a frame in fixed headset scenes, for comparing two builds.
-//   node tools/measure.mjs [label] [shots]
+//   node tools/measure.mjs [label] [shots]     ONLY=bay,v12 runs some scenes
 // Draws and triangles are per eye and exact. Times are from this computer, in
 // stereo at the pixel count of a Quest 3, and only mean something next to
 // another run on the same machine. They are not headset frame rates.
@@ -45,6 +45,7 @@ await chromiumTest(
     await board(page);
     page.setDefaultTimeout(60000);
     for (const [name, vehicle, kind, yaw, pitch] of scenes) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue;
       const got = await page.evaluate(
         async ([vehicle, kind, yaw, pitch]) => {
           const r = coach.cards.r;

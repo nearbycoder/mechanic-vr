@@ -62,9 +62,11 @@ fn sweep_pick(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     let b=profile(c.model)
     let p=s.selected
     let radius=pass_size(b,p)*2.64
+    let done=coverage(s,p)
     for i in 0..8u64 {
         let at=locate(c,pass_point(b,p,i))
-        test_sphere(mut h,from,dir,at,radius,p,BRUSH_MARK+i,-2.5)
+        // A finished panel never shields the one behind it.
+        test_sphere(mut h,from,dir,at,radius,p,BRUSH_MARK+i,if flag(done,i) { -2.5 } else { -3.6 })
     }
     h
 }

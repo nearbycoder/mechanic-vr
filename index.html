@@ -14,7 +14,7 @@
       property="og:description"
       content="Take a rusty barn find from its first inspection to its first drive. An open-source workshop powered by Blood XR."
     />
-    <meta property="og:image" content="https://nearbycoder.github.io/mechanic-vr/art/garage.webp" />
+    <meta property="og:image" content="https://nearbycoder.github.io/mechanic-vr/media/cover.webp" />
     <meta property="og:type" content="website" />
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <link rel="preload" href="art/garage.webp" as="image" fetchpriority="high" />
@@ -107,8 +107,8 @@
             <div class="eyebrow"><i class="slashes" aria-hidden="true"></i>Powered by Blood XR</div>
             <h1 id="main-title">Mechanic <em>VR</em></h1>
             <p>
-              Run your own repair shop. Diagnose faults, rebuild engines, and restore cars in this open‑source
-              VR simulator.
+              Run your own repair shop. Listen for the fault, make the call and fix it with your own hands in
+              this free, open‑source VR simulator.
             </p>
             <div class="hero-actions">
               <a class="action red" href="play.html"><span data-icon="play" data-size="19"></span>Play now</a>
@@ -180,53 +180,106 @@
             </div>
             <button class="watch-link" data-film="0">
               <svg width="22" height="22" aria-hidden="true"><use href="#reel" /></svg>Full gameplay reel
-              <span>00:27</span>
+              <span>00:47</span>
             </button>
           </div>
           <div class="scenes">
-            <button class="scene" data-film="2.9">
+            <button class="scene" data-film="2.6">
               <div class="still">
                 <img
                   loading="lazy"
-                  src="media/intake.webp"
-                  alt="Air cleaner and bright valve covers under the hood"
-                /><i data-icon="play" data-size="17"></i>
+                  src="media/listen.webp"
+                  alt="A gloved hand turning the ignition key on the tool cart, with the Raven’s hood ahead"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
               </div>
-              <h3>Trace the fault</h3>
+              <h3>Listen first</h3>
               <p>
-                Start with a driver’s complaint. Read the codes, check the wiring and test a suspect part at
-                the bench.
+                Turn the key and hear what is wrong. A dead click, a knock and a slipping belt each point
+                somewhere different.
               </p>
             </button>
-            <button class="scene" data-film="7.7">
+            <button class="scene" data-film="19.4">
               <div class="still">
                 <img
                   loading="lazy"
-                  src="media/impact.webp"
-                  alt="An impact wrench removing the front wheel"
-                /><i data-icon="play" data-size="17"></i>
+                  src="media/trace.webp"
+                  alt="A gloved hand plugging the red probe into the fuse on the test panel"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
               </div>
-              <h3>Get your hands dirty</h3>
+              <h3>Make the call</h3>
               <p>
-                Break the lugs loose, pull the caliper and change the pads. Every bolt has its place in the
-                rebuild.
+                Three suspects fit the complaint. Test them, then name the fault. The right call pays a bonus.
               </p>
             </button>
-            <button class="scene" data-film="20.8">
+            <button class="scene" data-film="9">
               <div class="still">
                 <img
                   loading="lazy"
-                  src="media/rollers.webp"
-                  alt="A red fastback running on the dynamometer"
-                /><i data-icon="play" data-size="17"></i>
+                  src="media/wrench.webp"
+                  alt="A gloved hand swinging a torque wrench on the battery terminal"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
               </div>
-              <h3>Prove the repair</h3>
+              <h3>Do it by hand</h3>
               <p>
-                Watch the power curve climb on the dyno. Then take the car out for a slalom or a run on
-                gravel.
+                Swing the ratchet until a stuck bolt cracks loose. Lift the old part out, seat the new one and
+                torque it down.
               </p>
+            </button>
+            <button class="scene" data-film="22.4">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/pour.webp"
+                  alt="Green coolant rising in a sight glass as the jug tips"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Pour, bleed and seal</h3>
+              <p>Pull the lever to drain. Tip the jug, stop between the rings and pump out the air.</p>
+            </button>
+            <button class="scene" data-film="26.6">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/spray.webp"
+                  alt="A paint sprayer laying petrol green over a primed pickup"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Lay the color</h3>
+              <p>
+                Sand, spray, polish and weld with the tool in your hand. The coat follows where you point.
+              </p>
+            </button>
+            <button class="scene" data-film="36.7">
+              <div class="still">
+                <img
+                  loading="lazy"
+                  src="media/drive.webp"
+                  alt="The view over the wheel of the Raven at Cinder port at sunset"
+                  width="928"
+                  height="522"
+                />
+                <i data-icon="play" data-size="17"></i>
+              </div>
+              <h3>Drive what you fixed</h3>
+              <p>Race the ghost of the same car as it came in. The dash shows what your repair changed.</p>
             </button>
           </div>
+          <p class="origin">Filmed in the game, through an emulated headset, with the game’s own sound.</p>
         </div>
       </section>
       <section id="vehicles" class="rule">
@@ -413,7 +466,8 @@
               <summary>Can I play without a headset?</summary>
               <p>
                 Yes. Open the game in a WebGL 2 browser. Drag to orbit, scroll or pinch to zoom, and tap parts
-                to inspect them. The service tablet has the controls for every repair.
+                to inspect them. The service tablet has the controls for every repair. The hands-on work is
+                made for a headset.
               </p>
             </details>
             <details>
@@ -422,15 +476,16 @@
                 Open this site in a WebXR browser on a Quest 3, Quest 3S or Android XR headset. Choose Play
                 now, then Enter VR and allow immersive access. The first repair is a spoken lesson: you pick
                 up the tools, turn the bolts and walk the bay yourself. It fits the shop to your height and
-                arm length. Controller and hand support varies by browser.
+                arm length, and everything works from a chair. Use controllers or bare hands. Support varies
+                by browser.
               </p>
             </details>
             <details>
               <summary>What should I do first?</summary>
               <p>
-                The first driver reports dim lights and a clicking starter. Run the scan, raise the hood and
-                test the battery. Keep guidance on for tool selection and repair instructions. You can switch
-                to manual work in Settings.
+                In a headset, follow Mack. The spoken lesson starts with the key and ends with a paid order.
+                On a screen, the first driver reports dim lights and a clicking starter: run the scan, raise
+                the hood and test the battery. You can turn guidance off in Settings.
               </p>
             </details>
             <details>
@@ -499,14 +554,15 @@
         <span class="kicker">Gameplay reel</span
         ><button class="circle" aria-label="Close video" data-close data-icon="close"></button>
       </div>
-      <video controls playsinline preload="none" poster="media/mode-0.webp">
+      <video controls playsinline preload="none" poster="media/cover.webp">
         <source src="media/workshop.mp4" type="video/mp4" />
         <track kind="captions" label="English" src="media/workshop.vtt" srclang="en" />
       </video>
       <div class="chapters">
-        <button data-film="0">Garage</button><button data-film="5.1">Tools</button
-        ><button data-film="10.1">Exploded view</button><button data-film="14.1">Restoration</button
-        ><button data-film="20.8">Testing</button>
+        <button data-film="0">Listen</button><button data-film="6">Repair</button
+        ><button data-film="19.4">Trace</button><button data-film="22.4">Pour</button
+        ><button data-film="26.6">Paint</button><button data-film="30.5">Start her up</button
+        ><button data-film="36.7">Drive</button>
       </div>
     </dialog>
     <dialog id="tool" aria-labelledby="tool-name">

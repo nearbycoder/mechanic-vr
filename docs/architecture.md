@@ -107,6 +107,8 @@ In view 7, meter words 19–23 are grip, brake factor, damping, steering respons
 
 The front fascia is a curved sheet sampled against the shoulder and deck profile. The nose, tail, wheel center and fork assemblies follow their own mount frames. The exhaust outlets leave with the muffler. Stock wheels, touring centers, six-spoke and crossed-wire centers share the same service targets. The off-road chassis use all six fasteners. Meter words 24–41 include the complete set of six XYZ positions. Headset state occupies words 64–127. Optional words 128–129 report lamp state and visible model. Older hosts can continue requesting a 128-word meter.
 
+The workshop shader has no shadow maps. [depth.blood](../game/depth.blood) describes the engine bay and the cabin of the current vehicle as two boxes, and the shader darkens surfaces by how deep they sit inside one. It also darkens a body near the floor, and draws the back face of a body panel as trim. This adds no draw calls.
+
 The lamp state follows the 12 V battery, terminal bolts, fuse, harness and brake switch. A broken circuit reads 0, a weak battery 1, running lights 2 and braking 3. [Lamps](../game/lighting.blood) switch shared materials on transitions. The renderer reuses texture slots 34–37 for the current vehicle's registration, script, emblem and tire lettering. The two additional meshes for the Basin landscape stay empty until that route loads.
 
 ## Distribution

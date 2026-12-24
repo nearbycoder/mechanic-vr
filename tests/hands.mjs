@@ -344,6 +344,8 @@ const scenarios = {
   'job-brakes-hands': job(0, 103, 'android'),
   'job-traction': job(6, 97),
   'job-bike-chain': job(5, 76),
+  'job-paint-truck': job(1, 139, 'quest3s'),
+  'job-paint-bike': job(5, 139, 'android'),
   'job-paint': job(0, 139, 'quest3s'),
   'job-coolant': job(0, 14, 'quest3s'),
   'job-brake-fluid-hands': job(0, 137, 'android'),

@@ -2,11 +2,11 @@
 
 # Mechanic VR
 
-**[Play in your browser](https://nearbycoder.github.io/mechanic-vr/play.html)** · [Explore the garage](https://nearbycoder.github.io/mechanic-vr/) · [Watch 27 seconds of gameplay](https://nearbycoder.github.io/mechanic-vr/media/workshop.mp4) · [Contribute](CONTRIBUTING.md)
+**[Play in your browser](https://nearbycoder.github.io/mechanic-vr/play.html)** · [Explore the garage](https://nearbycoder.github.io/mechanic-vr/) · [Watch 47 seconds of gameplay](https://nearbycoder.github.io/mechanic-vr/media/workshop.mp4) · [Contribute](CONTRIBUTING.md)
 
-A driver brings in a 1971 Morrow Raven 440. The lights dim when the starter clicks. Get the scanner, test the battery and work out whether to pay for a new part or spend the time to save this one. The dyno and the invoice tell you how you did.
+A driver brings in a 1971 Morrow Raven 440. Turn the key, and the starter only clicks. Listen, test the suspects and name the fault. Swing the ratchet until the bolt cracks loose, seat the new part, and turn the key again. Then race the ghost of the same car as it came in.
 
-![The Raven in the workshop, captured from the Blood XR game](public/media/mode-0.webp)
+![A gloved hand bringing a ratchet to the Raven's battery, seen from inside the headset](public/media/cover.webp)
 
 Mechanic VR is a single-player, open-source automotive workshop. The simulation, assemblies, shop, road physics, tool poses, parts picking and headset rig run in [Blood](https://github.com/anomalyco/blood) on [Blood XR](https://github.com/nearbycoder/blood-xr). The browser loads the game as WebAssembly. WebGL 2 draws the same scene on flat screens and in stereo. No account, external game service or installation is required.
 
@@ -26,6 +26,8 @@ Mechanic VR is a single-player, open-source automotive workshop. The simulation,
 There are 18 fictional vehicles in nine body classes, from a vintage pickup and a street twin to an electric grand tourer. The parts catalog has 141 entries shared across these vehicles. Each vehicle uses the subset that fits its mechanical layout. There are 20 tools and pieces of equipment plus bare hands. The workbench supports physical interaction and a guided alternative for every operation.
 
 Open **Tools → Powertrain stand** to turn the crank through a full four-stroke cycle, isolate a cylinder, measure leakage, check gear backlash or inspect an electric rotor. Completed measurements identify real parts on the order. Run the dynamometer to compare horsepower and torque across the rev range.
+
+In a headset, repairs are done with your hands: bolts, parts, paint, welding, fluids and circuit probes. The instructor marks each step, and the green button on the cart confirms it.
 
 In **Parts → Fluids**, pull the drain lever, match the cartridge, tilt the jug to fill the sight glass and pump out trapped air. The [fluid service guide](docs/player-manual.md#change-a-fluid) covers the controls and how to recover from a wrong grade or an overfill.
 

@@ -97,6 +97,8 @@ A part’s service card shows the result alongside its reference limits. The plu
 
 ### Trace an electrical fault
 
+**In a headset,** the instructor marks the range on the dial, then the holder and jack for each probe. Tap the range with a fingertip, carry each probe over and let go at its jack. Push the green button on the cart to log a steady reading. The tablet stays away unless you call it.
+
 Select **Tools → Circuit tester** or **Trace with probes** on an electrical part. The panel is an in-game fixture with a low-voltage test supply and automatic isolation. All numbers and wiring diagrams are fictional.
 
 1. Drag the black probe from its holder to **B** and red to **A**. In VR you can grip both leads together. For a shorter reach, select each lead and its letter on the tablet. Turn the meter to **DC V**. A reversed connection displays a negative value.
@@ -106,6 +108,8 @@ Select **Tools → Circuit tester** or **Trace with probes** on an electrical pa
 5. Wait until the meter stabilizes. Choose **Log** to record a direct test in the work order, then **Inspect** to open the part. A recorded fault survives a reload. Simply handling the leads costs no tests.
 
 ## Change a fluid
+
+**In a headset,** push the green button when the instructor tells you a fluid is next, and you move to the fluid station. Pull the red lever until the glass is empty. To refill, lift the jug by its handle and let go when the level is between the green rings. Tap the red plunger until the air is out. The green button seals the line and takes you back to the car.
 
 Choose a fluid in **Parts → Fluids**, or follow the next operation on the order. Open the hood or raise the vehicle if the service card calls for it. On the work card, choose **Drain**. Pull the red lever down to open the valve. You can also select **Open valve** on the tablet. When the sight glass empties, choose **Close drain**. The game now remembers that the circuit is empty. You can service the components behind it.
 

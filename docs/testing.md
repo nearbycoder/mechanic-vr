@@ -14,7 +14,7 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | `npm run test:bench` | Physical coolant change, cylinder and gear checks, bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
 | `npm run test:drive` | Use the visible lane indicator and keyboard controls to get a clean time, check the save after reload and drive a motorcycle using multitouch in both orientations. |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
-| `npm run test:hands` | A robot in an emulated headset plays the complete first lesson with controllers and again with tracked hands, then a fuse, wiring, spark plug, exhaust, tire, brake, traction and chain job. It follows only the instructor's marker, so a wrong or unreachable marker fails. Also walking, solid objects, the cart, height and reach. |
+| `npm run test:hands` | A robot in an emulated headset plays the complete first lesson with controllers and again with tracked hands, then a fuse, wiring, spark plug, exhaust, tire, brake, traction, chain, coolant, brake fluid, welding and paint job, a circuit on the test panel, a paid order with a wrong first call, and two drives. It follows only the instructor's marker, so a wrong or unreachable marker fails. Also walking, solid objects, the cart, height and reach. |
 | `npm run test:xr` | The older laser and tablet controls, in three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Check bodywork, the physical throttle, two-handed steering, braking and tabletop recall. Exit back to flat mode. |
 | `npm run test:offline` | Load a ticket, disconnect the browser context, reopen and continue |
 | `npm run test:all` | Node and all browser suites in sequence |
@@ -29,12 +29,15 @@ The browser runner starts a temporary loopback server for the test and closes it
 
 ```sh
 node tests/visual.mjs '0,0.75,0.19,5.35' '1,0.75,0.23,6,0.85'
-npm run capture -- --sample
 npm run capture -- --stills
 npm run capture -- --film
+node tools/film.mjs battery coolant probes paint drive
+node tools/film.mjs --edit
 ```
 
-Visual arguments are vehicle ID, yaw, pitch, distance, look-at Y, look-at Z, hood open flag and view ID. Captures go to `.work/shots`. The sample command writes key frames to `.work/film`. The still and film commands update `public/media`. The film pass requires FFmpeg with WebP, H.264 and AAC support and uses the existing sound samples. Use `--encode` to encode the last full intermediate sequence. Check all shots, update caption times if needed, then rebuild. The numbered intermediate frames are ignored.
+Visual arguments are vehicle ID, yaw, pitch, distance, look-at Y, look-at Z, hood open flag and view ID. Captures go to `.work/shots`. The still command updates `public/media`. The film command writes the exterior clips to `.work/reel`.
+
+[film.mjs](../tools/film.mjs) shoots the rest of the reel from inside an emulated headset, played by the test robot. Picture and sound run on one virtual clock, and the sound is the game's own mix rendered offline. `--edit` cuts the takes together, adds the instructor's lines and saves the website stills. It needs FFmpeg with WebP, H.264 and AAC support. The cut list is in the same file. If you change it, update the captions, the chapter times in `index.html` and the length in `tests/site.mjs`. Takes are ignored by Git.
 
 ## Pages deployment
 

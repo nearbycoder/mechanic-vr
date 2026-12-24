@@ -28,9 +28,9 @@ async function desktop({ page: p, url }) {
   await p.locator('.hero-actions .watch').click();
   const film = p.locator('video');
   await p.waitForFunction(() => document.querySelector('video').currentTime > 0.08);
-  assert(Math.abs((await film.evaluate((v) => v.duration)) - 27) < 0.1);
-  await p.locator('#film [data-film="14.1"]').click();
-  await p.waitForFunction(() => document.querySelector('video').currentTime >= 14.1);
+  assert(Math.abs((await film.evaluate((v) => v.duration)) - 47.5) < 0.1);
+  await p.locator('#film [data-film="19.4"]').click();
+  await p.waitForFunction(() => document.querySelector('video').currentTime >= 19.4);
   await p.keyboard.press('Escape');
   await p.locator('#film').waitFor({ state: 'hidden' });
   await p.waitForFunction(() => document.querySelector('video').paused);
