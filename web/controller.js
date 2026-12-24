@@ -12,6 +12,7 @@ import {
   parts,
   partId,
   tools,
+  sockets,
   toolId,
   vehicles,
   paints,
@@ -84,6 +85,7 @@ export class Workshop {
     this.revision = 0;
     this.pageVersion = 0;
     this.stroke = null;
+    this.cable = '';
     this.lastResult = '';
     this.stats = false;
     this.lead = 0;
@@ -164,6 +166,8 @@ export class Workshop {
     return true;
   }
   redraw(reset = false) {
+    if (this.page === 'balance' || this.page === 'wiring')
+      this.sim.fixture(this.sector, this.weight, this.lead);
     this.model = screen(this);
     this.revision++;
     if (reset) this.pageVersion++;
@@ -195,6 +199,7 @@ export class Workshop {
     this.message('Shop restored.', 'good');
   }
   go(page, reset = true) {
+    if (this.cable) this.release(this.cable, true);
     if (!this.s.active && !gates.includes(page)) page = 'board';
     if (inTest(this.s) && !['options', 'service', 'help', 'comfort'].includes(page)) {
       this.message('End the test before changing stations.', 'error');
@@ -204,6 +209,7 @@ export class Workshop {
       if (!['balance', 'wiring'].includes(this.page)) this.resume = this.page === 'part' ? 'part' : 'service';
       if (page === 'wiring') this.lead = [0, 1, 2].find((i) => !(this.s.current.pins & (1 << i))) ?? 0;
       this.run('TOOL', page === 'wiring' ? toolId.meter : toolId.balancer);
+      this.view(5, true);
     }
     this.page = page;
     if (page === 'service' && this.s.active && !inTest(this.s)) this.guide();
@@ -355,7 +361,20 @@ export class Workshop {
     w.manual = Math.max(w.manual, amount);
     if (delta) w.delta = delta;
   }
-  release(source, abort = false) {
+  release(source, abort = false, hit = null) {
+    if (this.cable && this.cable === source) {
+      this.cable = '';
+      this.sim.patch(false);
+      if (
+        !abort &&
+        this.page === 'wiring' &&
+        hit?.part === this.s.selected &&
+        hit.bolt >= 19 &&
+        hit.bolt < 22
+      )
+        this.act('pin:' + (hit.bolt - 19));
+      return;
+    }
     if (!this.stroke || this.stroke.source !== source) return;
     if (abort) {
       this.cancelStroke();
@@ -376,6 +395,7 @@ export class Workshop {
     this.stroke.length = Math.min(this.stroke.length, workTime[this.stroke.step]);
   }
   cancelStroke() {
+    if (this.cable) this.release(this.cable, true);
     this.sim.stroke();
     this.stroke = null;
     this.hooks.stroke?.(null);
@@ -389,7 +409,25 @@ export class Workshop {
   stageInput(hit, source) {
     const { part, bolt } = hit;
     const { s } = this;
-    if (this.stroke || !s.active || inTest(s) || part >= parts.length) return false;
+    if (this.stroke || this.cable || !s.active || inTest(s) || part >= parts.length) return false;
+    if (bolt >= 32 && bolt < 32 + sockets.length && s.view === 10) {
+      this.act('socket:' + sockets[bolt - 32]);
+      return true;
+    }
+    if (bolt >= 16 && bolt < 22 && s.view === 5 && s.tool === toolId.meter) {
+      if (this.page !== 'wiring') this.go('wiring');
+      this.act(bolt < 19 ? 'lead:' + (bolt - 16) : 'pin:' + (bolt - 19));
+      if (bolt < 19 && !(s.current.pins & (1 << (bolt - 16))) && source !== 'tap') {
+        this.cable = source;
+        this.sim.patch(true);
+      }
+      return true;
+    }
+    if (bolt >= 8 && bolt < 16 && s.view === 5 && s.tool === toolId.balancer) {
+      if (this.page !== 'balance') this.go('balance');
+      this.act('sector:' + (bolt - 8));
+      return true;
+    }
     const plan = this.page === 'service' && guided(s);
     if (this.page === 'service' && s.nextStep === 'SCAN' && s.tool === toolId.scanner)
       return this.charge('SCAN', 255, source);
@@ -518,7 +556,7 @@ export class Workshop {
     this.station(2, 0);
   }
   act(cmd) {
-    if (!cmd || this.stroke) return;
+    if (!cmd || this.stroke || this.cable) return;
     const [op, param, value] = cmd.split(':');
     const k = Number(param),
       n = Number(value);
@@ -568,7 +606,10 @@ export class Workshop {
         run('SETTING', s.part.socket || s.socket, s.part.nm || s.torque);
         break;
       case 'socket':
-        run('SETTING', k, s.torque);
+        if (run('SETTING', k, s.torque)) {
+          this.message(k + ' mm socket fitted.');
+          this.hooks.feedback?.('tool', s.tool);
+        }
         break;
       case 'torque':
         run('SETTING', s.socket, clamp(s.torque + k, 0, 200));
@@ -597,7 +638,12 @@ export class Workshop {
         return;
       }
       case 'lead':
+        if (s.current.pins & (1 << k)) {
+          this.message('That lead is already connected.');
+          break;
+        }
         this.lead = k;
+        this.hooks.feedback?.('tool', toolId.meter);
         break;
       case 'pin': {
         const ok = run('PIN', this.lead, k);
@@ -614,6 +660,7 @@ export class Workshop {
       }
       case 'sector':
         this.sector = k;
+        this.hooks.feedback?.('tool', toolId.balancer);
         break;
       case 'weight':
         this.weight = clamp(this.weight + k, 5, 40);

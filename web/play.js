@@ -1,6 +1,7 @@
 import { Simulation } from './simulation.js';
 import { Workshop } from './controller.js';
-import { rendererFor, texture } from './graphics.js';
+import { rendererFor, meterFace } from './graphics.js';
+import { reading, toolId, leads } from './jobs.js';
 import { Display, byId } from './display.js';
 import { Director } from './view.js';
 import { GarageAudio } from './sound.js';
@@ -33,6 +34,15 @@ async function boot() {
   const app = new Workshop(sim, {
     update: (a, reset) => {
       display.update(a, reset);
+      if (a.s.tool === toolId.meter) {
+        const value =
+          a.page === 'wiring'
+            ? leads[a.lead]
+            : a.s.part.test === toolId.meter && a.s.current.known === 1
+              ? reading(a.s).split(' · ')[0]
+              : '––.– V';
+        meterFace(r, value);
+      }
       headset?.invalidate(reset);
     },
     volume: (n) => audio.set(n),

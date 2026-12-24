@@ -1,0 +1,145 @@
+// Start with a real in-progress order from the public ABI. All work after
+// loading that save goes through the shipped page and native pointer events.
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { chromiumTest } from './chrome.mjs';
+import { game } from './driver.mjs';
+import { parts, prerequisites, partId, pinIndex, toolId, sockets } from '../web/jobs.js';
+import { key } from '../web/simulation.js';
+
+mkdirSync('.work/shots', { recursive: true });
+async function prepare(selected) {
+  const sim = await game();
+  const { s } = sim;
+  sim.require('ACCEPT', 1, 0);
+  sim.require('OPTIONS', 5);
+  if (selected !== undefined) {
+    sim.require('TOOL', toolId.lift);
+    sim.require('LIFT', 2);
+    sim.require('CUSTOM_FAULT', selected);
+    sim.require('SELECT', selected);
+    sim.require('TOOL', parts[selected].test);
+    sim.require('TEST');
+    function strip(p) {
+      if (s.parts[p].state === 1) return;
+      for (const other of prerequisites(parts[p], s.car)) strip(other);
+      sim.require('SELECT', p);
+      for (let i = 0; i < s.station; i++) {
+        sim.require('ASSIST', 1);
+        sim.require('REMOVE', i);
+      }
+      sim.require('ASSIST', 1);
+      sim.require('PULL');
+    }
+    strip(selected);
+  }
+  return { save: sim.save(), sector: s.sector, weight: s.weight, pins: [0, 1, 2].map((i) => pinIndex(s, i)) };
+}
+
+async function bench({ page: p, url }) {
+  const click = (cmd) =>
+    p
+      .locator('[data-do="' + cmd + '"]:visible')
+      .first()
+      .click();
+  const snap = (name) => p.screenshot({ path: '.work/shots/bench-' + name + '.png' });
+  async function load(part) {
+    const order = await prepare(part);
+    await p.goto(url);
+    await p.evaluate(
+      ({ key, save }) => {
+        localStorage.setItem(key + '.last', 'sandbox');
+        localStorage.setItem(key + '.sandbox', JSON.stringify(save));
+      },
+      { key, save: order.save },
+    );
+    await p.goto(url + 'play.html');
+    await p.locator('#hud').waitFor({ timeout: 45000 });
+    return order;
+  }
+  async function project(points, view, selected = 0) {
+    // Map the fixture dimensions through the same public lens settings for
+    // the available viewport. The game's hit test is independent of this.
+    return p.evaluate(
+      async ({ points, view, selected }) => {
+        const { Director } = await import('./web/view.js');
+        const { vehicles } = await import('./web/jobs.js');
+        const { IN_WORDS } = await import('./vendor/blood-xr/host/abi.js');
+        const meter = new Float32Array(128);
+        meter.set([3.42, 1.294, 1.285], 42);
+        const dir = new Director({
+          s: { view, selected, car: vehicles[0], settings: 5, lift: 2, focus: Number(view === 5), tool: 1 },
+          cameraTask: 'view',
+          tabOpen: true,
+          aimDelay: 0,
+          pose: [0, 0, 0, 0, 1, 0, 0],
+          sim: { meter },
+        });
+        dir.update(0);
+        dir.cam.write(new Float32Array(IN_WORDS), innerWidth / innerHeight, 0, 0);
+        return points.map((pt) => {
+          const world = view === 5 ? pt.map((n, i) => meter[42 + i] + n) : pt;
+          const [x, y] = dir.cam.project(world);
+          return [x * innerWidth, y * innerHeight];
+        });
+      },
+      { points, view, selected },
+    );
+  }
+  const { pins } = await load(partId.wiring);
+  await click('page:wiring');
+  const wire = await project(
+    Array.from({ length: 6 }, (_, i) => [i < 3 ? -0.177 : 0.177, 0.099 - (i % 3) * 0.111, 0.175]),
+    5,
+    partId.wiring,
+  );
+  for (const i of [2, 0, 1]) {
+    await p.mouse.move(...wire[i]);
+    assert.match(await p.locator('#hover').innerText(), new RegExp('Lead ' + ['A', 'B', 'C'][i]));
+    await p.mouse.down();
+    await p.mouse.move(...wire[3 + pins[i]], { steps: 7 });
+    if (i === 0) await snap('trace');
+    await p.mouse.up();
+    if (i === 2) await p.locator('#content').getByText('1 / 3').waitFor();
+  }
+  await p.locator('[data-do="service:SEAT"]').first().waitFor();
+  await snap('harness');
+  const { sector, weight } = await load(101);
+  await click('page:balance');
+  const opposite = (sector + 4) % 8;
+  const theta = (opposite * Math.PI) / 4;
+  const [spot] = await project([[0.226 * Math.sin(theta), 0.226 * Math.cos(theta), 0.104]], 5, 101);
+  await p.mouse.move(...spot);
+  assert.match(await p.locator('#hover').innerText(), new RegExp(opposite * 45 + '°'));
+  await p.mouse.click(...spot);
+  for (let i = 5; i < weight; i += 5) await click('weight:5');
+  await snap('balance');
+  await click('balance');
+  await p.locator('[data-do="service:SEAT"]').first().waitFor();
+  await load();
+  await click('page:tools');
+  await click('tool:1');
+  await click('page:tools');
+  await click('view:10');
+  const rail = await project(
+    sockets.map((_, i) => [(i - 5.5) * 0.069 + 0.037, 1.093, 0.205]),
+    10,
+  );
+  for (const i of [0, 11, 7]) {
+    await p.mouse.move(...rail[i]);
+    assert.equal(await p.locator('#hover').innerText(), sockets[i] + ' mm socket');
+    await p.mouse.click(...rail[i]);
+    await p
+      .locator('#content')
+      .getByText(new RegExp('^' + sockets[i] + ' mm ·'))
+      .first()
+      .waitFor();
+  }
+  await snap('rack');
+  await click('tool:5');
+  await snap('pliers');
+  await click('tool:9');
+  await snap('meter');
+  console.log('Dragged all three conductors, balanced a wheel and changed sockets using world-space hits');
+}
+await chromiumTest(bench, { viewport: { width: 1400, height: 860 } });

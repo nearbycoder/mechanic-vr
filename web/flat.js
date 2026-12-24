@@ -1,5 +1,5 @@
 import { byId, narrow } from './display.js';
-import { label, parts } from './jobs.js';
+import { label, parts, keys, leads, signal, sockets } from './jobs.js';
 import { clamp } from './graphics.js';
 
 export class FlatInput {
@@ -142,6 +142,14 @@ export class FlatInput {
         totalY = y - g.startY;
       if (Math.hypot(totalX, totalY) > 4) g.moved = true;
       if (g.work) {
+        if (this.a.cable) {
+          this.a.sim.patch(
+            true,
+            this.cam.eye,
+            this.cam.aim((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight),
+          );
+          return;
+        }
         const a = this.cam.axes;
         const delta = [0, 1, 2].map((i) => clamp((a[i] * totalX - a[i + 3] * totalY) * 0.002, -0.204, 0.204));
         const angular = ((this.a.step() === 'TIGHTEN' ? -1 : 1) * Math.hypot(totalX, totalY)) / 54;
@@ -157,7 +165,16 @@ export class FlatInput {
         hover = this.ui.hover;
       hover.hidden = hit.part >= parts.length;
       if (!hover.hidden) {
-        hover.textContent = label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
+        hover.textContent =
+          hit.bolt >= 32 && hit.bolt < 32 + sockets.length
+            ? sockets[hit.bolt - 32] + ' mm socket'
+            : hit.bolt >= 16 && hit.bolt < 19
+              ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
+              : hit.bolt >= 19 && hit.bolt < 22
+                ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
+                : hit.bolt >= 8 && hit.bolt < 16
+                  ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
+                  : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
         hover.style.left = clamp(x + 13, 4, innerWidth - hover.offsetWidth - 12) + 'px';
         hover.style.top = Math.max(6, y - 35) + 'px';
       }
@@ -168,7 +185,7 @@ export class FlatInput {
     this.pinch = 0;
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
-    if (d.work) this.a.release('pointer', abort);
+    if (d.work) this.a.release('pointer', abort, this.a.cable ? this.hit(e.clientX, e.clientY) : null);
     else if (!d.moved && !d.pan && !abort) this.a.stageInput(d.hit, 'tap');
     if (this.a.stroke?.source === 'tap') this.a.release('tap');
     this.drag = null;

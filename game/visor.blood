@@ -282,6 +282,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.bezel=a.grip.relative(pad)
         }
         if !test_bay { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
+        if j.leadHeld && p.hand==h && active && !over { trace_lead(mut j,c,a.aim.pos,a.aim.forward()) }
         let rayLength=if over { uv.z } else { minf(2.5,hit.distance) }
         point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)
         let delta=a.grip.pos.sub(p.start.pos)

@@ -1,3 +1,4 @@
+export const sockets = [8, 10, 12, 13, 14, 16, 17, 19, 22, 24, 27, 30];
 export const tools = [
   ['hands', 'Hands', 'Grip a loose part and pull it away. Align it with its seat to refit.'],
   ['ratchet', 'Ratchet', 'Select the right socket. Turn counterclockwise to release each fastener.'],

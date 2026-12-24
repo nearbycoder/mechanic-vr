@@ -175,6 +175,10 @@ fn material_stock(mut w: bxr.World) {
     let _=w.material(decal(12,1.0,0))
     let _=w.material(surface(9.0,0.0,0.91))
     let _=w.material(bxr.Material { shade:0,color:v(1.4,1.9,2.95),opacity:0.23,flags:bxr.abi.MATF_BLEND|bxr.abi.MATF_TWO_SIDED })
+    let _=w.material(decal(13,1.0,0))
+    let _=w.material(decal(14,1.0,0))
+    let _=w.material(decal(15,1.0,0))
+    let _=w.material(decal(16,1.0,0))
 }
 
 fn root(mut w: bxr.World) -> bxr.Entity { w.spawn(mesh(EMPTY),mat(ROUGH),zero()) }
@@ -235,3 +239,7 @@ const LABEL: u64=26
 const MONITOR: u64=27
 const PLASTER: u64=28
 const LENS: u64=29
+const CONTACTS: u64=30
+const SIZE_LABELS: u64=31
+const TOOL_WALL: u64=32
+const METER_FACE: u64=33

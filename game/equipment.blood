@@ -66,6 +66,28 @@ fn equipment(mut w: bxr.World,bay: Bay) {
     shutter(mut w,bay.cramped,6.475,0.0,-HALF,4.844)
     shutter(mut w,bay.second,3.077,0.0,-HALF,5.1)
     elevate(mut w,bay.post,bay.lift)
+    // Both roller beds are connected by a recessed test track and a wired
+    // operator console. The wheels run on steel, the chassis clears the rails.
+    let dyno=bay.rollers
+    box(mut w,dyno,ROUGH,GRAPHITE,v(0.0,0.023,0.0),v(2.523,0.054,4.141))
+    for sign in [-1.0f32,1.0] {
+        box(mut w,dyno,ACCENT,WHITE,v(1.224*sign,0.068,0.0),v(0.101,0.1,4.103))
+        box(mut w,dyno,SATIN,0x414651,v(0.761*sign,0.059,0.0),v(0.57,0.068,1.799))
+        for i in 0..8u64 {
+            box(mut w,dyno,ALLOY,STEEL,v(0.761*sign,0.095,0.188*(i.to_f32()-3.5)),v(0.535,0.007,0.021))
+        }
+    }
+    let stand=v(1.682,0.0,-0.348)
+    soft(mut w,dyno,SATIN,GRAPHITE,stand.add(v(0.0,0.07,0.0)),v(0.609,0.134,0.684))
+    box(mut w,dyno,ACCENT,WHITE,stand.add(v(0.0,0.784,0.0)),v(0.266,1.547,0.25))
+    soft(mut w,dyno,SATIN,BLACK,stand.add(v(0.0,1.706,0.0)),v(1.052,0.648,0.134),rx(-0.192))
+    label(mut w,dyno,MONITOR,stand.add(v(0.0,1.72,0.066)),0.971,0.542,rx(-0.192))
+    soft(mut w,dyno,ALLOY,GRAY,stand.add(v(0.0,1.164,0.157)),v(0.638,0.107,0.448),rx(0.225))
+    for i in 0..4u64 {
+        cylinder(mut w,dyno,if i==0 { GLOW } else { ENAMEL },if i==0 { 0x39e6ad } else if i==3 { RED } else { BLACK },
+            stand.add(v((i.to_f32()-1.5)*0.134,1.212,0.183)),0.037,0.062,rx(0.225))
+    }
+    wire(mut w,dyno,RUBBER,BLACK,stand.add(v(-0.08,0.509,0.0)),v(1.498,0.125,-0.471),v(1.173,0.08,-0.885),0.024)
     for z in [-1.415f32,1.415] {
         box(mut w,bay.rollers,SATIN,BLACK,v(0.0,0.058,z),v(2.476,0.111,1.117))
         for i in 0..8u64 {
@@ -92,22 +114,6 @@ fn equipment(mut w: bxr.World,bay: Bay) {
         box(mut w,desk,ALLOY,GRAY,vice.add(v(0.0,0.068,k)),v(0.191,0.064,0.044))
     }
     rod(mut w,desk,TRIM,LIGHT,vice.add(v(0.0,-0.142,0.216)),vice.add(v(0.0,0.171,0.216)),0.013)
-    // Tire station and bead breaker.
-    let tire=branch(mut w,bay.room)
-    w.set_pos(tire,v(-4.124,0.0,3.891));w.set_rot(tire,ry(2.403))
-    soft(mut w,tire,ACCENT,WHITE,v(0.0,0.411,0.0),v(0.721,0.801,0.704))
-    cylinder(mut w,tire,ALLOY,GRAY,v(0.0,0.874,0.0),0.359,0.102)
-    form(mut w,tire,TIRE,RUBBER,BLACK,v(0.0,1.041,0.0),v(0.39,0.324,0.39))
-    cylinder(mut w,tire,MIRROR,STEEL,v(0.0,1.005,0.0),0.062,0.421)
-    box(mut w,tire,SATIN,GRAPHITE,v(0.0,0.871,-0.463),v(0.148,1.73,0.177))
-    box(mut w,tire,ENAMEL,RED,v(0.0,1.691,-0.14),v(0.134,0.157,0.817))
-    cylinder(mut w,tire,MIRROR,STEEL,v(0.0,1.465,0.196),0.048,0.522)
-    soft(mut w,tire,ALLOY,GRAY,v(0.842,0.461,0.0),v(0.64,0.903,0.722))
-    form(mut w,tire,TIRE,RUBBER,BLACK,v(1.376,0.679,-0.041),v(0.387,0.363,0.387),rz(HALF))
-    cylinder(mut w,tire,ALLOY,LIGHT,v(1.391,0.679,-0.041),0.081,0.604,rz(HALF))
-    soft(mut w,tire,SATIN,BLACK,v(0.842,1.191,-0.065),v(0.534,0.337,0.125),rx(-0.194))
-    label(mut w,tire,MONITOR,v(0.842,1.207,0.0),0.468,0.266,rx(-0.194))
-    shadow(mut w,tire,v(0.376,0.014,0.0),2.84,1.95)
     // Parts cleaner and compressor.
     let wash=rack(mut w,bay.room,v(-4.613,0.0,-4.049),0.484,1.395)
     box(mut w,wash,ALLOY,STEEL,v(0.0,1.064,0.0),v(1.263,0.155,0.568))
@@ -126,15 +132,22 @@ fn equipment(mut w: bxr.World,bay: Bay) {
     let crane=bay.hoist
     for s in [-1.0f32,1.0] {
         box(mut w,crane,ACCENT,WHITE,v(0.404*s,0.078,0.0),v(0.128,0.102,1.757))
+        bar(mut w,crane,ALLOY,GRAY,v(0.404*s,0.102,-0.299),v(0.044*s,1.026,-0.663),0.051,0.052)
         for z in [-0.776f32,0.776] { cylinder(mut w,crane,RUBBER,BLACK,v(0.404*s,0.061,z),0.064,0.137,rz(HALF)) }
     }
     box(mut w,crane,SATIN,GRAY,v(0.0,0.1,-0.678),v(0.913,0.101,0.151))
     box(mut w,crane,ACCENT,WHITE,v(0.0,1.024,-0.678),v(0.14,1.938,0.14))
     let tip=v(0.0,2.117,0.755)
     bar(mut w,crane,ACCENT,WHITE,v(0.0,1.914,-0.683),tip,0.129,0.155)
-    rod(mut w,crane,MIRROR,LIGHT,v(0.0,0.736,-0.546),v(0.0,1.967,0.163),0.067)
-    rod(mut w,crane,ALLOY,GRAY,tip,tip.sub(v(0.0,0.563,0.0)),0.012)
-    band(mut w,crane,MIRROR,LIGHT,tip.sub(v(0.0,0.597,0.0)),0.081,rx(HALF))
+    rod(mut w,crane,MIRROR,LIGHT,v(0.0,0.628,-0.576),v(0.0,2.023,0.163),0.04)
+    rod(mut w,crane,SATIN,AMBER,v(0.0,0.624,-0.575),v(0.0,1.494,-0.113),0.069)
+    rod(mut w,crane,SATIN,BLACK,v(0.0,0.638,-0.514),v(0.0,0.907,-0.143),0.029)
+    for j in 0..8u64 {
+        let pt=tip.sub(v(0.0,0.072*j.to_f32(),0.0))
+        form(mut w,crane,RING,MIRROR,LIGHT,pt,v(0.038,0.069,0.06),ry(if j%2==0 { 0.0 } else { HALF }).mul(rx(HALF)))
+    }
+    band(mut w,crane,ENAMEL,AMBER,tip.sub(v(0.0,0.621,0.0)),0.089,rx(HALF))
+    shadow(mut w,crane,v(0.0,0.009,0.0),1.72,2.328)
 }
 
 fn showroom(mut w: bxr.World,bay: Bay) {

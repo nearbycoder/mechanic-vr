@@ -41,6 +41,12 @@ Each part can be seated, removed or awaiting torque. The list of prerequisites c
 
 Turn guidance off in Settings to select tools yourself. Match the socket size and torque shown by the service tablet. Strict mode enforces tightening order. A failed action shows the reason and leaves the assembly intact. A rating below 55% needs attention. A wheel may also need balancing.
 
+**Socket rail.** Equip a ratchet, impact wrench or torque wrench in **Tools** and choose **Inspect tool in 3D**. Select a socket on the rail. The selected socket rises and the tool changes size. **Socket & torque** has the same sizes and a torque dial.
+
+**Electrical jig.** Pull the wiring harness and start the continuity check. Drag each colored lead to the matching terminal, or tap the two contacts separately. The right-hand readings on the service tablet identify the contacts. A correct connection lights both indicators. An incorrect connection leaves the lead free. The tablet buttons also work without reaching across the bench.
+
+**Wheel service.** After removing a wheel, select its tire. The tire changer releases the bead. On the balancer, aim at a rim marker or use the tablet dial. Set the indicated weight 180° from the orange mark, then attach it. Refit the tire before reinstalling the wheel.
+
 - **Electrical** — Probe terminals with the multimeter. Follow the voltage, ground and signal readings to match the three wires. A wrong match leaves the other correct pins connected.
 - **Wheels** — Use the tire changer to release a tire. Put the specified mass half a turn from the heavy point on the balancer. Fit the tire before reinstalling the assembly.
 - **Engine and transmission** — Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.

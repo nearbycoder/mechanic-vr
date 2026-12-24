@@ -37,7 +37,7 @@ export const keys = ['A', 'B', 'C'];
 export const leads = ['12 V', 'GND', '5 V'];
 export const pinIndex = (s, i) => (i * (1 + (Math.floor(s.seed / 5) % 2)) + 1 + (s.seed % 3)) % 3;
 export const signal = (s, i) => leads[keys.findIndex((_, k) => pinIndex(s, k) === i)];
-export const sockets = [8, 10, 12, 13, 14, 16, 17, 19, 22, 24, 27, 30];
+export { sockets } from '../content/tools.mjs';
 export const styles = ['Factory', 'Touring', 'Six spoke', 'Wire mesh'];
 export const stripes = ['None', 'Carbon', 'Ivory', 'Track gold'];
 export const spoilers = ['Standard', 'Lip wing', 'High wing'];

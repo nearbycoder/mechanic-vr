@@ -1,0 +1,80 @@
+/// Sockets sit in a labelled rail. Use the same socket diameters for tool
+/// models, the selection ring and the actual bit that touches a fastener.
+namespace mechanic
+
+fn socket_ready(t: u64) -> bool { t==T_RATCHET || t==T_IMPACT || t==T_TORQUE }
+
+fn socket_pos(i: u64) -> math.Vec3 {
+    v((i.to_f32()-5.5)*0.069+0.037,1.093,0.205)
+}
+
+fn bit_radius(mm: u64) -> f32 {
+    0.0073 + 0.000598 * lowest(mm,32).to_f32()
+}
+
+fn deep_socket(mut w: bxr.World,parent: bxr.Entity,impact: bool) -> bxr.Entity {
+    let socket=branch(mut w,parent)
+    let m=if impact { SATIN } else { MIRROR }
+    let c=if impact { GRAY } else { LIGHT }
+    form(mut w,socket,HOLLOW,m,c,v(0.0,0.021,0.0),v(1.0,0.044,1.0))
+    form(mut w,socket,HOLLOW,ALLOY,STEEL,v(0.0,0.002,0.0),v(1.025,0.005,1.025))
+    cylinder(mut w,socket,m,c,v(0.0,0.031,0.0),1.03,0.019)
+    cylinder(mut w,socket,ENAMEL,if impact { AMBER } else { RED },v(0.0,0.034,0.0),1.047,0.004)
+    form(mut w,socket,HEX,ROUGH,BLACK,v(0.0,0.012,0.0),v(0.791,0.017,0.791))
+    socket
+}
+
+fn socket_tray(mut w: bxr.World,mut kit: Kit) {
+    let tray=kit.tray
+    let p=v(0.037,1.052,0.218)
+    soft(mut w,tray,RUBBER,BLACK,p,v(0.881,0.053,0.164))
+    soft(mut w,tray,ENAMEL,RED,p,v(0.892,0.021,0.166))
+    label(mut w,tray,SIZE_LABELS,p.add(v(0.0,0.027,0.05)),0.828,0.045,rx(-HALF))
+    for i in 0..SIZES.len() {
+        let group=branch(mut w,tray)
+        let bit=deep_socket(mut w,group,false)
+        w.set_rot(bit,rx(HALF*2.0))
+        w.set_pos(bit,v(0.0,0.047,0.0))
+        let radius=bit_radius(SIZES[i])
+        w.set_scale(bit,v(radius,1.63,radius))
+        w.set_pos(group,socket_pos(i))
+        kit.rest.push(group)
+    }
+    kit.highlight=piece(mut w,tray,RING,ACTIVE,WHITE,zero(),scale(0.03))
+    w.set_shown(tray,false)
+    let stage=kit.studio
+    let at=v(0.0,1.594,-0.841)
+    box(mut w,stage,SATIN,BLACK,at,v(3.732,2.834,0.056))
+    label(mut w,stage,TOOL_WALL,at.add(v(0.0,0.0,0.03)),3.71,2.797)
+    for x in [-1.827f32,1.827] {
+        box(mut w,stage,ACCENT,WHITE,v(x,1.502,-0.795),v(0.076,2.991,0.067))
+        box(mut w,stage,GLOW,0xc8deff,v(x,1.49,-0.751),v(0.029,2.893,0.013))
+    }
+    for y in [0.956f32,2.211] {
+        box(mut w,stage,SATIN,GRAPHITE,v(0.0,y,-0.767),v(3.732,0.091,0.093))
+        box(mut w,stage,GLOW,0xff1631,v(0.0,y,-0.713),v(3.718,0.008,0.011))
+    }
+    shadow(mut w,stage,v(-0.041,1.027,0.004),0.763,0.276)
+    w.set_shown(stage,false)
+}
+
+fn fit_socket(mut w: bxr.World,k: Kit,s: Shop) {
+    let rack=s.view==10
+    w.set_shown(k.studio,rack)
+    w.set_shown(k.tray,rack && socket_ready(s.tool))
+    if !socket_ready(s.tool) { return }
+    let r=bit_radius(s.socket)
+    w.set_scale(k.bits[s.tool],v(r,1.0,r))
+    if !rack { return }
+    let found=false
+    for i in 0..SIZES.len() {
+        let lit=SIZES[i]==s.socket
+        let pos=socket_pos(i)
+        w.set_pos(k.rest[i],pos.add(v(0.0,if lit { 0.026 } else { 0.0 },0.0)))
+        if lit {
+            found=true
+            w.set_pos(k.highlight,pos.sub(v(0.0,0.012,0.0)))
+        }
+    }
+    w.set_shown(k.highlight,found)
+}

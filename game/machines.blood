@@ -1,0 +1,188 @@
+/// The bead breaker and balancing spindle serve the selected wheel, the tool
+/// rack and the workshop. Only the display wheel is a stand-in. During a job
+/// the actual rim and tire move onto the spindle.
+namespace mechanic
+
+struct TireShop {
+    changer: bxr.Entity=VOID
+    disc: bxr.Entity=VOID
+    ram: bxr.Entity=VOID
+    spare: bxr.Entity=VOID
+    balancer: bxr.Entity=VOID
+    spindle: bxr.Entity=VOID
+    witness: bxr.Entity=VOID
+    counter: bxr.Entity=VOID
+    marker: bxr.Entity=VOID
+    pins: Vec<bxr.Entity>=[]
+}
+
+const SPINDLE_Y: f32=1.294
+
+fn sample_wheel(mut w: bxr.World,parent: bxr.Entity,face: math.Quat) -> bxr.Entity {
+    let group=branch(mut w,parent)
+    w.set_rot(group,face)
+    form(mut w,group,TIRE,RUBBER,0x21252a,zero(),scale(0.257))
+    form(mut w,group,RIM,TRIM,LIGHT,zero(),v(0.174,0.164,0.174))
+    band(mut w,group,MIRROR,STEEL,v(0.0,0.081,0.0),0.164)
+    for i in 0..7u64 {
+        let t=TAU*i.to_f32()/7.0
+        soft(mut w,group,ALLOY,STEEL,v(0.091*sn(t),0.052,0.091*cs(t)),v(0.031,0.042,0.133),ry(t+0.11))
+    }
+    for i in 0..24u64 {
+        let t=TAU*i.to_f32()/24.0
+        box(mut w,group,RUBBER,0x181a1c,v(0.256*sn(t),0.0,0.256*cs(t)),v(0.012,0.114,0.005),ry(t).mul(rz(0.21)))
+    }
+    group
+}
+
+fn machine_base(mut w: bxr.World,group: bxr.Entity,x: f32,y: f32,z: f32) {
+    let a=v(x,y*0.5,z)
+    soft(mut w,group,ACCENT,WHITE,a,v(0.616,y,0.635))
+    for h in [0.055f32,y-0.054] {
+        soft(mut w,group,SATIN,GRAPHITE,v(x,h,z),v(0.649,0.101,0.649))
+    }
+    label(mut w,group,LABEL,a.add(v(0.035,0.104,0.319)),0.199,0.213)
+    for i in 0..5u64 {
+        box(mut w,group,ROUGH,BLACK,a.add(v(-0.173,0.034*i.to_f32()+0.047,0.318)),v(0.114,0.014,0.01))
+    }
+    for side in [-1.0f32,1.0] {
+        for z0 in [-0.23f32,0.23] {
+            cylinder(mut w,group,RUBBER,BLACK,v(x+side*0.26,0.047,z+z0),0.052,0.114)
+        }
+        box(mut w,group,ENAMEL,AMBER,v(x+0.31*side,y-0.176,z),v(0.009,0.053,0.609))
+    }
+    shadow(mut w,group,v(x,0.012,z),1.421,1.283)
+}
+
+fn tire_shop(mut w: bxr.World,room: bxr.Entity) -> TireShop {
+    let e=branch(mut w,room)
+    let disc=branch(mut w,e)
+    let ram=branch(mut w,e)
+    let balancer=branch(mut w,room)
+    let spindle=branch(mut w,balancer)
+    let witness=branch(mut w,balancer)
+    machine_base(mut w,e,0.0,1.108,-0.061)
+    let center=v(0.0,SPINDLE_Y,0.0)
+    w.set_pos(disc,center)
+    cylinder(mut w,disc,ALLOY,GRAY,v(0.0,-0.147,0.0),0.245,0.091)
+    cylinder(mut w,disc,MIRROR,STEEL,v(0.0,-0.108,0.0),0.262,0.024)
+    cylinder(mut w,disc,MIRROR,LIGHT,zero(),0.027,0.405)
+    form(mut w,disc,HEX,ALLOY,GRAY,v(0.0,0.105,0.0),v(0.049,0.035,0.049))
+    for k in 0..4u64 {
+        let t=k.to_f32()*HALF
+        let at=v(0.171*sn(t),-0.092,0.171*cs(t))
+        box(mut w,disc,ALLOY,GRAPHITE,at,v(0.062,0.029,0.175),ry(t))
+        box(mut w,disc,TRIM,LIGHT,at,v(0.087,0.064,0.043),ry(t))
+    }
+    for i in 0..3u64 {
+        let pedal=v((i.to_f32()-1.0)*0.148,0.109,0.357)
+        box(mut w,e,SATIN,BLACK,pedal,v(0.112,0.047,0.218),rx(0.32))
+        box(mut w,e,ALLOY,GRAY,pedal.add(v(0.0,0.016,0.054)),v(0.102,0.014,0.081),rx(0.32))
+    }
+    box(mut w,e,SATIN,GRAY,v(0.0,1.204,-0.444),v(0.191,1.524,0.137))
+    bar(mut w,e,ACCENT,WHITE,v(0.0,1.917,-0.461),v(0.166,1.917,0.022),0.145,0.105)
+    cylinder(mut w,e,ALLOY,GRAPHITE,v(0.166,1.873,0.0),0.076,0.202)
+    cylinder(mut w,ram,MIRROR,LIGHT,v(0.166,1.728,0.0),0.033,0.668)
+    box(mut w,ram,RUBBER,GRAPHITE,v(0.166,2.061,0.0),v(0.223,0.044,0.046))
+    soft(mut w,ram,ALLOY,STEEL,v(0.174,1.409,0.0),v(0.062,0.064,0.115),rz(-0.316))
+    wire(mut w,e,RUBBER,BLACK,v(-0.031,1.905,-0.436),v(-0.494,1.326,-0.544),v(-0.206,0.951,-0.283),0.013)
+    let spare=sample_wheel(mut w,disc,q0())
+
+    machine_base(mut w,balancer,-0.34,0.994,-0.378)
+    soft(mut w,balancer,ALLOY,GRAY,v(-0.051,1.131,-0.37),v(0.59,0.489,0.373))
+    cylinder(mut w,balancer,SATIN,GRAPHITE,center.sub(v(0.0,0.0,0.225)),0.151,0.197,rx(HALF))
+    cylinder(mut w,balancer,ALLOY,STEEL,center,0.033,0.418,rx(HALF))
+    form(mut w,balancer,CONE,MIRROR,LIGHT,center.add(v(0.0,0.0,0.094)),v(0.065,0.074,0.065),rx(HALF))
+    bar(mut w,balancer,RUBBER,BLACK,v(-0.083,SPINDLE_Y-0.051,0.142),v(0.083,SPINDLE_Y+0.051,0.142),0.021,0.032)
+    box(mut w,balancer,SATIN,GRAY,v(-0.471,1.292,-0.541),v(0.059,0.68,0.064))
+    let panel=v(-0.441,1.578,-0.339)
+    soft(mut w,balancer,SATIN,BLACK,panel,v(0.541,0.353,0.071),rx(-0.197))
+    label(mut w,balancer,MONITOR,panel.add(v(0.0,0.014,0.034)),0.478,0.263,rx(-0.197))
+    for k in 0..4u64 {
+        cylinder(mut w,balancer,ENAMEL,if k==3 { RED } else { GRAY },
+            panel.add(v(0.127*k.to_f32()-0.19,-0.142,0.068)),0.019,0.028,rx(HALF))
+    }
+    for k in 0..10u64 {
+        let t=(k.to_f32()-4.5)*0.243
+        let pos=center.add(v(0.328*sn(t),0.328*cs(t),-0.041))
+        box(mut w,balancer,if k==0 || k==9 { ENAMEL } else { SATIN },if k==0 || k==9 { AMBER } else { GRAPHITE },pos,v(0.086,0.022,0.305),rz(-t))
+    }
+    w.set_pos(spindle,center)
+    let demo=sample_wheel(mut w,spindle,rx(HALF))
+    let shop=TireShop { changer:e,disc,ram,spare,balancer,spindle,witness,counter:demo,
+        marker:piece(mut w,witness,RING,ACTIVE,WHITE,zero(),scale(0.032),rx(HALF)) }
+    for i in 0..8u64 {
+
+        let at=weight_mark(i)
+        shop.pins.push(piece(mut w,witness,CYL,ENAMEL,LIGHT,at,v(0.019,0.007,0.019),rx(HALF)))
+    }
+    w.set_pos(witness,center)
+    shop
+}
+
+fn place_machine(mut w: bxr.World,e: bxr.Entity,p: math.Vec3,turn: f32,ratio: f32) {
+    w.set_pos(e,p);w.set_rot(e,ry(turn));w.set_scale(e,scale(ratio))
+}
+
+fn wheel_station(s: Shop) -> bool {
+    s.view==5 && s.active==1 && is_tire(s.selected) && s.parts[s.selected-1].state==ON_BENCH &&
+        (s.tool==T_CHANGER || s.tool==T_BALANCER)
+}
+
+fn station_model(t: u64) -> bool {
+    t==T_LIFT || t==T_HOIST || t==T_CHANGER || t==T_BALANCER || t==T_DYNO
+}
+
+fn place_tire_shop(mut w: bxr.World,kit: TireShop,s: Shop,desk: math.Vec3) {
+    let rack=s.view==10
+    let bead=wheel_station(s) && s.tool==T_CHANGER
+    let balance=wheel_station(s) && s.tool==T_BALANCER
+    let floor=desk.sub(v(0.0,SPINDLE_Y,0.0))
+    w.set_shown(kit.spare,!bead)
+    w.set_shown(kit.counter,!balance)
+    w.set_shown(kit.witness,balance)
+    if bead { place_machine(mut w,kit.changer,floor,0.0,1.0) }
+    else if rack && s.tool==T_CHANGER { place_machine(mut w,kit.changer,v(-0.025,1.035,0.0),-0.54,0.34) }
+    else { place_machine(mut w,kit.changer,v(-4.124,0.0,3.891),2.403,1.0) }
+    if balance {
+        place_machine(mut w,kit.balancer,floor,0.0,1.0)
+        let sector=(s.seed*3+s.selected)%8
+        for i in 0..8u64 {
+            let e=kit.pins[i]
+            w.set_material(e,mat(if i==sector { GLOW } else { ALLOY }))
+            w.set_color(e,tint(if i==sector { 0xff580d } else { LIGHT }))
+        }
+    } else if rack && s.tool==T_BALANCER { place_machine(mut w,kit.balancer,v(0.096,1.035,0.086),-0.201,0.421) }
+    else { place_machine(mut w,kit.balancer,v(-3.541,0.0,4.984),2.403,1.0) }
+}
+
+fn weight_mark(i: u64) -> math.Vec3 {
+    let t=i.to_f32()*TAU/8.0
+
+    v(0.226*sn(t),0.226*cs(t),0.104)
+}
+
+fn cycle_machines(mut w: bxr.World,g: Game) {
+    let s=g.shop
+    let j=g.stage
+    let k=g.bay.tires
+    let idle=option(s,2)
+    if harness_station(s) { pull_lead(mut w,g.bay.harness,j) }
+    let animate=s.view==10 && !idle
+    if s.view==10 && s.tool==T_LIFT {
+        let y=if idle { 1.168f32 } else { 1.211+0.125*sn(g.age*1.624) }
+        w.set_pos(g.bay.lift,v(0.0,y,0.0))
+    }
+    if s.tool==T_CHANGER && (s.view==10 || wheel_station(s)) {
+        let cycle=if animate { g.age*0.359 } else { j.work }
+        w.set_rot(k.disc,ry(TAU*cycle))
+        w.set_pos(k.ram,v(0.0,0.086*(1.0-sn(3.14159*std.f32.rem_euclid(cycle,1.0)))-0.029,0.0))
+    }
+    if s.tool==T_BALANCER {
+        if animate { w.set_rot(k.spindle,rz(-g.age*3.749)) }
+        if wheel_station(s) {
+            w.set_pos(k.marker,weight_mark(j.sector))
+            w.set_scale(k.marker,scale(0.033+j.weight.to_f32()*0.00027))
+        }
+    }
+}

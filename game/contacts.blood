@@ -25,8 +25,28 @@ fn test_sphere(mut h: Hit,from: math.Vec3,dir: math.Vec3,at: math.Vec3,r: f32,id
 
 fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     let h=Hit {}
-    if c.model==NO_PART || s.view==10 || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
+    if c.model==NO_PART || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
     let p=s.selected
+    if s.view==10 {
+        if socket_ready(s.tool) {
+            for i in 0..SIZES.len() {
+                test_sphere(mut h,from,dir,socket_pos(i),0.043,p,i+32,-2.5)
+            }
+        }
+        return h
+    }
+    if harness_station(s) {
+        for i in 0..6u64 {
+            test_sphere(mut h,from,dir,c.desk.add(contact_at(i)),0.049,p,i+16,-2.5)
+        }
+        return h
+    }
+    if wheel_station(s) && s.tool==T_BALANCER {
+        for i in 0..8u64 {
+            test_sphere(mut h,from,dir,c.desk.add(weight_mark(i)),0.054,p,i+8,-2.5)
+        }
+        if h.part!=NO_PART { return h }
+    }
     if s.focus>0 && c.fastener!=NO_PART {
         let d=s.parts[p]
         for i in 0..bolts(s.vehicle,p) {
@@ -63,7 +83,7 @@ fn animated(op: u64) -> bool {
 }
 
 fn animate(mut g: Game,op: u64,index: u64) {
-    if op==DO_ACCEPT || op==DO_PARK || op==DO_ABANDON || op==DO_FINISH {
+    if op==DO_ACCEPT || op==DO_PARK || op==DO_ABANDON || op==DO_FINISH || op==DO_RESUME {
         let visor=g.stage.visor
         g.stage=Stage { visor }
         g.kit.pick=NO_PART;g.kit.dropped=0.0
@@ -129,6 +149,17 @@ pub fn shop_pose(h: u64,x: f32,y: f32,z: f32,yaw: f32,ratio: f32,turn: f32,tilt:
     g.game.stage.angle=bxr.input.wrap_angle(yaw)
     g.game.stage.swivel=bxr.input.wrap_angle(turn)
     g.game.stage.tilt=clamp(tilt,-1.47,1.47)
+    close(move lease,move g)
+}
+
+/// Transient machine controls never mutate a part. The work order validates
+/// the chosen lead or weight only when the connection is made.
+@export("shop_fixture")
+pub fn shop_fixture(h: u64,sector: u32,weight: u32,lead: u32) {
+    let (lease,g)=open(h)
+    g.game.stage.sector=lowest(7,sector.to_u64())
+    g.game.stage.weight=lowest(40,weight.to_u64())
+    g.game.stage.lead=lowest(2,lead.to_u64())
     close(move lease,move g)
 }
 

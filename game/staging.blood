@@ -18,6 +18,11 @@ struct Stage {
     part: u64=NO_PART
     work: f32=0.0
     exercise: u64=0
+    sector: u64=0
+    weight: u64=5
+    lead: u64=0
+    leadHeld: bool=false
+    leadEnd: math.Vec3=math.Vec3.ZERO
     duration: f32=0.0
     left: f32=0.0
 }
@@ -110,18 +115,32 @@ fn arrange_bay(mut w: bxr.World,g: Game) {
     w.set_shown(bay.lab,upgrade(s,3) || layout==2 || s.view==DYNO)
     w.set_shown(bay.air,upgrade(s,0) || layout>0)
     w.set_shown(bay.lightbox,upgrade(s,4) || layout==2 || s.tool==T_SPRAY || s.tool==T_POLISH)
-    w.set_shown(bay.rollers,s.view==DYNO)
-    w.set_shown(bay.hoist,s.view!=5 && s.view!=10)
+    let inspect=if s.view==10 { s.tool } else { NO_PART }
+    place_tire_shop(mut w,bay.tires,s,g.car.desk)
+    place_harness(mut w,bay.harness,s,g.car.desk)
+    fit_socket(mut w,g.kit,s)
+    w.set_shown(bay.rollers,s.view==DYNO || inspect==T_DYNO)
+    if inspect==T_DYNO { place_machine(mut w,bay.rollers,v(-0.055,1.035,0.0),-0.428,0.218) }
+    else { place_machine(mut w,bay.rollers,zero(),0.0,1.0) }
+    w.set_shown(bay.hoist,(s.view!=5 && s.view!=10) || inspect==T_HOIST)
     let lift=s.lift>0 || s.tool==T_LIFT
-    w.set_shown(bay.post,lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10)
+    w.set_shown(bay.post,(lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10) || inspect==T_LIFT)
     w.set_shown(bay.lift,w.shown(bay.post))
+    if inspect==T_LIFT {
+        place_machine(mut w,bay.post,v(0.0,1.035,0.0),-0.233,0.201)
+        place_machine(mut w,bay.lift,v(0.0,1.168,0.0),-0.233,0.201)
+    } else {
+        place_machine(mut w,bay.post,zero(),0.0,1.0)
+        place_machine(mut w,bay.lift,v(0.0,g.car.elevation+profile(s.vehicle).sill-0.18,0.0),0.0,1.0)
+    }
     let hoist=s.tool==T_HOIST && s.view!=DYNO
     let rear=CAR_LAYOUT[s.vehicle]==2
-    w.set_pos(bay.hoist,if hoist { v(0.0,g.car.elevation,profile(s.vehicle).power+(if rear { -0.755 } else { 0.755 })) } else { v(-4.461,0.0,-1.71) })
-    w.set_rot(bay.hoist,if hoist { ry(if rear { 0.0 } else { HALF*2.0 }) } else { ry(0.59) })
+    if inspect==T_HOIST { place_machine(mut w,bay.hoist,v(0.0,1.035,0.0),-0.791,0.324) }
+    else if hoist { place_machine(mut w,bay.hoist,v(0.0,g.car.elevation,profile(s.vehicle).power+(if rear { -0.755 } else { 0.755 })),if rear { 0.0 } else { HALF*2.0 },1.0) }
+    else { place_machine(mut w,bay.hoist,v(-4.461,0.0,-1.71),0.59,1.0) }
     let desk=if s.view==10 { v(0.0,0.0,0.0) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
     w.set_pos(bay.bench,desk)
-    w.set_shown(bay.bench,s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH))
+    w.set_shown(bay.bench,!wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
 }
 
 fn bolt_point(m: Mount,p: u64,i: u64,n: u64) -> math.Vec3 {
@@ -181,6 +200,12 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
     let sweep=smooth(c.explode)
     let move_all=dirty || before!=c.explode || previous!=c.hood || j.holding
     let benchRot=c.facing.conjugate().mul(ry(j.swivel)).mul(rx(j.tilt))
+    let station=wheel_station(s)
+    if station {
+        let side=if (p0-P_TIRE_FL)/9%2==0 { -1.0f32 } else { 1.0f32 }
+        let q=if s.tool==T_CHANGER { ry(j.work*TAU).mul(rz(side*HALF)) } else { ry(-side*HALF) }
+        benchRot=c.facing.conjugate().mul(q)
+    }
     for p in 0..PARTS {
         let m=c.parts[p]
         if !m.set { continue }
@@ -190,7 +215,7 @@ fn step_parts(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: Bo
         // The tire stays on its wheel until the bead is broken. Moving the
         // assembly off the hub exposes the caliper even when the tire is good.
         let together=is_tire(p) && !expose && !selected && d.state!=ON_BENCH
-        let tireWork=is_rim(p) && p0==p+1 && d.state==ON_BENCH && s.parts[p0].state!=ON_BENCH
+        let tireWork=is_rim(p) && p0==p+1 && d.state==ON_BENCH && (s.parts[p0].state!=ON_BENCH || station)
         let atDesk=(p!=P_HOOD && selected && (s.view==5 || d.state==ON_BENCH)) || tireWork
         let travel=if atDesk { 1.0f32 } else { 0.0f32 }
         if !move_all && m.motion==travel && !testing && !atDesk && j.part!=p { continue }

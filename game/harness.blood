@@ -1,0 +1,135 @@
+/// Bench diagnostic jig. The socket positions are shared by the meshes,
+/// controller rays and desktop picking. The circuit itself lives in repairs.
+namespace mechanic
+
+struct Harness {
+    plate: bxr.Entity=VOID
+    selector: bxr.Entity=VOID
+    jumpers: Vec<bxr.Entity>=[]
+    lamps: Vec<bxr.Entity>=[]
+    patch: bxr.Entity=VOID
+    plug: bxr.Entity=VOID
+    segments: Vec<bxr.Entity>=[]
+}
+
+fn harness_station(s: Shop) -> bool {
+    s.view==5 && s.active==1 && s.selected==P_WIRING && s.parts[P_WIRING].state==ON_BENCH &&
+        s.tool==T_METER && s.parts[P_WIRING].pins!=7
+}
+
+fn contact_at(i: u64) -> math.Vec3 {
+    v(if i<3 { -0.177 } else { 0.177 },0.099-(i%3).to_f32()*0.111,0.175)
+}
+
+fn harness_jig(mut w: bxr.World,parent: bxr.Entity) -> Harness {
+    let plate=branch(mut w,parent)
+    let hi=piece(mut w,plate,RING,ACTIVE,WHITE,zero(),scale(0.044),rx(HALF))
+    let patch=branch(mut w,plate)
+    let plug=piece(mut w,patch,CYL,ENAMEL,RED,zero(),v(0.021,0.059,0.021),rx(HALF))
+    let panel=Harness { plate,selector:hi,patch,plug }
+    for _ in 0..8u64 { panel.segments.push(piece(mut w,patch,LINE,ENAMEL,RED,zero(),scale(0.01))) }
+    w.set_shown(patch,false)
+    soft(mut w,plate,RUBBER,BLACK,v(0.0,0.0,0.086),v(0.746,0.475,0.104))
+    soft(mut w,plate,ENAMEL,RED,v(0.0,0.0,0.087),v(0.753,0.48,0.046))
+    for x in [-0.291f32,0.291] {
+        soft(mut w,plate,RUBBER,GRAPHITE,v(x,-0.238,0.061),v(0.064,0.061,0.182))
+        for y in [-0.187f32,0.182] {
+            form(mut w,plate,HEX,TRIM,STEEL,v(1.169*x,y,0.141),v(0.012,0.01,0.012),rx(HALF))
+        }
+    }
+    label(mut w,plate,CONTACTS,v(0.0,0.0,0.139),0.713,0.442)
+    let colors=[0xe12a3cu64,0x344964,0xffbb21]
+    for i in 0..6u64 {
+        let pt=contact_at(i)
+        let shell=if i<3 { colors[i] } else { GRAY }
+        cylinder(mut w,plate,MIRROR,STEEL,pt.sub(v(0.0,0.0,0.028)),0.039,0.016,rx(HALF))
+        cylinder(mut w,plate,ENAMEL,shell,pt.sub(v(0.0,0.0,0.016)),0.034,0.021,rx(HALF))
+        cylinder(mut w,plate,MIRROR,BRASS,pt.sub(v(0.0,0.0,0.005)),0.023,0.012,rx(HALF))
+        cylinder(mut w,plate,ROUGH,BLACK,pt,0.016,0.005,rx(HALF))
+        let lamp=piece(mut w,plate,CYL,ENAMEL,GRAY,pt.add(v(if i<3 { -0.054 } else { 0.054 },0.0,-0.031)),v(0.007,0.008,0.007),rx(HALF))
+        panel.lamps.push(lamp)
+    }
+    for i in 0..3u64 {
+        for j in 0..3u64 {
+            let lead=branch(mut w,plate)
+            let color=colors[i]
+            let a=contact_at(i).add(v(0.0,0.0,0.051))
+            let b=contact_at(j+3).add(v(0.0,0.0,0.051))
+            for pt in [a,b] {
+                cylinder(mut w,lead,RUBBER,color,pt.sub(v(0.0,0.0,0.026)),0.021,0.064,rx(HALF))
+                band(mut w,lead,SATIN,GRAPHITE,pt.sub(v(0.0,0.0,0.012)),0.021,rx(HALF))
+                form(mut w,lead,ORB,ENAMEL,color,pt,scale(0.015))
+            }
+            let bend=a.lerp(b,0.5).add(v(0.0,-0.069,0.116+i.to_f32()*0.082))
+            wire(mut w,lead,ENAMEL,color,a,bend,b,0.0078)
+            panel.jumpers.push(lead)
+        }
+    }
+    w.set_shown(plate,false)
+    panel
+}
+
+fn place_harness(mut w: bxr.World,board: Harness,s: Shop,desk: math.Vec3) {
+    let shown=harness_station(s)
+    w.set_shown(board.plate,shown)
+    if !shown { return }
+    w.set_pos(board.plate,desk)
+    for i in 0..3u64 {
+        let done=flag(s.parts[P_WIRING].pins,i)
+        let right=pin_to(s,i)
+        for j in 0..3u64 {
+            w.set_shown(board.jumpers[i*3+j],done && j==right)
+        }
+        for pin in [i,right+3] {
+            let e=board.lamps[pin]
+            w.set_material(e,mat(if done { GLOW } else { ENAMEL }))
+            w.set_color(e,tint(if done { 0x37f3b5 } else { GRAY }))
+        }
+    }
+}
+
+fn trace_lead(mut j: Stage,c: Automobile,from: math.Vec3,dir: math.Vec3) {
+    if dir.z.abs()<0.001 { return }
+    let depth=(c.desk.z+0.176-from.z)/dir.z
+    if depth<=0.0 { return }
+    let hit=from.add(dir.scale(depth)).sub(c.desk)
+    j.leadEnd=v(clamp(hit.x,-0.361,0.361),clamp(hit.y,-0.212,0.212),0.202)
+}
+
+fn pull_lead(mut w: bxr.World,panel: Harness,j: Stage) {
+    let start=contact_at(j.lead).add(v(0.0,0.0,0.032))
+    w.set_pos(panel.selector,contact_at(j.lead))
+    w.set_shown(panel.patch,j.leadHeld)
+    if !j.leadHeld { return }
+    let colors=[0xe12a3cu64,0x344964,0xffbb21]
+    let color=tint(colors[j.lead])
+    w.set_pos(panel.plug,j.leadEnd)
+    w.set_color(panel.plug,color)
+    let finish=j.leadEnd.add(v(0.0,0.0,0.024))
+    let bend=start.lerp(finish,0.5).add(v(0.0,-0.073,0.184))
+    let prev=start
+    for i in 0..8u64 {
+        let t=(i.to_f32()+1.0)/8.0
+        let next=start.lerp(bend,t).lerp(bend.lerp(finish,t),t)
+        let delta=next.sub(prev)
+        let e=panel.segments[i]
+        w.set_pos(e,prev.lerp(next,0.5))
+        w.set_rot(e,rot_axis(delta))
+        w.set_scale(e,v(0.008,delta.length()+0.001,0.008))
+        w.set_color(e,color)
+        prev=next
+    }
+}
+
+@export("shop_patch")
+pub fn shop_patch(h: u64,held: u32,x: f32,y: f32,z: f32,dx: f32,dy: f32,dz: f32) {
+    let (lease,g)=open(h)
+    let j=g.game.stage
+    j.leadHeld=held==1 && harness_station(g.game.shop)
+    if j.leadHeld {
+        if dz==0.0 { j.leadEnd=contact_at(j.lead).add(v(0.0,0.0,0.05)) }
+        else { trace_lead(mut j,g.game.car,v(x,y,z),v(dx,dy,dz)) }
+    }
+    g.game.stage=j
+    close(move lease,move g)
+}

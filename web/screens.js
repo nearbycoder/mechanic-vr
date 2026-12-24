@@ -557,7 +557,12 @@ export function screen(a) {
       [
         note(tool.help),
         btn('Socket & torque', 'page:gear', 'tune', s.socket + ' mm · ' + s.torque + ' Nm'),
-        s.tool !== 0 && btn('Inspect tool in 3D', 'view:10', 'rotate'),
+        s.view === 10 &&
+          [1, 2, 3].includes(s.tool) &&
+          note('Pick a socket from the rail to fit it to the tool.'),
+        s.view === 10
+          ? btn('Return to vehicle', 'focus', 'focus')
+          : s.tool !== 0 && btn('Inspect tool in 3D', 'view:10', 'rotate'),
         btn('Operate lift', 'page:lift', 'lift', 'Level ' + s.lift),
         title('Available tools', free ? 'All unlocked' : 'Bay 01'),
         ...tools.map((t) =>
@@ -622,7 +627,9 @@ export function screen(a) {
       'Meter   /   Continuity',
       'Wiring harness',
       [
-        note('Match the voltage of each loose lead to the reading at a terminal. Connect all three leads.'),
+        note(
+          'Drag a lead to the terminal with the matching reading, or choose both here. Connect all three leads.',
+        ),
         title('Select a lead'),
         tokens(
           keys.map((x, i) => ({
@@ -654,7 +661,7 @@ export function screen(a) {
             s.sector * 45 +
             '°. Fit ' +
             s.weight +
-            ' g exactly opposite to cancel it.',
+            ' g exactly opposite. Select a marker on the tire or the dial below.',
         ),
         { kind: 'wheel', sector: s.sector, choice: a.sector },
         control('Weight', a.weight + ' g', 'weight:-5', 'weight:5'),

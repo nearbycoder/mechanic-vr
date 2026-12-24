@@ -25,7 +25,8 @@ mkdirSync(out, { recursive: true });
 const args = process.argv.slice(2);
 const sample = args.includes('--sample'),
   film = !args.length || args.includes('--film');
-const stills = !args.length || args.includes('--stills');
+const only = args.find((arg) => arg.startsWith('--only='))?.split('=')[1];
+const stills = !args.length || args.includes('--stills') || only;
 const save = (f, img) => writeFileSync(f, Buffer.from(img, 'base64'));
 const seconds = Object.values(clips).reduce((a, b) => a + b) / 30;
 if (sample || film || stills)
@@ -48,6 +49,7 @@ if (sample || film || stills)
         ['mode', 0, modes.length, 1280, 720],
         ['shop', 0, 18, 1152, 648],
       ]) {
+        if (only && kind !== only) continue;
         for (let i = start; i < count; i++)
           save(
             out + '/' + kind + '-' + i + '.webp',

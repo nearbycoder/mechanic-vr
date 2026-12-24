@@ -81,6 +81,14 @@ export class Simulation {
     const { x } = this;
     x.e.shop_stroke(x.h, amount, bolt, ...delta);
   }
+  fixture(sector, weight, lead) {
+    const { x } = this;
+    x.e.shop_fixture(x.h, sector, weight, lead);
+  }
+  patch(held, origin = [0, 0, 0], direction = [0, 0, 0]) {
+    const { x } = this;
+    x.e.shop_patch(x.h, Number(held), ...origin, ...direction);
+  }
   observe() {
     const { x } = this;
     const revision = x.e.shop_meter(x.h, this.meterAt, 128);

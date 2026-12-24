@@ -1,5 +1,6 @@
 import * as a from '../vendor/blood-xr/host/abi.js';
 import { createGLRenderer } from '../vendor/blood-xr/host/gl/renderer.js';
+import { sockets } from '../content/tools.mjs';
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export class Camera {
@@ -185,7 +186,109 @@ export function filmFrame(sim, r, cam, time = 0, dt = 0) {
   r.begin(sim.x);
   r.drawFlat(sim.x);
 }
+export function meterFace(r, value = '12.64 V') {
+  if (r.lastReading === value) return;
+  r.lastReading = value;
+  r.setTexture(
+    16,
+    texture(
+      264,
+      (ctx, w, h) => {
+        ctx.fillStyle = '#a7b795';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#233323';
+        ctx.font = 'bold 21px monospace';
+        ctx.fillText('AUTO      BXR / 17', 12, 26);
+        ctx.font = 'bold 54px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(value, w - 9, 90, w - 18);
+      },
+      116,
+    ),
+  );
+}
 function shopDecals(r) {
+  meterFace(r);
+  r.setTexture(
+    14,
+    texture(
+      1200,
+      (ctx, w, h) => {
+        ctx.fillStyle = '#121519';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#f4f7ff';
+        ctx.font = 'bold 42px monospace';
+        ctx.textAlign = 'center';
+        sockets.forEach((mm, i) => ctx.fillText(mm, ((i + 0.5) * w) / sockets.length, 48));
+      },
+      65,
+    ),
+  );
+  r.setTexture(
+    15,
+    texture(
+      1024,
+      (ctx, w, h) => {
+        const light = ctx.createRadialGradient(w * 0.49, h * 0.25, 35, w * 0.49, h * 0.36, 580);
+        light.addColorStop(0, '#454c55');
+        light.addColorStop(0.54, '#282f37');
+        light.addColorStop(1, '#111318');
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#0007';
+        for (let i = 0; i < 56; i++)
+          for (let j = 0; j < 39; j++) {
+            ctx.beginPath();
+            ctx.arc(i * 19 + 5, j * 20, 2.2, 0, 2 * Math.PI);
+            ctx.fill();
+          }
+        ctx.fillStyle = '#0e111688';
+        for (let i = 0; i < 5; i++) ctx.fillRect(125 + i * 220, 0, 3, h);
+      },
+      768,
+    ),
+  );
+  r.setTexture(
+    13,
+    texture(
+      900,
+      (ctx, w, h) => {
+        ctx.fillStyle = '#11161e';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#1c252e';
+        for (let i = 0; i < 3; i++) ctx.fillRect(33, 108 + i * 140, 834, 93);
+        ctx.fillStyle = '#e0263e';
+        ctx.fillRect(39, 44, 78, 24);
+        ctx.fillStyle = '#fff';
+        ctx.font = '800 22px monospace';
+        ctx.fillText('BXR', 59, 64);
+        ctx.font = '700 23px monospace';
+        ctx.fillText('HARNESS   /   CONTINUITY', 145, 64);
+        ctx.font = '700 20px monospace';
+        ctx.fillStyle = '#a3afba';
+        ctx.fillText('CH  01 — 03', 663, 64);
+        for (let i = 0; i < 3; i++) {
+          const row = 154 + i * 140;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#697583';
+          ctx.font = 'bold 18px monospace';
+          ctx.fillText('·  ·  ·  ·  ·  ·  ·', w / 2, row + 6);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 30px monospace';
+          ctx.fillText(['A', 'B', 'C'][i], 99, row - 3);
+          ctx.font = 'bold 21px monospace';
+          ctx.fillStyle = ['#ff6f78', '#aacbff', '#ffcc58'][i];
+          ctx.fillText(['12 V', 'GND', '5 V'][i], 99, row + 27);
+          ctx.font = 'bold 28px monospace';
+          ctx.fillStyle = '#fff';
+          ctx.fillText('0' + (i + 1), 792, row + 10);
+        }
+        ctx.fillStyle = '#74808b';
+        ctx.fillRect(47, 514, w - 94, 2);
+      },
+      558,
+    ),
+  );
   r.setTexture(
     12,
     texture(

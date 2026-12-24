@@ -78,7 +78,12 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         }
       }
       if ((!held && !grab) || !live) {
-        if (hand.held || hand.grab) app.release(name, !live);
+        if (hand.held || hand.grab)
+          app.release(
+            name,
+            !live,
+            app.cable && !pad ? { part: m[offset + 2] | 0, bolt: m[offset + 3] | 0 } : null,
+          );
         hand.cmd = '';
       }
       if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);

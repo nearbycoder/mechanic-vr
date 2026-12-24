@@ -3,6 +3,8 @@
 namespace mechanic
 
 struct Bay {
+    tires: TireShop=TireShop {}
+    harness: Harness=Harness {}
     room: bxr.Entity=VOID
     cramped: bxr.Entity=VOID
     second: bxr.Entity=VOID
@@ -106,7 +108,7 @@ fn workshop(mut w: bxr.World) -> Bay {
     let bay=Bay { room,cramped:branch(mut w,room),second:branch(mut w,room),lightbox:branch(mut w,room),
         lab:branch(mut w,room),air:branch(mut w,room),bench:branch(mut w,room),post:branch(mut w,room),
         lift:branch(mut w,room),rollers:branch(mut w,room),display:branch(mut w,room),hoist:branch(mut w,room),
-        dark:branch(mut w,room),outside:root(mut w) }
+        dark:branch(mut w,room),outside:root(mut w),tires:tire_shop(mut w,room),harness:harness_jig(mut w,room) }
     // All four directions are furnished. The testing apron remains outside.
     let sky=piece(mut w,bay.outside,ORB,OUTDOOR,WHITE,zero(),scale(72.0))
     w.set_pickable(sky,false)

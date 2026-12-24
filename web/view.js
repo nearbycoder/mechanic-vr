@@ -35,7 +35,15 @@ export class Director {
       h = innerHeight;
     const tablet = byId('tablet');
     const narrowScreen = narrow();
-    const key = [w, h, tabOpen, s.view, narrowScreen, byId('hud').classList.contains('large')].join();
+    const key = [
+      w,
+      h,
+      tabOpen,
+      s.view,
+      s.view === 10 ? s.tool : 0,
+      narrowScreen,
+      byId('hud').classList.contains('large'),
+    ].join();
     if (this.size === key) return;
     this.size = key;
     const top = byId('hud').querySelector('.topbar').offsetHeight;
@@ -102,10 +110,11 @@ export class Director {
       yaw = -0.81;
       range = this.fit(long * 2.13, high * 1.616, 3.05, 6.889);
     } else if (s.view === 10) {
-      at = [0.067, 1.344, 0];
-      yaw = 0.35;
-      pitch = 0.37;
-      range = this.fit(1.33, 0.845, 1.102, 2.62);
+      const rail = [1, 2, 3].includes(s.tool);
+      at = rail ? [0.044, 1.246, 0.036] : [0.034, 1.34, 0];
+      yaw = rail ? 0.177 : 0.35;
+      pitch = rail ? 0.311 : 0.37;
+      range = this.fit(1.33, 0.928, 1.102, 2.68);
     } else if (s.view === 5) {
       yaw = 0.28;
       pitch = 0.32;

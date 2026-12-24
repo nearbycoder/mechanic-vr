@@ -58,12 +58,12 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     if dirty || elev!=g.car.elevation {
         if dirty { finishes(mut w,g.shop) }
         arrange_bay(mut w,g)
-        w.set_pos(g.bay.lift,v(0.0,g.car.elevation+b.sill-0.18,0.0))
     }
     if vr || (entered && g.pilots.len()>0) {
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,g.shop,f,entered)
     }
     run_course(mut w,g.road,g.shop,g.stand,dirty,vr)
+    cycle_machines(mut w,g)
     g.stage.left=maxf(0.0,g.stage.left-f.dt)
     deploy_tool(mut w,mut g.kit,g.stage,g.car,g.shop,g.age,f.dt)
 }

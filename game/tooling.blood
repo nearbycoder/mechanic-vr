@@ -6,6 +6,11 @@ struct Kit {
     tools: Vec<bxr.Entity>=[]
     rest: Vec<bxr.Entity>=[]
     bits: Vec<bxr.Entity>=[]
+    tray: bxr.Entity=VOID
+    studio: bxr.Entity=VOID
+    highlight: bxr.Entity=VOID
+    jaws: Vec<bxr.Entity>=[]
+    brush: bxr.Entity=VOID
     location: bxr.Entity=VOID
     particles: Vec<bxr.Entity>=[]
     sparks: bxr.Entity=VOID
@@ -24,7 +29,6 @@ fn socket_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
     let long=id==T_TORQUE
     let reach=if long { 0.358f32 } else { 0.209f32 }
     let at=v(0.0,0.073,0.0)
-    form(mut w,e,HOLLOW,MIRROR,LIGHT,v(0.0,0.02,0.0),v(0.019,0.045,0.019))
     cylinder(mut w,e,ALLOY,STEEL,v(0.0,0.053,0.0),0.011,0.029)
     cylinder(mut w,e,TRIM,STEEL,at,0.034,0.031)
     cylinder(mut w,e,SATIN,GRAPHITE,v(0.0,0.091,0.0),0.024,0.01)
@@ -59,10 +63,26 @@ fn power_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
         cylinder(mut w,e,ROUGH,if id==T_POLISH { 0xffecce } else { 0xb46428 },v(0.0,0.011,0.0),0.097,0.02)
         cylinder(mut w,e,RUBBER,BLACK,v(0.0,0.033,0.0),0.095,0.025)
         cylinder(mut w,e,SATIN,GRAPHITE,v(0.0,0.059,0.0),0.067,0.037)
+        if id==T_POLISH {
+            for i in 0..16u64 {
+                let a=i.to_f32()*TAU/16.0
+                form(mut w,e,ORB,ROUGH,0xf0d9ae,v(0.079*cs(a),0.011,0.079*sn(a)),v(0.021,0.014,0.021))
+            }
+            rod(mut w,e,RUBBER,BLACK,v(0.0,0.156,-0.041),v(0.0,0.156,-0.19),0.027)
+            cylinder(mut w,e,SATIN,GRAY,v(0.0,0.156,-0.082),0.038,0.016,rx(HALF))
+        } else {
+            for i in 0..8u64 {
+                let a=i.to_f32()*TAU/8.0
+                cylinder(mut w,e,RUBBER,BLACK,v(0.069*cs(a),0.0,0.069*sn(a)),0.009,0.003)
+            }
+        }
     } else if impact {
-        form(mut w,e,HOLLOW,SATIN,GRAY,v(0.0,0.023,0.0),v(0.023,0.046,0.023))
         cylinder(mut w,e,MIRROR,STEEL,v(0.0,0.042,0.0),0.013,0.032)
         cylinder(mut w,e,ALLOY,GRAY,v(0.0,0.08,0.0),0.033,0.053)
+        cylinder(mut w,e,ALLOY,STEEL,v(0.0,0.065,0.0),0.041,0.021)
+        for k in 0..3u64 {
+            cylinder(mut w,e,RUBBER,GRAPHITE,v(0.0,0.085+k.to_f32()*0.008,0.0),0.046,0.003)
+        }
     } else {
         let at=if spray { center.sub(v(0.0,0.084,0.0)) } else { center.sub(v(0.0,0.116,0.0)) }
         cylinder(mut w,e,MIRROR,BRASS,at,0.015,0.058)
@@ -72,6 +92,17 @@ fn power_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
             cylinder(mut w,e,ENAMEL,LIGHT,cup,0.063,0.137,rz(HALF))
             cylinder(mut w,e,LACQUER,WHITE,cup,0.065,0.047,rz(HALF))
             cylinder(mut w,e,RUBBER,BLACK,cup.sub(v(0.076,0.0,0.0)),0.064,0.019,rz(HALF))
+            cylinder(mut w,e,MIRROR,STEEL,center.add(v(0.0,0.084,0.0)),0.014,0.071)
+            cylinder(mut w,e,TRIM,BRASS,center.add(v(0.0,0.123,0.0)),0.02,0.024)
+            for x in [-0.02f32,0.02] {
+                bar(mut w,e,MIRROR,STEEL,v(x,0.143,-0.003),v(x,0.161,0.0),0.009,0.022)
+            }
+            bar(mut w,e,TRIM,LIGHT,center.add(v(0.016,-0.041,0.0)),center.add(v(0.111,-0.064,0.0)),0.011,0.018)
+        } else {
+            cylinder(mut w,e,ALLOY,0xca804b,v(0.0,0.019,0.0),0.016,0.049)
+            for k in 0..4u64 {
+                cylinder(mut w,e,RUBBER,GRAPHITE,v(0.0,0.094+k.to_f32()*0.013,0.0),0.03,0.009)
+            }
         }
     }
     let r=if sander { 0.064f32 } else if impact { 0.045f32 } else { 0.029f32 }
@@ -83,11 +114,18 @@ fn power_tool(mut w: bxr.World,id: u64,e: bxr.Entity) {
     }
     let heel=center.add(v(0.173,0.039,0.0))
     rod(mut w,e,RUBBER,GRAPHITE,center,heel,0.023)
+    for i in 0..6u64 {
+        let pos=center.lerp(heel,0.471+0.059*i.to_f32())
+        cylinder(mut w,e,RUBBER,0x2e3237,pos,0.0245,0.0047,rot_axis(heel.sub(center)))
+    }
     soft(mut w,e,ENAMEL,red,center.add(v(0.083,-0.008,0.0)),v(0.045,0.024,0.034))
     if impact || sander {
         soft(mut w,e,RUBBER,BLACK,heel,v(0.055,0.129,0.091))
         soft(mut w,e,ENAMEL,red,heel.add(v(0.027,0.0,0.0)),v(0.019,0.121,0.089))
         box(mut w,e,GLOW,0x25ff72,heel.add(v(0.004,-0.05,0.046)),v(0.012,0.018,0.004))
+        for i in 0..4u64 {
+            box(mut w,e,SATIN,0x393e43,heel.add(v(0.003,-0.028+0.018*i.to_f32(),0.046)),v(0.018,0.009,0.004))
+        }
     } else {
         wire(mut w,e,RUBBER,BLACK,heel,heel.add(v(0.143,-0.035,0.0)),heel.add(v(0.221,0.154,0.012)),0.008)
     }
@@ -115,8 +153,13 @@ fn instrument(mut w: bxr.World,id: u64,e: bxr.Entity) {
         } else {
             box(mut w,e,ROUGH,BLACK,p.add(v(0.0,0.042,0.032)),v(0.101,0.055,0.009))
             box(mut w,e,ENAMEL,0x92c99e,p.add(v(0.0,0.042,0.037)),v(0.091,0.04,0.004))
+            label(mut w,e,METER_FACE,p.add(v(0.0,0.042,0.0393)),0.089,0.039)
             cylinder(mut w,e,RUBBER,BLACK,p.add(v(0.0,-0.026,0.033)),0.036,0.017,rx(HALF))
             box(mut w,e,MIRROR,STEEL,p.add(v(0.0,-0.026,0.042)),v(0.049,0.008,0.012),rz(0.943))
+            for j in 0..12u64 {
+                let a=j.to_f32()*TAU/12.0
+                box(mut w,e,SATIN,BLACK,p.add(v(0.041*sn(a),-0.026+0.041*cs(a),0.031)),v(0.002,0.005,0.004),rz(-a))
+            }
         }
     }
     for j in 0..(if meter { 2u64 } else { 1u64 }) {
@@ -138,14 +181,42 @@ fn tool_shape(mut w: bxr.World,id: u64,e: bxr.Entity) {
         form(mut w,e,CONE,ALLOY,STEEL,zero(),v(0.008,0.021,0.008),rx(HALF*2.0))
         soft(mut w,e,ENAMEL,RED,v(0.0,0.197,0.0),v(0.041,0.159,0.041))
         cylinder(mut w,e,RUBBER,BLACK,v(0.0,0.201,0.0),0.023,0.103)
+        cylinder(mut w,e,TRIM,LIGHT,v(0.0,0.121,0.0),0.016,0.019)
+        cylinder(mut w,e,RUBBER,GRAPHITE,v(0.0,0.276,0.0),0.019,0.009)
+        for i in 0..6u64 {
+            let a=i.to_f32()*TAU/6.0
+            soft(mut w,e,RUBBER,GRAPHITE,v(sn(a)*0.022,0.199,cs(a)*0.022),v(0.009,0.086,0.004),ry(a))
+        }
         return
     }
     if id==T_PLIERS {
-        for s in [-1.0f32,1.0] {
-            bar(mut w,e,ALLOY,STEEL,v(-s*0.011,0.0,0.0),v(s*0.018,0.098,0.0),0.015,0.014)
-            rod(mut w,e,ENAMEL,RED,v(s*0.017,0.091,0.0),v(s*0.045,0.214,0.0),0.014)
-        }
         cylinder(mut w,e,TRIM,LIGHT,v(0.0,0.047,0.0),0.022,0.022,rx(HALF))
+        form(mut w,e,HEX,SATIN,GRAY,v(0.0,0.047,0.012),v(0.009,0.005,0.009),rx(HALF))
+        return
+    }
+    if id==T_LIFT {
+        soft(mut w,e,ENAMEL,AMBER,v(0.0,0.075,0.0),v(0.061,0.153,0.047))
+        box(mut w,e,SATIN,GRAPHITE,v(0.0,0.075,0.023),v(0.049,0.107,0.006))
+        for i in 0..3u64 {
+            cylinder(mut w,e,ENAMEL,if i==2 { RED } else if i==1 { 0x2fc87d } else { GRAY },
+                v(0.0,0.039+i.to_f32()*0.036,0.028),0.013,0.013,rx(HALF))
+        }
+        wire(mut w,e,RUBBER,BLACK,v(0.0,0.148,0.0),v(0.034,0.31,-0.066),v(-0.117,0.313,-0.191),0.006)
+        return
+    }
+    if id==T_HOIST {
+        band(mut w,e,ENAMEL,AMBER,v(0.0,0.046,0.0),0.049,rx(HALF))
+        for i in 0..6u64 {
+            form(mut w,e,LOOP,ALLOY,LIGHT,v(0.0,0.101+i.to_f32()*0.032,0.0),v(0.012,0.033,0.021),
+                ry(if i%2==0 { HALF } else { 0.0 }).mul(rx(HALF)))
+        }
+        return
+    }
+    if id==T_CHANGER {
+        rod(mut w,e,MIRROR,STEEL,v(0.0,0.023,0.0),v(0.0,0.346,0.0),0.014)
+        bar(mut w,e,ALLOY,STEEL,v(0.0,0.029,0.0),v(0.029,0.0,0.0),0.044,0.016)
+        cylinder(mut w,e,RUBBER,BLACK,v(0.0,0.281,0.0),0.021,0.14)
+        cylinder(mut w,e,ENAMEL,RED,v(0.0,0.356,0.0),0.024,0.011)
         return
     }
     if id==T_DRAIN || id==T_WASHER {
@@ -172,16 +243,39 @@ fn tool_shape(mut w: bxr.World,id: u64,e: bxr.Entity) {
     if id!=T_HANDS { instrument(mut w,id,e) }
 }
 
+fn clamp_arm(mut w: bxr.World,e: bxr.Entity,s: f32) -> bxr.Entity {
+    let arm=branch(mut w,e)
+    w.set_pos(arm,v(0.0,0.047,0.0))
+    let jaw=v(-s*0.013,-0.036,0.0)
+    let neck=v(s*0.024,0.047,0.0)
+    let tip=v(s*0.053,0.171,0.0)
+    bar(mut w,arm,ALLOY,STEEL,jaw,neck,0.016,0.017)
+    bar(mut w,arm,ALLOY,LIGHT,jaw,v(-s*0.012,-0.048,0.0),0.012,0.015)
+    for i in 0..3u64 {
+        box(mut w,arm,SATIN,GRAY,v(-s*0.007,-0.045+i.to_f32()*0.004,0.0),v(0.005,0.0015,0.014))
+    }
+    rod(mut w,arm,ENAMEL,RED,neck,tip,0.014)
+    rod(mut w,arm,RUBBER,GRAPHITE,neck.lerp(tip,0.28),neck.lerp(tip,0.94),0.0146)
+    cylinder(mut w,arm,RUBBER,BLACK,neck,0.02,0.011,rot_axis(tip.sub(neck)))
+    form(mut w,arm,ORB,ENAMEL,RED,tip,scale(0.014))
+    arm
+}
+
 fn load_tools(mut w: bxr.World) -> Kit {
     let location=root(mut w)
     let sparks=root(mut w)
-    let kit=Kit { location,sparks,dot:piece(mut w,sparks,QUAD,HALO,WHITE,zero(),scale(0.3)) }
+    let kit=Kit { location,sparks,studio:root(mut w),tray:root(mut w),dot:piece(mut w,sparks,QUAD,HALO,WHITE,zero(),scale(0.3)) }
+    socket_tray(mut w,mut kit)
     w.set_rot(kit.dot,rx(-HALF))
     w.set_pos(kit.dot,v(0.0,0.014,0.0))
     for i in 0..TOOLS {
         let g=branch(mut w,location)
         kit.tools.push(g)
+        kit.bits.push(if socket_ready(i) { deep_socket(mut w,g,i==T_IMPACT) } else { VOID })
         tool_shape(mut w,i,g)
+        if i==T_PLIERS {
+            for side in [-1.0f32,1.0] { kit.jaws.push(clamp_arm(mut w,g,side)) }
+        }
         w.set_shown(g,false)
     }
     for j in 0..15u64 {
@@ -237,14 +331,21 @@ fn deploy_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f
     }
     let active=j.work>0.001 || j.left>0.0
     let shown=gallery || active || k.pick<2 || k.dropped>0.0
+    if (gallery && station_model(t)) || wheel_station(s) || harness_station(s) { shown=false }
     w.set_shown(k.location,shown && t!=T_HANDS && s.view!=TRACK)
     w.set_shown(k.sparks,false)
     if !shown || t==T_HANDS { return }
+    if t==T_PLIERS {
+        let grip=if gallery && !option(s,2) { 0.053+0.051*sn(age*3.24) } else { 0.102*sn(j.work*3.14) }
+        w.set_rot(k.jaws[0],rz(-grip));w.set_rot(k.jaws[1],rz(grip))
+    }
     let pos=c.focus
     let q=rot_axis(c.aim)
     let amount=clamp(c.small,0.6,1.2)
     if gallery {
         pos=v(-0.173,1.127,0.0)
+        if socket_ready(t) { pos.y=1.176 }
+        if t==T_TORQUE { pos.x= -0.382 }
         amount=1.88
         q=ry(0.196).mul(rz(0.269))
     } else if active {

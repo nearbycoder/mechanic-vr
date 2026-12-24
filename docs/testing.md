@@ -7,6 +7,7 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | `blood test game` | Fit, service bounds, mesh slot reuse and teardown of every modeled vehicle |
 | `npm test` | Compiled simulation, service controls, every fitted fault in isolation, full teardowns, invalid operations, contracts, payments, saves, scene targeting and distribution checks |
 | `npm run test:browser` | Guided starter through invoice, reload between bolts, EV customization, exploded view, tools, dyno, road controls, export, portrait and landscape touch controls |
+| `npm run test:bench` | Browser pointer drags on the continuity jig, wheel marker selection, changing sockets from the physical rack and inspecting tools |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
 | `npm run test:xr` | Chromium with synthetic IWER controller and hand input, actual `immersive-vr` code path, pressed in-world tablet controls and return to flat mode |
 | `npm run test:offline` | Load a ticket, disconnect the browser context, reopen and continue |
@@ -38,6 +39,7 @@ To exercise a deployed version without touching your own saves, use a new browse
 ```sh
 BASE_URL=https://nearbycoder.github.io/mechanic-vr/ npm run test:site
 BASE_URL=https://nearbycoder.github.io/mechanic-vr/ npm run test:browser
+BASE_URL=https://nearbycoder.github.io/mechanic-vr/ npm run test:bench
 BASE_URL=https://nearbycoder.github.io/mechanic-vr/ npm run test:xr
 BASE_URL=https://nearbycoder.github.io/mechanic-vr/ npm run test:offline
 ```

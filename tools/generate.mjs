@@ -1,7 +1,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { vehicles, paints, shapes } from '../content/vehicles.mjs';
 import { parts, prerequisites, partId } from '../content/parts.mjs';
-import { tools, upgradeList, systems } from '../content/tools.mjs';
+import { tools, sockets, upgradeList, systems } from '../content/tools.mjs';
 import { actions, steps, problems, durable, partFields, fleetFields, telemetry } from '../content/schema.mjs';
 import assert from 'node:assert/strict';
 
@@ -52,6 +52,9 @@ scalar('PARTS', n);
 scalar('MODELS', m);
 scalar('PAINTS', paints.length);
 scalar('TOOLS', tools.length);
+ints('SIZES', sockets);
+for (const p of parts)
+  if (p.socket && !sockets.includes(p.socket)) throw Error('Socket missing for ' + p.key);
 scalar('UPGRADES', upgradeList.length);
 ints(
   'FEES',

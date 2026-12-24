@@ -10,6 +10,7 @@
 | Business | [contracts](../game/contracts.blood), [economy](../game/economy.blood) | Seeded jobs, fees, inventory, ranks, collection, upgrades and sale prices |
 | Coordinates | [car](../game/car.blood), [staging](../game/staging.blood), [contacts](../game/contacts.blood) | Mounts, local pivots, clearance, bench travel, picking and exploded offsets |
 | Geometry | [coachwork](../game/coachwork.blood), [engine](../game/engine.blood), [transmission](../game/transmission.blood), [running](../game/running.blood), [electrical](../game/electrical.blood), [bike](../game/bike.blood) | Vehicle shapes and components |
+| Workshop fixtures | [tire machines](../game/machines.blood), [electrical jig](../game/harness.blood), [socket rail](../game/socket_rack.blood) | The same contact positions drive rendering and selection on flat screens and in stereo |
 | Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
 | Driving | [testing](../game/testing.blood), [course](../game/course.blood) | Power band, throttle, grip, steering, course and miniature table |
 | XR | [visor](../game/visor.blood), [headset](../web/headset.js) | Room transforms, hands, tracked poses, locomotion, grabbing, haptics and the tablet |
@@ -30,7 +31,7 @@ These rules are intentionally a playable abstraction. Fasteners represent servic
 
 1. [tools/generate.mjs](../tools/generate.mjs) compiles [content](../content) into [game/tables.blood](../game/tables.blood). Keep that file checked in. Regeneration is deterministic.
 2. [tools/build.mjs](../tools/build.mjs) compiles `game` to a Wasm dynamic library, bundles the browser host and writes the offline manifest. [web/play.js](../web/play.js) creates one `Simulation` and renderer.
-3. `shop_action` returns a numeric result. The bridge reads durable and derived fields using `shop_read`. `shop_quote` previews a ticket. `shop_meter` returns a small frame buffer of instrumentation, interaction targets and hand poses. `shop_probe` is a ray query. `shop_pose` and `shop_stroke` describe presentation and motion.
+3. `shop_action` returns a numeric result. The bridge reads durable and derived fields using `shop_read`. `shop_quote` previews a ticket. `shop_meter` returns a small frame buffer of instrumentation, interaction targets and hand poses. `shop_probe` is a ray query. `shop_pose` and `shop_stroke` describe presentation and motion. `shop_fixture` selects a lead or a counterweight. `shop_patch` tracks a temporary cable while the player drags. Only a successful service command changes the circuit.
 4. The desktop camera produces the same head and ray inputs as a flat Blood XR frame. In headset mode Blood applies the player rig to tracked poses. `world.finish` writes batched instance, draw and event arrays. Both render paths consume the same geometry.
 5. The game uses metres, local +Z toward the vehicle nose and +Y up. An entity's authored pivot, service normal and transformed center determine the tool pose, UI marker and hit region. A focus effect uses an instance parameter so shared materials stay batched.
 

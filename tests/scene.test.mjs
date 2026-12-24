@@ -90,3 +90,125 @@ test('tabletop drive keeps the workshop still, with the same road physics and fu
   eye(sim, true);
   near(sim.meter[55], 1);
 });
+
+async function serviceStation(id0, tool, vehicle = 0) {
+  const { parts, prerequisites } = await import('../content/parts.mjs');
+  const { Workshop } = await import('../web/controller.js');
+  const sim = await game();
+  const a = new Workshop(sim);
+  a.init(new URLSearchParams('mode=1&vehicle=' + vehicle));
+  sim.require('OPTIONS', 5);
+  sim.require('TOOL', t.lift);
+  sim.require('LIFT', 2);
+  function remove(p) {
+    if (sim.s.parts[p].state === 1) return;
+    for (const q of prerequisites(parts[p], sim.s.car)) remove(q);
+    sim.require('SELECT', p);
+    for (let i = 0; i < sim.s.station; i++) {
+      sim.require('ASSIST', 1);
+      sim.require('REMOVE', i);
+    }
+    sim.require('ASSIST', 1);
+    sim.require('PULL');
+  }
+  sim.require('CUSTOM_FAULT', id0);
+  sim.require('SELECT', id0);
+  sim.require('TOOL', parts[id0].test);
+  sim.require('TEST');
+  remove(id0);
+  a.go(tool === t.meter ? 'wiring' : 'balance');
+  eye(sim);
+  const center = [...sim.meter.subarray(42, 45)];
+  const ray = (at) => {
+    const eye = [center[0] + 0.13, 1.549, center[2] + 0.828];
+    const dir = at.map((n, i) => center[i] + n - eye[i]);
+    const hit = sim.probe(eye, dir);
+    assert.equal(hit.part, id0);
+    return { eye, dir, hit };
+  };
+  return { a, ray };
+}
+
+test('physical jumper wires track a drag, reject a bad contact and support pinch, cancel and tap', async () => {
+  const { pinIndex } = await import('../web/jobs.js');
+  const { a, ray } = await serviceStation(id.wiring, t.meter);
+  const socket = (i) => ray([i < 3 ? -0.177 : 0.177, 0.099 - (i % 3) * 0.111, 0.175]);
+  for (let i = 0; i < 6; i++) assert.equal(socket(i).hit.bolt, 16 + i);
+  function patch(i, right, abort = false) {
+    assert(a.stageInput(socket(i).hit, 'pointer'));
+    const { eye: from, dir, hit } = socket(3 + right);
+    a.sim.patch(true, from, dir);
+    eye(a.sim);
+    a.release('pointer', abort, hit);
+    assert.equal(a.cable, '');
+  }
+  patch(0, pinIndex(a.s, 0), true);
+  assert.equal(a.s.current.pins, 0);
+  patch(0, (pinIndex(a.s, 0) + 1) % 3);
+  assert.equal(a.s.current.pins, 0);
+  patch(0, pinIndex(a.s, 0));
+  assert.equal(a.s.current.pins, 1);
+  a.stageInput(socket(1).hit, 'xr1');
+  a.release('xr1', false, socket(3 + pinIndex(a.s, 1)).hit);
+  assert.equal(a.s.current.pins, 3);
+  a.stageInput(socket(2).hit, 'tap');
+  a.stageInput(socket(3 + pinIndex(a.s, 2)).hit, 'tap');
+  assert.equal(a.s.parts[id.wiring].pins, 7);
+  assert.equal(a.s.parts[id.wiring].health, 99);
+  assert.equal(a.s.nextStep, 'SEAT');
+});
+
+test('the balancer accepts all eight rim positions from a world-space ray on either axle', async () => {
+  for (const [vehicle, tire] of [
+    [0, 101],
+    [4, 110],
+    [5, 119],
+    [6, 128],
+  ]) {
+    const { a, ray } = await serviceStation(tire, t.balancer, vehicle);
+    const { s } = a;
+    const aim = (i) => {
+      const theta = (i * Math.PI) / 4;
+      const { hit } = ray([0.226 * Math.sin(theta), 0.226 * Math.cos(theta), 0.104]);
+      assert.equal(hit.bolt, 8 + i);
+      assert(a.stageInput(hit, 'xr0'));
+      assert.equal(a.sector, i);
+    };
+    for (let i = 0; i < 8; i++) aim(i);
+    aim(s.sector);
+    a.act('balance');
+    assert(!s.parts[tire].balanced);
+    aim((s.sector + 4) % 8);
+    while (a.weight < s.weight) a.act('weight:5');
+    a.act('balance');
+    assert(s.parts[tire].balanced);
+    assert.equal(s.nextStep, 'SEAT');
+  }
+});
+
+test('each labelled socket on the 3D rail equips the same size as the tablet', async () => {
+  const { sockets } = await import('../content/tools.mjs');
+  const { Workshop } = await import('../web/controller.js');
+  const sim = await game();
+  const a = new Workshop(sim);
+  a.init(new URLSearchParams('mode=1&vehicle=0'));
+  for (const tool of [t.ratchet, t.impact, t.torque]) {
+    a.act('tool:' + tool);
+    a.act('page:tools');
+    a.act('view:10');
+    eye(sim);
+    for (const origin of [
+      [0.13, 1.65, 1.21],
+      [0, 1.61, 1.164],
+    ]) {
+      for (const [i, mm] of sockets.entries()) {
+        const target = [(i - 5.5) * 0.069 + 0.037, 1.093, 0.205];
+        const ray = target.map((x, k) => x - origin[k]);
+        const hit = sim.probe(origin, ray);
+        assert.equal(hit.bolt, 32 + i);
+        assert(a.stageInput(hit, 'tap'));
+        assert.equal(sim.s.socket, mm);
+      }
+    }
+  }
+});
