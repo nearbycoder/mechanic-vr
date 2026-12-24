@@ -112,7 +112,21 @@ function html(x) {
               '',
               'swatch ' + (v.selected ? 'selected' : ''),
               v.name,
-              'style="--color:' + v.hex + '" aria-pressed="' + v.selected + '"',
+              'style="--color:' +
+                (v.edge
+                  ? 'linear-gradient(150deg,' +
+                    v.hex +
+                    ',' +
+                    v.edge +
+                    ' 40%,#ffffffba 50%,' +
+                    v.edge +
+                    ' 60%,' +
+                    v.hex +
+                    ')'
+                  : v.hex) +
+                '" aria-pressed="' +
+                v.selected +
+                '"',
             ),
           )
           .join('') +

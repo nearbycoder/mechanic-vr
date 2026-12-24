@@ -133,7 +133,7 @@ fn run_course(mut w: bxr.World,c: Circuit,s: Shop,r: Stand,dirty: bool,visor: bo
         if (road && !table) || s.view==11 || s.view==YARD {
             w.env=bxr.Env { sun_dir:v(0.067,-0.527,-0.802),sun_color:v(1.988,1.12,0.814),
                 sky_top:v(0.139,0.219,0.367),sky_horizon:v(0.62,0.411,0.296),sky_ground:v(0.123,0.074,0.067),
-                fog_start:43.0,fog_end:125.0,exposure:1.06 }
+                fog_start:43.0,fog_end:125.0,exposure:1.06,reflection:10 }
         } else { lighting(mut w) }
     }
     if !road { return }

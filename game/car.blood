@@ -93,6 +93,7 @@ struct Automobile {
     graphics: bxr.Entity=VOID
     extra: bxr.Entity=VOID
     shadows: bxr.Entity=VOID
+    footprints: [bxr.Entity;4]=[VOID;4]
     origin: math.Vec3=math.Vec3.ZERO
     facing: math.Quat=math.Quat.IDENTITY
     parts: Vec<Mount>=[]
@@ -153,6 +154,14 @@ fn build_car(mut w: bxr.World,mut car: Automobile,id: u64,style: u64) {
     package_driveline(mut w,mut car,b)
     shadow(mut w,car.shadows,v(0.0,0.012,0.0),b.wide*3.25,b.long*2.85)
     shadow(mut w,car.shadows,v(0.0,0.013,0.0),b.wide*2.52,b.long*2.32)
+    for corner in 0..4u64 {
+        if b.bike && corner%2==1 { continue }
+        let a=axle_at(b,corner)
+        let width=if b.bike { 0.93f32 } else { 1.66f32 }
+        let print=piece(mut w,car.shadows,QUAD,SHADOW,WHITE,v(a.x,0.014,a.z),v(width*b.tire,1.731*b.tire,1.0),rx(-HALF))
+        w.set_pickable(print,false)
+        car.footprints[corner]=print
+    }
     for _ in 0..6u64 {
         car.screws.push(piece(mut w,base,HEX,ALLOY,LIGHT,zero(),scale(0.01)))
         car.studs.push(piece(mut w,base,LOOP,ACTIVE,WHITE,zero(),scale(0.018)))

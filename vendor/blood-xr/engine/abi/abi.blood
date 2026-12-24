@@ -481,6 +481,8 @@ pub const ENV_FOG_START: u64 = 7
 pub const ENV_SKY_TOP: u64 = 8
 pub const ENV_FOG_END: u64 = 11
 pub const ENV_SKY_HORIZON: u64 = 12
+/// A nonzero environment slot selects a bottom-up panorama for reflections.
+pub const ENV_REFLECTION: u64 = 15
 pub const ENV_SKY_GROUND: u64 = 16
 /// One small light that moves, for shades from `SHADE_STONE` on: its place, how far it reaches in metres
 /// (0 is off), and its colour.

@@ -5,13 +5,16 @@ export const AUTOMOTIVE = `
 #if SHADE == LIT
 uniform mediump sampler2D u_shop;
 uniform mediump sampler2D u_grit;
+uniform mediump sampler2D u_oxide;
 in highp vec3 v_place;
 in highp vec3 v_part;
 flat in highp float v_wear;
 vec3 probe(highp vec3 d, float lod) {
   highp vec2 uv = vec2(0.5+atan(d.x,-d.z)*0.15915494, 0.5-asin(clamp(d.y,-1.0,1.0))*0.31830989);
+  bool outside=e_horizon.w>0.0;
+  if(outside) uv.y=1.0-uv.y;
   vec3 value = textureLod(u_shop,uv,lod).rgb;
-  return value*(1.16+9.5*value*value);
+  return value*(outside ? 1.95+3.2*value : 1.16+9.5*value*value);
 }
 vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
   float style=m_params.w;
@@ -26,6 +29,13 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
   vec3 rim=(cool*max(0.0,dot(n,vec3(0.78,0.52,-0.34))) + ember*max(0.0,dot(n,vec3(-0.31,0.42,-0.85))))*0.24;
   vec3 result=shaded;
   float grime=clamp(max(m_params.x,mod(v_wear,2.0)),0.0,1.0);
+  // The oblique projection stays with the part through lifting, spinning
+  // on the bench and body movement. It avoids a smear on a vertical face.
+  highp vec2 panel=vec2(v_part.x*0.91+v_part.z, v_part.y+v_part.x*0.41-v_part.z*0.53);
+  if(style==1.0 && m_params.z>0.5) {
+    float scuff=texture(u_grit,panel*1.4).r;
+    return shaded*(0.69+scuff*0.98)+vec3(0.021,0.024,0.027);
+  }
   if (style==8.0 || style==11.0) {
     highp vec2 uv=v_place.xz*0.204;
     vec3 cement=texture(u_grit,uv).rgb;
@@ -60,6 +70,17 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
       result=paint*0.59+shaded*0.49 + (0.038+base*0.123+0.47*fresnel)*mir;
       result+=base*0.28*max(0.0,dot(n,vec3(-0.74,0.28,0.49)));
       result+=vec3(0.038,0.051,0.073)*g*g*g;
+      if(m_params.y>0.5) {
+        // Two paint lobes. At grazing angles a pearlescent flake coat
+        // shifts toward the neighboring hue under the clear lacquer.
+        float angle=smoothstep(0.09,0.92,g);
+        highp vec3 code=mod(floor(m_params.y/vec3(65536.0,256.0,1.0)),256.0)/255.0;
+        vec3 edgeColor=code*code;
+        float sparkle=texture(u_grit,panel*6.6).g;
+        vec3 sheen=(edgeColor*0.74+vec3(0.027,0.028,0.032))*(0.24+h);
+        result=mix(result,result*0.45+sheen,angle*0.71)
+              + (0.069+0.43*sparkle)*(base+edgeColor*0.25)*(mir+0.28);
+      }
     } else {
       result=shaded*(1.0-0.57*metal) + base*(0.095+rim*0.87) + mir*(0.035+metal*base*0.88+fresnel*0.32);
     }
@@ -67,16 +88,20 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
     result=shaded*0.78+base*(0.094+rim*0.5)+vec3(0.019,0.025,0.037)*g*g;
   }
   if(grime>0.005){
-    highp vec2 uv=(v_part.xy+v_part.zy*vec2(0.73,0.13))*0.92;
-    float mask=texture(u_grit,uv).r;
-    float pit=texture(u_grit,uv*3.7).g;
-    float rust=1.0-smoothstep(grime*0.31-0.042,grime*0.31+0.024,mask+pit*0.44);
-    vec3 corrosion=mix(vec3(0.087,0.026,0.009),vec3(0.57,0.193,0.035),min(1.0,3.4*pit));
+    highp vec2 uv=panel*(style==1.0 ? 0.456 : 1.86)+vec2(0.132,0.511);
+    vec3 flakes=texture(u_oxide,uv).rgb;
+    float pit=texture(u_grit,uv*2.84).g;
+    float scale=clamp((grime-0.06)*1.33,0.0,1.0);
+    float rust=(1.0-smoothstep(0.04,0.11+0.39*scale,flakes.g))*scale;
+    vec3 corrosion=flakes*vec3(0.95,0.76,0.59)+vec3(0.037,0.011,0.003);
     if(style==5.0 || style==10.0 || style==6.0 || style==7.0){
       vec3 mud=mix(vec3(0.023,0.022,0.02),vec3(0.17,0.135,0.084),min(1.0,pit*2.5));
       result=mix(result*(1.0-0.23*grime),mud*(0.25+h*0.39),0.54*rust);
     }else{
-      result=mix(result*(1.0-0.22*grime),corrosion*(0.28+h*0.53),rust*0.93);
+      float soot=clamp(0.8-2.4*pit,0.0,1.0)*grime;
+      vec3 dull=mix(result,shaded*0.67+base*0.1+vec3(0.035,0.029,0.025),grime*0.71);
+      dull*=1.0-0.37*soot;
+      result=mix(dull,corrosion*(0.24+h*0.77),rust);
     }
   }
   if(v_wear>1.9)result+=vec3(0.009,0.32,0.48)*(0.078+g*g*1.21);

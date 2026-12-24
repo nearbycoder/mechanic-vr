@@ -88,6 +88,7 @@ pub struct Env {
     pub sky_horizon: math.Vec3 = math.Vec3 { x: 0.45, y: 0.50, z: 0.60 }
     pub sky_ground: math.Vec3 = math.Vec3 { x: 0.10, y: 0.09, z: 0.09 }
     pub lamp: Lamp = Lamp {}
+    pub reflection: u32 = 0
     /// The first is room 1 to a material.
     pub rooms: [Room; 8] = [Room {}; 8]
 }
@@ -100,6 +101,7 @@ pub fn Env.write(e: Env, mut out: [f32]) {
     put3(mut out, bxr.abi.ENV_SKY_TOP, e.sky_top)
     out[bxr.abi.ENV_FOG_END] = e.fog_end
     put3(mut out, bxr.abi.ENV_SKY_HORIZON, e.sky_horizon)
+    out[bxr.abi.ENV_REFLECTION] = e.reflection.to_f32()
     put3(mut out, bxr.abi.ENV_SKY_GROUND, e.sky_ground)
     put3(mut out, bxr.abi.ENV_LAMP, e.lamp.pos)
     out[bxr.abi.ENV_LAMP_REACH] = e.lamp.reach

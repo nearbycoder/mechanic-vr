@@ -276,3 +276,38 @@ test('a purchased vehicle keeps each repaired component, finishes, costs and sal
   assert.equal(s.lastSale, sold.sale);
   assert.equal(s.recordMargin, Math.max(0, sold.sale - q.reserve - costs));
 });
+
+test('a detail booth unlocks all six pearl finishes and the paint cures in the saved fleet', async () => {
+  const sim = await game(),
+    { s } = sim;
+  sim.require('ACCEPT', 0, 0);
+  assert.equal(reason(sim.run('PAINT', 12)), 'LOCKED');
+  work(sim);
+  verify(sim);
+  sim.require('FINISH');
+  while (s.rank < 3 || s.cash < 4500) {
+    sim.require('ACCEPT', 4, 0);
+    work(sim);
+    verify(sim);
+    sim.require('FINISH');
+  }
+  sim.require('UPGRADE', 4);
+  sim.require('BUY_CAR', 2, sim.quote(1, 2).reserve);
+  sim.require('OWN_JOB', 2);
+  work(sim);
+  for (let index = 12; index < 18; index++) {
+    sim.require('SELECT', partId.finish);
+    sim.require('PAINT', index);
+    sim.require('TOOL', toolId.sander);
+    sim.require('FIX');
+    sim.require('TOOL', toolId.spray);
+    sim.require('FIX');
+    assert.equal(s.paint, index);
+  }
+  verify(sim);
+  sim.require('FINISH', 1);
+  assert(sim.restore(sim.save()));
+  assert.equal(s.fleet[2].paint, 17);
+  sim.require('OWN_JOB', 2);
+  assert.equal(s.paint, 17);
+});

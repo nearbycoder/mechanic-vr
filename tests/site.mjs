@@ -57,6 +57,16 @@ async function desktop({ page: p, url }) {
   }
   assert(center.width > 500);
   await sel(p, 'car', 6);
+  assert.equal(await p.locator('#paint button').count(), paints.length);
+  await p.locator('#paint button').nth(14).click();
+  assert.equal(
+    await p
+      .locator('#finish-name')
+      .innerText()
+      .then((v) => v.toLowerCase()),
+    'pearl · amethyst',
+  );
+  assert.match(await p.locator('#sandbox').getAttribute('href'), /vehicle=6&paint=14/);
   await p.locator('#paint button').nth(4).click();
   assert.match(await p.locator('#sandbox').getAttribute('href'), /vehicle=6&paint=4/);
   const sandbox = p.locator('#sandbox');

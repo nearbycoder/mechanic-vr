@@ -310,14 +310,20 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
         w.set_rot(c.shadows,c.facing)
         w.set_scale(c.shadows,scale(size))
     }
-    if dirty || prev!=c.elevation {
+    if dirty || moved || prev!=c.elevation {
         let show=s.view!=5 && s.view!=10 && s.view!=YARD && !showcase
         w.set_shown(c.shell,show)
         w.set_shown(c.cabin,show)
         w.set_shown(c.graphics,show && s.stripe>0)
         w.set_shown(c.spoiler,show && (s.spoiler>0 || b.id==11 || b.id==16))
         w.set_scale(c.spoiler,v(if s.spoiler==2 { 1.15 } else { 1.0 },if s.spoiler==2 { 1.122 } else { 1.0 },1.0))
-        w.set_shown(c.shadows,show && c.elevation<0.28)
+        let height=if table { 0.0f32 } else { pos.y }
+        w.set_shown(c.shadows,show && height<0.28)
+        for corner in 0..4u64 {
+            if b.bike && corner%2==1 { continue }
+            let p=P_WHEEL_FL+corner*9
+            w.set_shown(c.footprints[corner],height<0.048 && s.parts[p].state!=ON_BENCH && s.parts[p+1].state!=ON_BENCH)
+        }
         w.set_shown(c.base,s.view!=10 && s.view!=YARD)
     }
     step_parts(mut w,mut c,s,j,r,b,dt,dirty || moved,reset)

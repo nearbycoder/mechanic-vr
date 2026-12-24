@@ -110,11 +110,24 @@ slider.oninput = () => {
 slider.oninput();
 function palette(id, options, change) {
   const wrap = by(id);
-  options.forEach(([name, color], i) => {
+  options.forEach(([name, color, finish, edge], i) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.title = name;
-    btn.style.setProperty('--swatch', color);
+    btn.style.setProperty(
+      '--swatch',
+      finish === 'pearl'
+        ? 'linear-gradient(140deg,' +
+            color +
+            ' 12%,' +
+            edge +
+            ' 45%,#ffffff 52%,' +
+            edge +
+            ' 60%,' +
+            color +
+            ' 90%)'
+        : color,
+    );
     btn.setAttribute('aria-label', name);
     btn.setAttribute('aria-pressed', i === 0);
     btn.onclick = () => {
@@ -249,6 +262,7 @@ function showroomLink() {
 }
 palette('paint', paints, (i) => {
   shade = i;
+  fill('finish-name', paints[i][0]);
   showroomLink();
   model?.paint(i);
 });
@@ -268,6 +282,7 @@ function choose(i, scroll = true) {
     .map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>')
     .join('');
   shade = car.paint;
+  fill('finish-name', paints[shade][0]);
   showroomLink();
   preview.src = 'media/car-' + index + '.webp';
   preview.alt = [car.year, car.make, car.name].join(' ');

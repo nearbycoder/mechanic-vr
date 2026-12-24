@@ -19,12 +19,30 @@ await chromiumTest(async ({ page, url }) => {
   for (const spec of ids.length ? ids : ['0']) {
     const result = await page.evaluate(async (spec) => {
       const { r, sim, cam, filmFrame } = window.test;
-      const [id, yaw = -0.82, pitch = 0.21, range = 5.85, y = 0.73, z = 0, open = 0, view = 0] = spec
+      const [id, yaw = -0.82, pitch = 0.21, range = 5.85, y = 0.73, z = 0, open = 0, view = 0, paint] = spec
         .split(',')
         .map(Number);
       if (sim.s.active) sim.require('ABANDON');
       sim.require('ACCEPT', 1, id);
       sim.require('OPTIONS', 5);
+      if (paint !== undefined) {
+        const { partId, parts, toolId } = await import('./web/jobs.js');
+        sim.require('CUSTOM_FAULT', partId.finish);
+        sim.require('SELECT', partId.finish);
+        sim.require('TOOL', parts[partId.finish].test);
+        sim.require('TEST');
+        if (paint >= -1) {
+          sim.require('TOOL', toolId.sander);
+          sim.require('FIX');
+        }
+        if (paint >= 0) {
+          sim.require('PAINT', paint);
+          sim.require('TOOL', toolId.spray);
+          sim.require('FIX');
+        }
+        sim.require('TOOL', 0);
+        sim.require('SELECT', sim.s.car.bike ? 1 : 0);
+      }
       if (open && id !== 5 && id !== 14) {
         sim.require('SELECT', 0);
         sim.require('PULL');

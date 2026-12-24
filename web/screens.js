@@ -120,7 +120,13 @@ const card = (kicker, name, items, back = '', icon = 'work') => ({
 });
 const pad = (n) => String(n).padStart(2, '0');
 const paintRows = (s) =>
-  swatches(paints.map(([name, hex], i) => ({ name, hex, cmd: 'paint:' + i, selected: s.colorPick === i })));
+  swatches(
+    paints.flatMap(([name, hex, finish, edge], i) =>
+      finish === 'pearl' && s.mode !== 1 && !has(s, 4)
+        ? []
+        : [{ name, hex, edge, cmd: 'paint:' + i, selected: s.colorPick === i }],
+    ),
+  );
 function head(s) {
   return s.active ? jobName(s) + '   /   ' + caseId(s) : 'BLOOD WORKS';
 }
@@ -700,6 +706,7 @@ export function screen(a) {
         btn('Power & tuning', 'page:tune', 'test', 'Stage ' + s.stage),
         title('Paint', paints[s.colorPick][0]),
         paintRows(s),
+        !free && !has(s, 4) && btn('Unlock pearl finishes', 'page:upgrade', 'star', 'Detail booth'),
         btn('Prepare paintwork', 'repaint', 'tune', s.finish ? 'Ready' : 'Sand first'),
         title('Exterior'),
         control('Wheels', styles[s.wheels], 'mod:WHEEL_STYLE:-1', 'mod:WHEEL_STYLE:1'),

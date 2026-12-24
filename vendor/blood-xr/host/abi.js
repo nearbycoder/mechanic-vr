@@ -244,6 +244,7 @@ export const ENV_FOG_START = 7;
 export const ENV_SKY_TOP = 8;
 export const ENV_FOG_END = 11;
 export const ENV_SKY_HORIZON = 12;
+export const ENV_REFLECTION = 15;
 export const ENV_SKY_GROUND = 16;
 export const ENV_LAMP = 20;
 export const ENV_LAMP_REACH = 23;

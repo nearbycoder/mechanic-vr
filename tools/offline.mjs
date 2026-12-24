@@ -7,7 +7,7 @@ export function buildOffline() {
     .map((f) => f.replaceAll('\\', '/'))
     .sort()
     .filter((f) =>
-      /^(web\/|content\/|vendor\/blood-xr\/host\/|fonts\/|icons\/|audio\/|art\/(grit|reflection|yard|toolboard)\.webp|assets\/icon.svg|mechanic.wasm|game.webmanifest|play.html)/.test(
+      /^(web\/|content\/|vendor\/blood-xr\/host\/|fonts\/|icons\/|audio\/|art\/(grit|reflection|yard|toolboard|oxide)\.webp|assets\/icon.svg|mechanic.wasm|game.webmanifest|play.html)/.test(
         f,
       ),
     )

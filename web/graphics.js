@@ -168,11 +168,14 @@ export async function rendererFor(canvas) {
   r.setTexture(2, spot(false));
   r.setTexture(5, spot(true));
   await Promise.all(
-    ['reflection', 'grit', 'toolboard', 'yard'].map(async (name, i) => {
+    ['reflection', 'grit', 'toolboard', 'yard', 'oxide'].map(async (name, i) => {
       const img = new Image();
       img.src = new URL('../art/' + name + '.webp', import.meta.url).href;
       await img.decode();
-      r.setTexture(7 + i, i < 2 ? img : await createImageBitmap(img, { imageOrientation: 'flipY' }));
+      r.setTexture(
+        i === 4 ? 27 : 7 + i,
+        i < 2 || i === 4 ? img : await createImageBitmap(img, { imageOrientation: 'flipY' }),
+      );
     }),
   );
   shopDecals(r);

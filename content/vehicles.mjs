@@ -14,6 +14,12 @@ export const paints = [
   ['Tangerine', '#f35b18'],
   ['Ice', '#82cbeb'],
   ['Midnight', '#10141f'],
+  ['Pearl · Garnet', '#ad123a', 'pearl', '#f63c63'],
+  ['Pearl · Glacier', '#cbf0f1', 'pearl', '#9cbbff'],
+  ['Pearl · Amethyst', '#492581', 'pearl', '#a53acc'],
+  ['Pearl · Verdigris', '#047b68', 'pearl', '#18cfaa'],
+  ['Pearl · Copper', '#ce621d', 'pearl', '#fd9c3a'],
+  ['Pearl · Abyss', '#162e62', 'pearl', '#3869c4'],
 ];
 export const shapes = ['muscle', 'pickup', 'sport', 'compact', 'exotic', 'trail', 'bike', 'electric', 'barn'];
 export const layouts = ['V', 'Inline', 'Mid V', 'Electric', 'Twin', 'Boxer'];

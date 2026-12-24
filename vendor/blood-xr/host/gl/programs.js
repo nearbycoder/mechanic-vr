@@ -70,7 +70,7 @@ export class Programs {
         gl.useProgram(program);
         gl.uniform1i(noise, 1);
       }
-      for (const [name, unit] of [['u_shop', 2], ['u_grit', 3]]) {
+      for (const [name, unit] of [['u_shop', 2], ['u_grit', 3], ['u_oxide', 4]]) {
         const uniform = gl.getUniformLocation(program, name);
         if (uniform) {
           gl.useProgram(program);

@@ -15,7 +15,10 @@ fn set_part(mut s: Shop,p: u64) -> u64 {
 }
 
 fn modify(mut s: Shop,op: u64,a: u64) -> u64 {
-    if op==DO_PAINT && a<PAINTS { s.colorPick=a; return ERR_OK }
+    if op==DO_PAINT && a<PAINTS {
+        if PEARL[a]!=0 && !upgrade(s,4) && !free_play(s) { return ERR_LOCKED }
+        s.colorPick=a; return ERR_OK
+    }
     if op==DO_WHEEL_STYLE && a<4 { s.wheels=a; return ERR_OK }
     if op==DO_STRIPE && a<4 { s.stripe=a; return ERR_OK }
     if op==DO_SPOILER && a<3 { s.spoiler=a; return ERR_OK }

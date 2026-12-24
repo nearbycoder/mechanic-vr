@@ -430,9 +430,11 @@ export class GLRenderer {
     gl.frontFace(gl.CCW);
     this.textures.bindNoise();
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.textures.get(7));
+    gl.bindTexture(gl.TEXTURE_2D, this.textures.get(this.frameData[ENV_AT / 4 + 15] || 7));
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.textures.get(8));
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.textures.get(27));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances[this.#slot]);
     gl.clearColor(clear[0], clear[1], clear[2], this.#seeThrough ? 0 : 1);
@@ -737,6 +739,7 @@ export function writeEnv(out, at, env, foggy, time) {
   }
   out[at + 3] = env[abi.ENV_EXPOSURE];
   out[at + 7] = env[abi.ENV_FOG_START];
+  out[at + 15] = env[abi.ENV_REFLECTION];
   // Zero makes a program compiled for fog draw none, so either kind can stand in for the other.
   out[at + 11] = !foggy ? 0 : 1 / Math.max(env[abi.ENV_FOG_END] - env[abi.ENV_FOG_START], 1e-3);
   const reach = env[abi.ENV_LAMP_REACH];

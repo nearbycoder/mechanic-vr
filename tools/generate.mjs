@@ -52,6 +52,14 @@ ids(
 scalar('PARTS', n);
 scalar('MODELS', m);
 scalar('PAINTS', paints.length);
+ints(
+  'PEARL',
+  paints.map(([, , finish, edge]) => {
+    if (finish !== 'pearl') return 0;
+    assert(/^#[a-f0-9]{6}$/i.test(edge));
+    return parseInt(edge.slice(1), 16);
+  }),
+);
 scalar('TOOLS', tools.length);
 ints('SIZES', sockets);
 for (const p of parts)
