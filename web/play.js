@@ -8,6 +8,7 @@ import { Display, byId } from './display.js';
 import { Director } from './view.js';
 import { GarageAudio } from './sound.js';
 import { FlatInput } from './flat.js';
+import { nextScale, remember, remembered } from './pace.js';
 import { supportedModes } from '../vendor/blood-xr/host/xr/session.js';
 import { IN_DT, IN_TIME, IN_BEAT, NO_BEAT } from '../vendor/blood-xr/host/abi.js';
 
@@ -25,7 +26,8 @@ async function boot() {
   const [sim, r] = await Promise.all([Simulation.load(), rendererFor(canvas)]);
   progress('Setting up Bay 01');
   let display, headset, audio, control, dir, headsetModule;
-  let autoScale = 1,
+  let autoScale = remembered(),
+    quickest = Infinity,
     lastMeasure = 0,
     frames = 0,
     alive = true,
@@ -54,6 +56,7 @@ async function boot() {
     volume: (n) => audio.set(n),
     quality: (n) => {
       autoScale = 1;
+      remember(1);
       headset?.quality.use(n, sim.x.targetHz);
     },
     message: (txt, tone) => {
@@ -113,16 +116,18 @@ async function boot() {
       canvas.height = h;
     }
   }
-  function adapt(now) {
+  function adapt(now, took) {
     frames++;
+    quickest = Math.min(quickest, took);
     if (now - lastMeasure >= 2300) {
       const fps = (frames * 1000) / (now - lastMeasure);
       if (lastMeasure && frames > 1 && app.saves.prefs.quality === 0) {
-        if (fps < 34 && autoScale > 0.7) autoScale = Math.max(0.66, autoScale - 0.11);
-        else if (fps > 57 && autoScale < 0.995) autoScale = Math.min(1, autoScale + 0.055);
+        autoScale = nextScale(autoScale, fps, quickest);
+        remember(autoScale);
       }
       lastMeasure = now;
       frames = 0;
+      quickest = Infinity;
     }
   }
   function warning(text) {
@@ -248,7 +253,8 @@ async function boot() {
       last = 0;
       return;
     }
-    const dt = last ? Math.max(0, Math.min(0.1, (now - last) / 1000)) : 0;
+    const took = last ? now - last : 0;
+    const dt = Math.max(0, Math.min(0.1, took / 1000));
     last = now;
     try {
       resize();
@@ -258,7 +264,7 @@ async function boot() {
       advance(now, dt);
       r.drawFlat(x);
       display.targets(dir.cam, sim.meter);
-      adapt(now);
+      if (took) adapt(now, took);
       request = requestAnimationFrame(flat);
     } catch (error) {
       alive = false;
