@@ -172,19 +172,43 @@ fn bench(mut s: Shop,op: u64,p: u64,a: u64,b: u64) -> u64 {
     ERR_OK
 }
 
-fn bodywork(mut s: Shop,p: u64) -> u64 {
+fn coverage(s: Shop,p: u64) -> u64 {
+    if p==P_FINISH { return if s.finish==0 { s.sandPass } else { s.paintPass } }
+    if p==P_RAIL { return s.railPass }
+    if p==P_DETAIL { return s.polishPass }
+    0
+}
+
+fn bodywork(mut s: Shop,p: u64,manual: bool,sector: u64) -> u64 {
     let step=procedure(s,p,true)
     if step==STEP_TEST { return ERR_INSPECT }
     if step==STEP_LIFT { return ERR_LIFT }
     if s.tool!=tool_for(s,p,step) { return ERR_TOOL }
+    if manual {
+        if s.view!=SURFACE || sector>=8 { return ERR_INVALID }
+        let mask=coverage(s,p)
+        if flag(mask,sector) { return ERR_DONE }
+        let next=mask|bit(sector)
+        if next!=255 {
+            if p==P_RAIL { s.railPass=next }
+            else if p==P_DETAIL { s.polishPass=next }
+            else if s.finish==0 { s.sandPass=next }
+            else { s.paintPass=next }
+            s.parts[p].known=1
+            invalidate(mut s)
+            return ERR_OK
+        }
+    }
+    if s.view==SURFACE { s.view=0 }
     if p==P_FINISH && s.finish==0 {
+        s.sandPass=0
         s.finish=1; s.parts[p].health=45; s.parts[p].known=1
         invalidate(mut s)
         return ERR_OK
     }
-    if p==P_FINISH { s.finish=0; s.paint=s.colorPick; s.sprayed=1 }
-    if p==P_DETAIL { s.detail=1 }
-    if p==P_RAIL { s.weld=1 }
+    if p==P_FINISH { s.paintPass=0; s.finish=0; s.paint=s.colorPick; s.sprayed=1 }
+    if p==P_DETAIL { s.polishPass=0; s.detail=1 }
+    if p==P_RAIL { s.railPass=0; s.weld=1 }
     repaired(mut s,p,100)
     ERR_OK
 }
@@ -198,7 +222,7 @@ fn service(mut s: Shop,op: u64,a: u64,b: u64) -> u64 {
         if a>=PARTS || !fitted(s.vehicle,a) { return ERR_MISSING }
         return order_part(mut s,a)
     }
-    if op==DO_FIX && p>=P_RAIL { return bodywork(mut s,p) }
+    if (op==DO_FIX || op==DO_BRUSH) && p>=P_RAIL { return bodywork(mut s,p,op==DO_BRUSH,a) }
     if op==DO_FIX || op==DO_PIN || op==DO_BALANCE || op==DO_REPLACE { return bench(mut s,op,p,a,b) }
     if s.lift==0 && PART_LIFT[p]>0 { return ERR_LIFT }
     if op==DO_REVERSE { return reverse_fasteners(mut s,p) }

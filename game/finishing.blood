@@ -1,0 +1,122 @@
+/// Masked finishing on the vehicle itself. The cursor, shader and tool
+/// agree on longitudinal bands. A motorcycle uses the fuel tank datum.
+namespace mechanic
+
+const SURFACE: u64=13
+const BRUSH_MARK: u64=80
+
+struct PassRack {
+    root: bxr.Entity=VOID
+    cradle: bxr.Entity=VOID
+    rings: Vec<bxr.Entity>=[]
+    dots: Vec<bxr.Entity>=[]
+    on: bool=false
+    revision: u64=0
+}
+
+fn welding_stand(mut w: bxr.World, rack: bxr.Entity) -> bxr.Entity {
+    let frame=branch(mut w,rack)
+    for side in [-1.0f32,1.0] {
+        let z=side*0.861
+        let foot=v(-0.18,0.05,z)
+        soft(mut w,frame,ALLOY,GRAY,foot,v(1.01,0.098,0.536))
+        cylinder(mut w,frame,ACCENT,WHITE,v(-0.18,0.526,z),0.174,1.019)
+        cylinder(mut w,frame,ALLOY,STEEL,v(-0.18,1.031,z),0.183,0.079)
+        cylinder(mut w,frame,MIRROR,STEEL,v(-0.18,1.165,z),0.114,0.419)
+        box(mut w,frame,SATIN,GRAY,v(0.0,1.371,z),v(1.132,0.122,0.184))
+        for s in [-1.0f32,1.0] {
+            cylinder(mut w,frame,RUBBER,BLACK,v(0.48*s,1.45,z),0.118,0.04)
+        }
+    }
+    frame
+}
+
+fn pass_face(p: u64,b: Body) -> math.Vec3 {
+    if p==P_DETAIL { return math.Vec3.Z }
+    if p==P_RAIL && !b.bike { return v(0.43,-0.903,0.0) }
+    math.Vec3.X
+}
+
+fn pass_point(b: Body,p: u64,i: u64) -> math.Vec3 {
+    let t=0.875-0.25*i.to_f32()
+    if b.bike {
+        if p==P_DETAIL { return v(-t*0.141,0.899-0.047*t*t,b.axle-0.024) }
+        if p==P_RAIL { return v(0.157,b.tire-0.0755-0.0755*t,-0.060+t*0.253) }
+        let arc=std.f32.sqrt(1.0-t*t)
+        return v(0.044+(0.182+0.029*t)*arc,0.856+0.028*t,0.1015+t*0.3025)
+    }
+    if p==P_RAIL { return v(b.wide*0.48+0.039,b.sill-0.053,t*b.axle*0.891) }
+    if p==P_DETAIL { return v(-t*b.wide*0.866,b.deck-b.nose-0.165,b.long+0.168) }
+    let z=t*b.long
+    let point=shoulder_point(b,1.0,z,0.503)
+    point.add(v(0.049,0.0,0.0))
+}
+
+fn pass_size(b: Body,p: u64) -> f32 {
+    if b.bike { return if p==P_DETAIL { 0.0108 } else { 0.019 } }
+    if p==P_DETAIL { 0.061 } else if p==P_RAIL { 0.07 } else { 0.103 }
+}
+
+fn sweep_pick(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
+    let h=Hit {}
+    let b=profile(c.model)
+    let p=s.selected
+    let radius=pass_size(b,p)*2.64
+    for i in 0..8u64 {
+        let at=locate(c,pass_point(b,p,i))
+        test_sphere(mut h,from,dir,at,radius,p,BRUSH_MARK+i,-2.5)
+    }
+    h
+}
+
+fn coating_passes(mut w: bxr.World,mut rack: PassRack,c: Automobile,s: Shop,b: Body) {
+    // The override is zero outside a paint job. No extra texture uploads or
+    // distinct materials for individual panels, even in binocular views.
+    let bits=if s.finish==1 { 256+s.paintPass } else { s.sandPass }
+    if bits==0 { w.env.surface=math.Vec4.ZERO }
+    else {
+        let f=c.facing.mul_vec3(math.Vec3.Z)
+        let span=c.small*(if b.bike { 0.3025f32 } else { b.long })
+        let bias=f.dot(c.origin)+(if b.bike { 0.1015*c.small } else { 0.0f32 })
+        w.env.surface=math.Vec4.new(f.x/span,f.z/span,-bias/span,bits.to_f32())
+    }
+    if s.view!=SURFACE {
+        if rack.on { w.set_shown(rack.root,false);rack.on=false }
+        return
+    }
+    if rack.on && s.serial==rack.revision { return }
+    if rack.rings.len()==0 {
+        rack.root=root(mut w)
+        rack.cradle=welding_stand(mut w,rack.root)
+        for _ in 0..8u64 {
+            rack.rings.push(piece(mut w,rack.root,RING,GLOW,AMBER,zero(),scale(1.0)))
+            rack.dots.push(piece(mut w,rack.root,ORB,GLOW,AMBER,zero(),scale(1.0)))
+        }
+    }
+    rack.revision=s.serial
+    rack.on=true
+    w.set_shown(rack.root,true)
+    let p=s.selected
+    w.set_shown(rack.cradle,p==P_RAIL)
+    if p==P_RAIL {
+        let h=1.47+(if b.bike { b.tire-0.107 } else { b.sill })
+        w.set_scale(rack.cradle,v(if b.bike { 0.24 } else { b.wide },h/1.47,if b.bike { 0.234 } else { b.axle*0.956 }))
+    }
+    let q=rot_axis(pass_face(p,b))
+    let r=pass_size(b,p)
+    let done=coverage(s,p)
+    for i in 0..8u64 {
+        let finished=flag(done,i)
+        let color=if finished { 0x39ecb1u64 } else { 0xff9f25u64 }
+        let pos=locate(c,pass_point(b,p,i))
+        let ring=rack.rings[i]
+        let dot=rack.dots[i]
+        w.set_pos(ring,pos)
+        w.set_rot(ring,q)
+        w.set_scale(ring,scale(if finished { r*0.47 } else { r }))
+        w.set_color(ring,tint(color))
+        w.set_pos(dot,pos)
+        w.set_scale(dot,scale(r*(if finished { 0.26f32 } else { 0.105f32 })))
+        w.set_color(dot,tint(color))
+    }
+}

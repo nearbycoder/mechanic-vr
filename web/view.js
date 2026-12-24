@@ -102,7 +102,25 @@ export class Director {
     const auto = this.tracking && s.focus;
     const wheel = s.selected >= 100 && s.selected < 136;
     const side = wheel && Math.floor((s.selected - 100) / 9) % 2 === 0 ? -1 : 1;
-    if (s.view === 12) {
+    if (s.view === 13) {
+      const finish = s.part.key === 'finish',
+        detail = s.part.key === 'detail';
+      const wide = v.width / 2000;
+      yaw = detail ? 0 : Math.PI / 2;
+      pitch = finish ? 0.116 : detail ? 0.065 : v.bike ? 0.04 : -0.32;
+      if (detail) {
+        at = [0, v.bike ? 0.887 : high * 0.423, v.bike ? v.base / 2000 : long];
+        range = v.bike ? this.fit(0.557, 0.529) : this.fit(wide * 2.44, high * 0.95);
+      } else if (v.bike) {
+        at = [0.154, finish ? 0.851 : 1.47 + tire - 0.084, finish ? 0.101 : -0.06];
+        range = this.fit(1.1, 0.77, 0.7);
+      } else {
+        at = [wide * (finish ? 0.7 : 0.45), finish ? high * 0.527 : 1.47 + tire - 0.14, 0];
+        range = finish
+          ? this.fit(2 * long + 1.17, high * 1.54, 2.7, 9.4)
+          : this.fit(long * 1.624, 1.47, 1.97, 7.28);
+      }
+    } else if (s.view === 12) {
       yaw = 0;
       pitch = 0.096;
       at = [0, 1.293, 0];
@@ -196,7 +214,7 @@ export class Director {
       }
       range = this.fit(long * 2.23 + v.width * 0.000278, high * 1.514 + (s.lift ? 0.74 : 0.39), 2.79, 7.245);
     }
-    if (!auto && ![5, 6, 7, 9, 10, 12].includes(s.view)) {
+    if (!auto && ![5, 6, 7, 9, 10, 12, 13].includes(s.view)) {
       const [x, y, z, rot] = a.preview ? [0, 0, 0, 0] : a.pose;
       at = [
         x + (Math.cos(rot) * at[0] + Math.sin(rot) * at[2]) * scale,

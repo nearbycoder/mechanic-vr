@@ -236,6 +236,7 @@ fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
     s.verified=0; s.road=0; s.selected=if CAR_SHAPE[v]==SH_BIKE { P_SEAT } else { P_HOOD }
     s.tool=T_HANDS; s.lift=0; s.view=0; s.paint=CAR_PAINT[v]; s.sprayed=0; s.wheels=0; s.stripe=0; s.spoiler=0
     s.tune=50; s.stage=0; s.target=t.primary; s.finish=0; s.detail=0; s.weld=0; s.nextPay=0; s.nextXp=0; s.parked=0
+    s.sandPass=0; s.paintPass=0; s.railPass=0; s.polishPass=0
     s.paid=t.fee; s.started=s.today; s.ownedJob=0; s.service=0; s.focus=0; s.bench=0
     if mode==PERSONAL {
         let own=s.fleet[v]

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromiumTest } from './chrome.mjs';
-import { game } from './driver.mjs';
+import { game, advance } from './driver.mjs';
+import { Camera } from '../web/graphics.js';
 import { parts, prerequisites, partId, pinIndex, toolId, sockets } from '../web/jobs.js';
 import { key } from '../web/simulation.js';
 
@@ -63,12 +64,21 @@ async function bench({ page: p, url }) {
     return p.evaluate(
       async ({ points, view, selected }) => {
         const { Director } = await import('./web/view.js');
-        const { vehicles } = await import('./web/jobs.js');
+        const { vehicles, parts } = await import('./web/jobs.js');
         const { IN_WORDS } = await import('./vendor/blood-xr/host/abi.js');
         const meter = new Float32Array(128);
         meter.set([3.42, 1.294, 1.285], 42);
         const dir = new Director({
-          s: { view, selected, car: vehicles[0], settings: 5, lift: 2, focus: Number(view === 5), tool: 1 },
+          s: {
+            view,
+            selected,
+            part: parts[selected],
+            car: vehicles[0],
+            settings: 5,
+            lift: 2,
+            focus: Number(view === 5),
+            tool: 1,
+          },
           cameraTask: 'view',
           tabOpen: true,
           aimDelay: 0,
@@ -86,6 +96,57 @@ async function bench({ page: p, url }) {
       { points, view, selected },
     );
   }
+  await load();
+  await click('page:build');
+  await click('paint:13');
+  await click('surface:finish');
+  const assembly = await game();
+  assembly.require('ACCEPT', 1, 0);
+  assembly.require('SELECT', partId.finish);
+  assembly.require('VIEW', 13);
+  new Camera().write(assembly.x.input, 1.61, 1, 1 / 90);
+  advance(assembly);
+  const points = Array.from({ length: 8 }, (_, i) =>
+    Array.from(assembly.meter.slice(16 + 3 * i, 19 + 3 * i)),
+  );
+  const marks = await project(points, 13, partId.finish);
+  const cover = async (first, last) => {
+    const dir = first < last ? 1 : -1;
+    await p.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    await p.mouse.move(...marks[first]);
+    assert.equal(await p.locator('#hover').innerText(), 'Section ' + (first + 1));
+    await p.mouse.down();
+    for (let i = first + dir; i !== last + dir; i += dir) await p.mouse.move(...marks[i], { steps: 5 });
+    await p.mouse.up();
+  };
+  await snap('prep');
+  await cover(0, 3);
+  await p.locator('#content').getByText('4 / 8').waitFor();
+  await snap('sand');
+  await p.reload();
+  await p.locator('#hud').waitFor({ timeout: 45000 });
+  await click('page:build');
+  await click('surface:finish');
+  await p.locator('#content').getByText('4 / 8').waitFor();
+  await cover(7, 4);
+  await click('surface:finish');
+  await cover(7, 3);
+  await p.locator('#content').getByText('5 / 8').waitFor();
+  await snap('spray');
+  await cover(0, 2);
+  await p.locator('#content').getByText('Sand by hand').waitFor();
+  await snap('finish');
+  await click('surface:detail');
+  await click('pass:7');
+  await p.locator('#content').getByText('1 / 8').waitFor();
+  await snap('chrome');
+  await click('service:POLISH');
+  await p.locator('#content').getByText('Polish by hand').waitFor();
+  console.log(
+    'Sanded a car, resumed partial coverage after reload, sprayed a pearl coat, polished with assist',
+  );
   const { pins } = await load(partId.wiring);
   await click('page:wiring');
   const wire = await project(

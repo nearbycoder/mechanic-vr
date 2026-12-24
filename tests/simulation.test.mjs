@@ -209,7 +209,7 @@ test('version 1 shop with an active ticket and purchased car upgrades without lo
     Array.from(s.fleet[2].wear),
     parts.map((p) => (p.on(vehicles[2]) ? 58 : 0)),
   );
-  assert.equal(sim.save().version, 2);
+  assert.equal(sim.save().version, 3);
   const upgraded = sim.save();
   const corrupt = structuredClone(upgraded);
   corrupt.words[corrupt.words.length - 1] = 256;
@@ -310,4 +310,113 @@ test('a detail booth unlocks all six pearl finishes and the paint cures in the s
   assert.equal(s.fleet[2].paint, 17);
   sim.require('OWN_JOB', 2);
   assert.equal(s.paint, 17);
+});
+
+test('version 2 imports manufacturer records and a diagnosed ticket before the first finishing pass', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sim = await game();
+  const prior = JSON.parse(readFileSync(new URL('./fixtures/v2-career.json', import.meta.url)));
+  assert(sim.restore(prior));
+  const { s } = sim;
+  assert.deepEqual(
+    [
+      s.active,
+      s.commission,
+      s.cash,
+      s.commissions,
+      s.fleet[0].book,
+      s.selected,
+      s.target,
+      s.nextStep,
+      s.scanned,
+      s.roadWins,
+      s.seed,
+    ],
+    [1, 2, 1818, 1, 1, 0, 112, 'TEST', 1, 1, 719165],
+  );
+  assert.deepEqual(
+    [s.sandPass, s.paintPass, s.railPass, s.polishPass, s.dryCar, s.wetCar],
+    [0, 0, 0, 0, 255, 255],
+  );
+  const snapshot = sim.save();
+  assert.equal(snapshot.version, 3);
+  assert(!sim.restore({ version: 2, words: prior.words.slice(1) }));
+  assert.deepEqual(sim.save(), snapshot);
+  work(sim, true);
+  verify(sim);
+  sim.require('FINISH');
+  assert.equal(s.fleet[0].book, 2);
+});
+
+test('partial bodywork blocks sign-off, survives reload, and never double-counts drag samples', async () => {
+  const sim = await game(),
+    { s } = sim;
+  sim.require('ACCEPT', 1, 0);
+  assert.equal(reason(sim.run('VIEW', 13)), 'INVALID');
+  sim.require('SELECT', partId.rail);
+  assert.equal(reason(sim.run('VIEW', 13)), 'LIFT');
+  sim.require('TOOL', toolId.lift);
+  sim.require('LIFT', 2);
+  for (const [p, step] of [
+    [partId.rail, 'WELD'],
+    [partId.detail, 'POLISH'],
+    [partId.finish, 'SAND'],
+    [partId.finish, 'SPRAY'],
+  ]) {
+    sim.require('SELECT', p);
+    assert.equal(s.manualStep, step);
+    if (step === 'SPRAY') sim.require('PAINT', 15);
+    sim.require('TOOL', 0);
+    sim.require('VIEW', 13);
+    assert.equal(reason(sim.run('BRUSH', 1)), 'TOOL');
+    sim.require('ASSIST', 1);
+    assert.equal(reason(sim.run('BRUSH', 8)), 'INVALID');
+    for (const sector of [5, 2, 3]) sim.require('BRUSH', sector);
+    assert.equal(s.surfaceBits, 44);
+    assert.equal(reason(sim.run('BRUSH', 3)), 'DONE');
+    assert.equal(s.surfaceBits, 44);
+    const pending = sim.save();
+    assert(sim.restore(pending));
+    assert.equal(s.view, 0);
+    assert.equal(s.surfaceBits, 44);
+    assert.equal(s.faults, 1);
+    assert.equal(reason(sim.run('DYNO')), 'NOT_READY');
+    // Free builds can always park and resume, including incomplete work.
+    sim.require('FINISH');
+    assert.equal(s.parked, 1);
+    sim.require('RESUME');
+    assert.equal(s.surfaceBits, 44);
+    assert.equal(reason(sim.run('BRUSH', 0)), 'INVALID');
+    sim.require('VIEW', 13);
+    if (step === 'SPRAY') {
+      sim.require('PAINT', 15);
+      assert.equal(s.surfaceBits, 44);
+      sim.require('PAINT', 16);
+      assert.equal(s.surfaceBits, 0);
+      for (const i of [5, 2, 3]) sim.require('BRUSH', i);
+    }
+    for (const i of [1, 0, 6, 4, 7]) sim.require('BRUSH', i);
+    assert.equal(s.view, 0);
+    assert.equal(s.surfaceBits, 0);
+    assert.equal(s.current.health, step === 'SAND' ? 45 : 100);
+  }
+  assert.deepEqual([s.weld, s.detail, s.sprayed, s.paint, s.finish, s.faults], [1, 1, 1, 16, 0, 0]);
+  sim.require('SELECT', partId.detail);
+  sim.require('ASSIST', 1);
+  sim.require('VIEW', 13);
+  sim.require('BRUSH', 7);
+  sim.require('FIX');
+  assert.equal(s.polishPass, 0);
+  verify(sim);
+  sim.require('ABANDON');
+  sim.require('ACCEPT', 0, 0);
+  work(sim);
+  verify(sim);
+  sim.require('SELECT', partId.finish);
+  sim.require('ASSIST', 1);
+  sim.require('VIEW', 13);
+  sim.require('BRUSH', 6);
+  assert.equal(reason(sim.run('FINISH')), 'NOT_READY');
+  assert.equal(s.verified, 0);
+  assert.equal(s.nextStep, 'SAND');
 });

@@ -28,6 +28,7 @@ fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
     if s.view==YARD { return bin_pick(s,from,dir) }
     if c.model==NO_PART || s.view==DYNO || s.view==TRACK || s.active==0 { return h }
     let p=s.selected
+    if s.view==SURFACE { return sweep_pick(c,s,from,dir) }
     if s.view==10 {
         if socket_ready(s.tool) {
             for i in 0..SIZES.len() {
@@ -80,7 +81,7 @@ fn cast(c: Automobile,s: Shop,from: math.Vec3,dir: math.Vec3) -> Hit {
 
 fn animated(op: u64) -> bool {
     op==DO_SCAN || op==DO_TEST || op==DO_REMOVE || op==DO_TIGHTEN || op==DO_FIX || op==DO_BALANCE ||
-        op==DO_PIN || op==DO_PULL || op==DO_SEAT || op==DO_LIFT
+        op==DO_PIN || op==DO_PULL || op==DO_SEAT || op==DO_LIFT || op==DO_BRUSH
 }
 
 fn animate(mut g: Game,op: u64,index: u64) {
@@ -99,7 +100,7 @@ fn animate(mut g: Game,op: u64,index: u64) {
     let seconds=if op==DO_FIX { 0.717f32 } else if op==DO_REMOVE || op==DO_TIGHTEN { 0.31f32 } else { 0.43f32 }
     g.stage.duration=seconds
     g.stage.left=if option(g.shop,2) { 0.0 } else { seconds }
-    g.stage.exercise=if op==DO_REMOVE || op==DO_TIGHTEN { index } else { NO_PART }
+    g.stage.exercise=if op==DO_REMOVE || op==DO_TIGHTEN { index } else if op==DO_BRUSH { BRUSH_MARK+index } else { NO_PART }
     g.stage.holding=false
     g.stage.work=0.0
 }
@@ -116,6 +117,9 @@ fn scene(g: Game,mut d: [f32]) {
     laid(mut d,20,c.aim)
     d[23]=c.fastener.to_f32()
     for i in 0..6u64 { laid(mut d,24+3*i,c.marks[i]) }
+    if g.shop.view==SURFACE {
+        for i in 0..8u64 { laid(mut d,16+3*i,locate(c,pass_point(profile(c.model),g.shop.selected,i))) }
+    }
     laid(mut d,42,c.desk)
     d[45]=c.elevation
     d[46]=c.hood

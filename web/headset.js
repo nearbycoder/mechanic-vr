@@ -103,6 +103,10 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
         hand.cmd = '';
       }
       if ((held || grab) && pedals.has(hand.cmd)) pressed.add(hand.cmd);
+      if (app.sweep?.source === name) {
+        if (!held) app.release(name);
+        else app.brush(!pad && live ? { part: m[offset + 2] | 0, bolt: m[offset + 3] | 0 } : null, name);
+      }
       if (app.stroke?.source === name) app.motion(m[offset + 10], m[offset + 11]);
       if (live && !pad && !hand.cmd) {
         if (h === 1) throttle = value * 100;

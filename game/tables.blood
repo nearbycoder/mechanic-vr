@@ -240,6 +240,7 @@ const DO_LABOR: u64 = 52
 const DO_REVERSE: u64 = 53
 const DO_RESUME: u64 = 54
 const DO_DECLINE_FIND: u64 = 55
+const DO_BRUSH: u64 = 56
 const STEP_NONE: u64 = 0
 const STEP_SCAN: u64 = 1
 const STEP_TEST: u64 = 2
@@ -415,6 +416,7 @@ struct Status {
     lastFault: u64 = 0
     commission: u64 = 0
     paintGoal: u64 = 0
+    surfaceBits: u64 = 0
 }
 
 struct Shop {
@@ -494,14 +496,23 @@ struct Shop {
     recordMargin: u64 = 0
     medals: u64 = 0
     award: u64 = 0
+    sandPass: u64 = 0
+    paintPass: u64 = 0
+    railPass: u64 = 0
+    polishPass: u64 = 0
+    dryTime: u64 = 0
+    dryCar: u64 = 255
+    wetTime: u64 = 0
+    wetCar: u64 = 255
+    cleanRuns: u64 = 0
     parts: [Part; 141] = [Part {}; 141]
     fleet: [Owned; 18] = [Owned {}; 18]
     today: u64 = 0
     ms: f32 = 0.0
     serial: u64 = 1
 }
-const SAVE_WORDS: u64 = 3976
-const READ_WORDS: u64 = 4010
+const SAVE_WORDS: u64 = 3985
+const READ_WORDS: u64 = 4020
 
 fn write_save(s: Shop, mut data: [u32]) {
     data[0] = s.cash.to_u32()
@@ -580,34 +591,43 @@ fn write_save(s: Shop, mut data: [u32]) {
     data[73] = s.recordMargin.to_u32()
     data[74] = s.medals.to_u32()
     data[75] = s.award.to_u32()
+    data[76] = s.sandPass.to_u32()
+    data[77] = s.paintPass.to_u32()
+    data[78] = s.railPass.to_u32()
+    data[79] = s.polishPass.to_u32()
+    data[80] = s.dryTime.to_u32()
+    data[81] = s.dryCar.to_u32()
+    data[82] = s.wetTime.to_u32()
+    data[83] = s.wetCar.to_u32()
+    data[84] = s.cleanRuns.to_u32()
     for i in 0..PARTS {
-    data[76 + i * 8] = s.parts[i].health.to_u32()
-    data[77 + i * 8] = s.parts[i].known.to_u32()
-    data[78 + i * 8] = s.parts[i].state.to_u32()
-    data[79 + i * 8] = s.parts[i].loose.to_u32()
-    data[80 + i * 8] = s.parts[i].stock.to_u32()
-    data[81 + i * 8] = s.parts[i].work.to_u32()
-    data[82 + i * 8] = s.parts[i].pins.to_u32()
-    data[83 + i * 8] = s.parts[i].balanced.to_u32()
+    data[85 + i * 8] = s.parts[i].health.to_u32()
+    data[86 + i * 8] = s.parts[i].known.to_u32()
+    data[87 + i * 8] = s.parts[i].state.to_u32()
+    data[88 + i * 8] = s.parts[i].loose.to_u32()
+    data[89 + i * 8] = s.parts[i].stock.to_u32()
+    data[90 + i * 8] = s.parts[i].work.to_u32()
+    data[91 + i * 8] = s.parts[i].pins.to_u32()
+    data[92 + i * 8] = s.parts[i].balanced.to_u32()
     }
     for i in 0..MODELS {
-    data[1204 + i * 13] = s.fleet[i].owned.to_u32()
-    data[1205 + i * 13] = s.fleet[i].paint.to_u32()
-    data[1206 + i * 13] = s.fleet[i].wheels.to_u32()
-    data[1207 + i * 13] = s.fleet[i].stripe.to_u32()
-    data[1208 + i * 13] = s.fleet[i].spoiler.to_u32()
-    data[1209 + i * 13] = s.fleet[i].tune.to_u32()
-    data[1210 + i * 13] = s.fleet[i].stage.to_u32()
-    data[1211 + i * 13] = s.fleet[i].quality.to_u32()
-    data[1212 + i * 13] = s.fleet[i].price.to_u32()
-    data[1213 + i * 13] = s.fleet[i].odometer.to_u32()
-    data[1214 + i * 13] = s.fleet[i].book.to_u32()
-    data[1215 + i * 13] = s.fleet[i].acquired.to_u32()
-    data[1216 + i * 13] = s.fleet[i].sessions.to_u32()
+    data[1213 + i * 13] = s.fleet[i].owned.to_u32()
+    data[1214 + i * 13] = s.fleet[i].paint.to_u32()
+    data[1215 + i * 13] = s.fleet[i].wheels.to_u32()
+    data[1216 + i * 13] = s.fleet[i].stripe.to_u32()
+    data[1217 + i * 13] = s.fleet[i].spoiler.to_u32()
+    data[1218 + i * 13] = s.fleet[i].tune.to_u32()
+    data[1219 + i * 13] = s.fleet[i].stage.to_u32()
+    data[1220 + i * 13] = s.fleet[i].quality.to_u32()
+    data[1221 + i * 13] = s.fleet[i].price.to_u32()
+    data[1222 + i * 13] = s.fleet[i].odometer.to_u32()
+    data[1223 + i * 13] = s.fleet[i].book.to_u32()
+    data[1224 + i * 13] = s.fleet[i].acquired.to_u32()
+    data[1225 + i * 13] = s.fleet[i].sessions.to_u32()
     }
     for i in 0..MODELS {
         for j in 0..PARTS {
-            data[1438 + i * PARTS + j] = s.fleet[i].wear[j].to_u32()
+            data[1447 + i * PARTS + j] = s.fleet[i].wear[j].to_u32()
         }
     }
 }
@@ -689,34 +709,43 @@ fn read_save(mut s: Shop, data: [u32]) {
     s.recordMargin = data[73].to_u64()
     s.medals = data[74].to_u64()
     s.award = data[75].to_u64()
+    s.sandPass = data[76].to_u64()
+    s.paintPass = data[77].to_u64()
+    s.railPass = data[78].to_u64()
+    s.polishPass = data[79].to_u64()
+    s.dryTime = data[80].to_u64()
+    s.dryCar = data[81].to_u64()
+    s.wetTime = data[82].to_u64()
+    s.wetCar = data[83].to_u64()
+    s.cleanRuns = data[84].to_u64()
     for i in 0..PARTS {
-    s.parts[i].health = data[76 + i * 8].to_u64()
-    s.parts[i].known = data[77 + i * 8].to_u64()
-    s.parts[i].state = data[78 + i * 8].to_u64()
-    s.parts[i].loose = data[79 + i * 8].to_u64()
-    s.parts[i].stock = data[80 + i * 8].to_u64()
-    s.parts[i].work = data[81 + i * 8].to_u64()
-    s.parts[i].pins = data[82 + i * 8].to_u64()
-    s.parts[i].balanced = data[83 + i * 8].to_u64()
+    s.parts[i].health = data[85 + i * 8].to_u64()
+    s.parts[i].known = data[86 + i * 8].to_u64()
+    s.parts[i].state = data[87 + i * 8].to_u64()
+    s.parts[i].loose = data[88 + i * 8].to_u64()
+    s.parts[i].stock = data[89 + i * 8].to_u64()
+    s.parts[i].work = data[90 + i * 8].to_u64()
+    s.parts[i].pins = data[91 + i * 8].to_u64()
+    s.parts[i].balanced = data[92 + i * 8].to_u64()
     }
     for i in 0..MODELS {
-    s.fleet[i].owned = data[1204 + i * 13].to_u64()
-    s.fleet[i].paint = data[1205 + i * 13].to_u64()
-    s.fleet[i].wheels = data[1206 + i * 13].to_u64()
-    s.fleet[i].stripe = data[1207 + i * 13].to_u64()
-    s.fleet[i].spoiler = data[1208 + i * 13].to_u64()
-    s.fleet[i].tune = data[1209 + i * 13].to_u64()
-    s.fleet[i].stage = data[1210 + i * 13].to_u64()
-    s.fleet[i].quality = data[1211 + i * 13].to_u64()
-    s.fleet[i].price = data[1212 + i * 13].to_u64()
-    s.fleet[i].odometer = data[1213 + i * 13].to_u64()
-    s.fleet[i].book = data[1214 + i * 13].to_u64()
-    s.fleet[i].acquired = data[1215 + i * 13].to_u64()
-    s.fleet[i].sessions = data[1216 + i * 13].to_u64()
+    s.fleet[i].owned = data[1213 + i * 13].to_u64()
+    s.fleet[i].paint = data[1214 + i * 13].to_u64()
+    s.fleet[i].wheels = data[1215 + i * 13].to_u64()
+    s.fleet[i].stripe = data[1216 + i * 13].to_u64()
+    s.fleet[i].spoiler = data[1217 + i * 13].to_u64()
+    s.fleet[i].tune = data[1218 + i * 13].to_u64()
+    s.fleet[i].stage = data[1219 + i * 13].to_u64()
+    s.fleet[i].quality = data[1220 + i * 13].to_u64()
+    s.fleet[i].price = data[1221 + i * 13].to_u64()
+    s.fleet[i].odometer = data[1222 + i * 13].to_u64()
+    s.fleet[i].book = data[1223 + i * 13].to_u64()
+    s.fleet[i].acquired = data[1224 + i * 13].to_u64()
+    s.fleet[i].sessions = data[1225 + i * 13].to_u64()
     }
     for i in 0..MODELS {
         for j in 0..PARTS {
-            s.fleet[i].wear[j] = if data[1438 + i * PARTS + j] <= 100 { data[1438 + i * PARTS + j].to_u8() } else { 255u8 }
+            s.fleet[i].wear[j] = if data[1447 + i * PARTS + j] <= 100 { data[1447 + i * PARTS + j].to_u8() } else { 255u8 }
         }
     }
 }
@@ -756,4 +785,5 @@ fn write_status(x: Status, mut data: [u32]) {
     data[SAVE_WORDS + 31] = x.lastFault.to_u32()
     data[SAVE_WORDS + 32] = x.commission.to_u32()
     data[SAVE_WORDS + 33] = x.paintGoal.to_u32()
+    data[SAVE_WORDS + 34] = x.surfaceBits.to_u32()
 }

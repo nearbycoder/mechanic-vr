@@ -10,6 +10,7 @@ fn equip(mut s: Shop, p: u64, step: u64) {
 
 fn set_part(mut s: Shop,p: u64) -> u64 {
     if p>=PARTS || !fitted(s.vehicle,p) { return ERR_MISSING }
+    if s.view==SURFACE && p!=s.selected { s.view=0 }
     s.selected=p
     ERR_OK
 }
@@ -17,6 +18,7 @@ fn set_part(mut s: Shop,p: u64) -> u64 {
 fn modify(mut s: Shop,op: u64,a: u64) -> u64 {
     if op==DO_PAINT && a<PAINTS {
         if PEARL[a]!=0 && !upgrade(s,4) && !free_play(s) { return ERR_LOCKED }
+        if a!=s.colorPick { s.paintPass=0 }
         s.colorPick=a; return ERR_OK
     }
     if op==DO_WHEEL_STYLE && a<4 { s.wheels=a; return ERR_OK }
@@ -85,6 +87,14 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
         return ERR_OK
     }
     if op==DO_SETTING && a<=32 && b<=200 { s.socket=a; s.torque=b; return ERR_OK }
+    if op==DO_VIEW && a==SURFACE {
+        if s.selected<P_RAIL { return ERR_INVALID }
+        let step=procedure(s,s.selected,true)
+        if step==STEP_LIFT { return ERR_LIFT }
+        if step==STEP_TEST { return ERR_INSPECT }
+        s.view=a;s.focus=0;s.bench=0
+        return ERR_OK
+    }
     if op==DO_VIEW && a<=11 && a!=DYNO && a!=TRACK {
         s.view=a; s.focus=lowest(b,1); s.bench=lowest(c,1)
         return ERR_OK
@@ -97,6 +107,7 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
     if op==DO_SELECT { return set_part(mut s,a) }
     if op==DO_ASSIST {
         let x=status(s)
+        if s.view==SURFACE && a==0 && x.targetPart!=s.selected { s.view=0 }
         if a==0 { s.selected=x.targetPart; equip(mut s,x.targetPart,x.next) }
         else { equip(mut s,s.selected,x.selectedStep) }
         return ERR_OK
@@ -115,7 +126,7 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
 
 fn valid(s: Shop) -> bool {
     if s.vehicle>=MODELS || s.selected>=PARTS || s.mode>PERSONAL || s.active>1 || s.lift>3 || s.tool>=TOOLS ||
-       s.view>YARD || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
+       s.view>SURFACE || s.paint>=PAINTS || s.colorPick>=PAINTS || s.decor>=6 || s.stage>3 || s.tune>100 ||
        s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
        s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
        (s.target!=NO_PART && s.target>=PARTS) || !valid_offer(s.mode,s.offer) { return false }
@@ -124,6 +135,11 @@ fn valid(s: Shop) -> bool {
         s.findMask>=512 || (s.loot>=PARTS && s.loot!=NO_PART && s.loot!=BONUS_CASH && s.loot!=PROJECT_KEY) ||
         (s.active==1 && s.parked==1) || (s.road!=0 && s.road!=360) { return false }
     let vehiclePresent=s.active!=0 || s.parked!=0
+    if s.sandPass>254 || s.paintPass>254 || s.railPass>254 || s.polishPass>254 ||
+       (s.sandPass>0 && s.finish==1) || (s.paintPass>0 && s.finish==0) ||
+       (s.view==SURFACE && s.selected<P_RAIL) { return false }
+    if (s.dryTime==0)!=(s.dryCar==NO_PART) || (s.wetTime==0)!=(s.wetCar==NO_PART) ||
+       (s.dryCar!=NO_PART && s.dryCar>=MODELS) || (s.wetCar!=NO_PART && s.wetCar>=MODELS) { return false }
     if vehiclePresent && (!fitted(s.vehicle,s.selected) || (s.target!=NO_PART && !fitted(s.vehicle,s.target))) { return false }
     if s.active==1 && s.mode==PERSONAL && s.fleet[s.vehicle].owned==0 { return false }
     for i in 0..PARTS {

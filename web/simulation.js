@@ -39,6 +39,18 @@ function upgradeV1(words) {
   return next;
 }
 
+// V2 had a 76-word header, the full 141-part assembly and 18 fleet
+// records. Keep the old dimensions explicit for the next expansion.
+function upgradeV2(words) {
+  const header = 76;
+  if (words.length !== header + 141 * 8 + 18 * (13 + 141)) return null;
+  const next = new Uint32Array(saveWords);
+  next.set(Object.values(durable));
+  next.set(words.slice(0, header));
+  next.set(words.slice(header), keys.length);
+  return next;
+}
+
 export class Simulation {
   static async load(source = fetch(new URL('../mechanic.wasm', import.meta.url)), day = currentDay()) {
     return new Simulation(await Experience.load(source), day);
@@ -171,17 +183,18 @@ export class Simulation {
   }
   save() {
     this.read();
-    return { version: 2, words: Array.from(this.snap) };
+    return { version: 3, words: Array.from(this.snap) };
   }
   restore(save) {
     if (
-      ![1, 2].includes(save?.version) ||
+      ![1, 2, 3].includes(save?.version) ||
       !Array.isArray(save.words) ||
       save.words.length > saveWords ||
       !save.words.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff)
     )
       return false;
-    const words = save.version === 1 ? upgradeV1(save.words) : save.words;
+    const words =
+      save.version === 1 ? upgradeV1(save.words) : save.version === 2 ? upgradeV2(save.words) : save.words;
     if (!words || words.length !== saveWords) return false;
     this.views();
     this.words.set(words);

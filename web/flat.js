@@ -105,7 +105,9 @@ export class FlatInput {
     const hit = b ? { part: this.a.s.selected, bolt: Number(b.dataset.hit) } : this.hit(x, y);
     const target =
       hit.part === this.a.s.selected &&
-      (this.a.s.focus || (this.a.s.settings & 1024 && ['PULL', 'SEAT'].includes(this.a.step()))) &&
+      (this.a.s.focus ||
+        this.a.s.view === 13 ||
+        (this.a.s.settings & 1024 && ['PULL', 'SEAT'].includes(this.a.step()))) &&
       e.button === 0 &&
       !e.shiftKey;
     this.drag = {
@@ -146,6 +148,7 @@ export class FlatInput {
         totalY = y - g.startY;
       if (Math.hypot(totalX, totalY) > 4) g.moved = true;
       if (g.work) {
+        if (this.a.sweep) return this.a.brush(this.hit(x, y), 'pointer');
         if (this.a.cable) {
           this.a.sim.patch(
             true,
@@ -172,17 +175,19 @@ export class FlatInput {
       hover.hidden = hit.part >= parts.length;
       if (!hover.hidden) {
         hover.textContent =
-          hit.bolt >= 64 && hit.bolt < 73
-            ? 'Search ' + binName(hit.bolt - 64)
-            : hit.bolt >= 32 && hit.bolt < 32 + sockets.length
-              ? sockets[hit.bolt - 32] + ' mm socket'
-              : hit.bolt >= 16 && hit.bolt < 19
-                ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
-                : hit.bolt >= 19 && hit.bolt < 22
-                  ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
-                  : hit.bolt >= 8 && hit.bolt < 16
-                    ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
-                    : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
+          hit.bolt >= 80 && hit.bolt < 88
+            ? 'Section ' + (hit.bolt - 79)
+            : hit.bolt >= 64 && hit.bolt < 73
+              ? 'Search ' + binName(hit.bolt - 64)
+              : hit.bolt >= 32 && hit.bolt < 32 + sockets.length
+                ? sockets[hit.bolt - 32] + ' mm socket'
+                : hit.bolt >= 16 && hit.bolt < 19
+                  ? 'Lead ' + keys[hit.bolt - 16] + ' · ' + leads[hit.bolt - 16]
+                  : hit.bolt >= 19 && hit.bolt < 22
+                    ? 'Pin ' + (hit.bolt - 18) + ' · ' + signal(this.a.s, hit.bolt - 19)
+                    : hit.bolt >= 8 && hit.bolt < 16
+                      ? 'Weight position · ' + (hit.bolt - 8) * 45 + '°'
+                      : label(this.a.s, hit.part) + (hit.bolt !== 255 ? ' · ' + (hit.bolt + 1) : '');
         hover.style.left = clamp(x + 13, 4, innerWidth - hover.offsetWidth - 12) + 'px';
         hover.style.top = Math.max(6, y - 35) + 'px';
       }

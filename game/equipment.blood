@@ -156,16 +156,24 @@ fn showroom(mut w: bxr.World,bay: Bay) {
     elevate(mut w,bay.second,bay.second)
     w.set_pos(bay.second,v(8.976,0.0,0.0))
     let light=bay.lightbox
+    // Suspend the finishing booth from the trusses. No floor uprights
+    // between a seated operator and the center of the door skin.
     for j in 0..4u64 {
         let z=-2.395+j.to_f32()*1.62
         for side in [-1.0f32,1.0] {
-            let top=v(side*2.977,3.248,z)
-            box(mut w,light,SATIN,BLACK,top.sub(v(0.0,1.614,0.0)),v(0.105,3.283,0.14))
-            box(mut w,light,GLOW,0xdfeaff,top.sub(v(side*0.059,1.614,0.0)),v(0.034,2.745,0.089))
+            let top=v(side*3.263,2.904,z)
+            rod(mut w,light,ALLOY,STEEL,v(side*2.411,3.801,z),v(side*2.411,4.765,z),0.023)
+            box(mut w,light,SATIN,BLACK,top.sub(v(0.0,0.246,0.0)),v(0.105,0.536,0.14))
+            box(mut w,light,GLOW,0xdfeaff,top.sub(v(side*0.059,0.249,0.0)),v(0.034,0.451,0.089))
             bar(mut w,light,ALLOY,GRAY,top,v(side*2.411,3.801,z),0.12,0.133)
+            bar(mut w,light,GLOW,0xe4ecff,top.sub(v(side*0.09,0.021,0.0)),v(side*2.379,3.693,z),0.044,0.095)
         }
         box(mut w,light,SATIN,BLACK,v(0.0,3.813,z),v(4.931,0.124,0.157))
         box(mut w,light,GLOW,0xe8eeff,v(0.0,3.74,z),v(4.8,0.034,0.117))
+    }
+    for s in [-1.0f32,1.0] {
+        box(mut w,light,SATIN,BLACK,v(s*3.263,2.353,0.035),v(0.117,0.088,5.127))
+        box(mut w,light,GLOW,0xff2939,v(s*3.199,2.353,0.035),v(0.012,0.036,5.026))
     }
     let lab=rack(mut w,bay.lab,v(4.078,0.0,-3.725),-0.743,2.003)
     soft(mut w,lab,SATIN,BLACK,v(0.0,1.553,0.032),v(1.684,0.963,0.138))

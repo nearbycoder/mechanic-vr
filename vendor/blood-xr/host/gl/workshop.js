@@ -32,9 +32,18 @@ vec3 shop(vec3 base, vec3 n, vec3 v, vec3 shaded) {
   // The oblique projection stays with the part through lifting, spinning
   // on the bench and body movement. It avoids a smear on a vertical face.
   highp vec2 panel=vec2(v_part.x*0.91+v_part.z, v_part.y+v_part.x*0.41-v_part.z*0.53);
-  if(style==1.0 && m_params.z>0.5) {
+  if(style==1.0 && e_surface.w>0.5) {
+    // One shared body material. A translated or rotated car carries its
+    // partial finish with it. A small broken edge keeps the passes visible.
     float scuff=texture(u_grit,panel*1.4).r;
-    return shaded*(0.69+scuff*0.98)+vec3(0.021,0.024,0.027);
+    highp float z=dot(vec3(v_place.xz,1.),e_surface.xyz);
+    highp float band=clamp(floor((1.-z)*4.+(scuff-0.25)*0.10),0.,7.);
+    bool covered=mod(floor(e_surface.w/exp2(band)),2.)>0.5;
+    bool spraying=e_surface.w>=256.;
+    if(covered!=spraying) {
+      vec3 grey=vec3(0.248,0.268,0.313)*(0.12+0.72*h*h+scuff*0.49)+rim*0.09;
+      return grey+vec3(0.024,0.027,0.032)*g;
+    }
   }
   if (style==8.0 || style==11.0) {
     highp vec2 uv=v_place.xz*0.204;

@@ -94,7 +94,7 @@ fn inside_pad(at: math.Vec3) -> bool { at.x>=-0.052 && at.x<=1.052 && at.y>=-0.0
 fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
     let h=Hit {}
     let p=s.selected
-    if s.focus==0 || s.active==0 || s.view==10 || s.view==YARD || s.view==TRACK || s.view==DYNO ||
+    if s.focus==0 || s.active==0 || s.view==10 || s.view==YARD || s.view==SURFACE || s.view==TRACK || s.view==DYNO ||
         harness_station(s) || wheel_station(s) || !c.parts[p].visible { return h }
     let hand=a.kind==bxr.abi.HAND_TRACKED_HAND
     let center=if hand { a.pinch } else { a.grip.pos }
@@ -156,6 +156,15 @@ fn station(mut p: Pilot,mut w: bxr.World,f: bxr.input.Frame,s: Shop,c: Automobil
         targetY=1.492
     } else if where==10 {
         at=v(0.0,0.0,1.164); targetY=1.61
+    } else if s.view==SURFACE {
+        if s.selected==P_DETAIL {
+            at=v(0.0,0.0,if b.bike { b.axle+0.724 } else { b.long+1.779 })
+            targetY=if b.bike { 1.028 } else { b.deck+0.19 }
+        } else {
+            at=v(if b.bike { 1.04 } else if s.selected==P_RAIL { 2.81 } else { b.wide+2.994 },0.0,0.0)
+            yaw=HALF
+            targetY=if b.bike && s.selected==P_RAIL { 1.67 } else if s.selected==P_RAIL { 0.913 } else { b.deck+0.27 }
+        }
     } else if s.view==YARD {
         at=v(0.0,0.0,3.384)
         targetY=1.292
@@ -299,7 +308,7 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
             p.hold=h
             p.bezel=a.grip.relative(pad)
         }
-        if !test_bay && s.active!=0 && s.view!=YARD { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
+        if !test_bay && s.active!=0 && s.view!=YARD && s.view!=SURFACE { xr_grip(mut p,mut j,mut k,s,c,a,hit,h,over) }
         if j.leadHeld && p.hand==h && active && !over { trace_lead(mut j,c,a.aim.pos,a.aim.forward()) }
         let rayLength=if over { uv.z } else { minf(2.5,hit.distance) }
         point_beam(mut w,p,a,h,if active { rayLength } else { 0.0 },over || hit.part!=NO_PART)

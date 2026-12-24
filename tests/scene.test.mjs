@@ -354,3 +354,38 @@ test('a controller can touch a bolt or carry a part with its ray pointed away, a
   assert.equal(m[110], 0);
   assert.equal(m[126], 0);
 });
+
+test('world-space bodywork contacts match the finish shader on every vehicle', async () => {
+  const sim = await game();
+  for (let v = 0; v < 18; v++) {
+    sim.require('ACCEPT', 1, v);
+    sim.require('OPTIONS', 5);
+    sim.require('TOOL', t.lift);
+    sim.require('LIFT', 2);
+    for (const p of [id.rail, id.detail, id.finish, id.finish]) {
+      sim.require('SELECT', p);
+      sim.require('ASSIST', 1);
+      sim.require('VIEW', 13);
+      eye(sim);
+      const n = p === id.detail ? [0, 0, 1] : [1, 0, 0];
+      for (let i = 0; i < 8; i++) {
+        const at = Array.from(sim.meter.subarray(16 + 3 * i, 19 + 3 * i));
+        const h = sim.probe(
+          at.map((x, j) => x + n[j] * 1.46),
+          n.map((x) => -x),
+        );
+        assert.deepEqual(h, { part: p, bolt: 80 + i }, 'vehicle ' + v + ' component ' + p + ' sector ' + i);
+        sim.require('BRUSH', i);
+        eye(sim);
+        if (p === id.finish && i < 7) {
+          const [x, z, bias, mask] = sim.x.env.slice(abi.ENV_SURFACE, abi.ENV_SURFACE + 4);
+          near((1 - (x * at[0] + z * at[2] + bias)) * 4, i + 0.5);
+          assert.equal(mask, (1 << (1 + i)) - 1 + (sim.s.finish ? 256 : 0));
+        }
+      }
+      assert.equal(sim.s.view, 0);
+    }
+    assert.equal(sim.x.env[abi.ENV_SURFACE + 3], 0);
+    sim.require('ABANDON');
+  }
+});

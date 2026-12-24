@@ -56,6 +56,7 @@ export const actions = [
   'REVERSE',
   'RESUME',
   'DECLINE_FIND',
+  'BRUSH',
 ];
 export const steps = [
   'NONE',
@@ -203,6 +204,15 @@ export const durable = {
   recordMargin: 0,
   medals: 0,
   award: 0,
+  sandPass: 0,
+  paintPass: 0,
+  railPass: 0,
+  polishPass: 0,
+  dryTime: 0,
+  dryCar: 255,
+  wetTime: 0,
+  wetCar: 255,
+  cleanRuns: 0,
 };
 export const partFields = ['health', 'known', 'state', 'loose', 'stock', 'work', 'pins', 'balanced'];
 export const fleetFields = [
@@ -255,6 +265,7 @@ export const telemetry = [
   'lastFault',
   'commission',
   'paintGoal',
+  'surfaceBits',
 ];
 export const command = Object.fromEntries(actions.map((name, id) => [name, id]));
 export const step = Object.fromEntries(steps.map((name, id) => [name, id]));

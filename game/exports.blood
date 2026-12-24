@@ -131,7 +131,7 @@ pub fn shop_restore(h: u64, data: [u32]) -> u32 {
     let (lease,s)=open(h)
     save.today=s.game.shop.today
     save.serial=s.game.shop.serial+1
-    if save.view==DYNO || save.view==TRACK { save.view=0 }
+    if save.view==DYNO || save.view==TRACK || save.view==SURFACE { save.view=0 }
     s.game.shop=move save
     s.game.stand=Stand {}
     close(move lease,move s)

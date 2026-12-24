@@ -489,6 +489,8 @@ pub const ENV_SKY_GROUND: u64 = 16
 pub const ENV_LAMP: u64 = 20
 pub const ENV_LAMP_REACH: u64 = 23
 pub const ENV_LAMP_COLOR: u64 = 24
+/// Normalized two-axis projection, offset and coverage bits for bodywork.
+pub const ENV_SURFACE: u64 = 28
 /// Boxes that polished surfaces mirror. A record is the middle, a pad, half the size, a pad. Materials
 /// count them from 1.
 pub const ENV_ROOMS: u64 = 32

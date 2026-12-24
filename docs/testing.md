@@ -7,7 +7,7 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 | `blood test game` | Fit, service bounds, mesh slot reuse and teardown of every modeled vehicle |
 | `npm test` | Compiled simulation, service controls, full teardowns, each type of fault, all 72 commissions, payments, migrations, direct contact, pose changes and distribution checks |
 | `npm run test:browser` | Guided starter through invoice, reload between bolts, EV customization, exploded view, tools, dyno, road controls, export, portrait and landscape touch controls |
-| `npm run test:bench` | Browser pointer drags on the continuity jig, wheel marker selection, socket changes, salvage shutters, reload and project purchase |
+| `npm run test:bench` | Bodywork sweeps with a mid-pass reload, continuity jig, wheel markers, socket changes, salvage shutters and project purchase |
 | `npm run test:site` | Hero, film duration and chapters, all vehicles, live 3D and paint, equipment, shop finishes, mode links, viewport sizes, separate sandbox |
 | `npm run test:xr` | Three Chromium sessions with synthetic IWER input. Complete the first order by controller, physical wrist and grip movements, and hand tracking alone. Exit back to flat mode. |
 | `npm run test:offline` | Load a ticket, disconnect the browser context, reopen and continue |

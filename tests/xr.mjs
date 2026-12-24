@@ -81,6 +81,60 @@ async function interact(page, cmd) {
   return data;
 }
 
+async function physicalFinish(page) {
+  await interact(page, 'page:build');
+  for (const action of ['SAND', 'SPRAY']) {
+    if (!(await page.evaluate(() => pad.targets.some((t) => t.cmd === 'surface:finish'))))
+      await interact(page, '@next');
+    await interact(page, 'surface:finish');
+    await page.waitForFunction(() => pad.a.s.view === 13 && pad.a.sim.meter[117] < -0.94);
+    const result = await page.evaluate(async () => {
+      const { s, sim } = pad.a,
+        m = sim.meter;
+      const wait = async (n = 6) => {
+        for (let i = 0; i < n; i++) await new Promise((r) => headset.activeSession.requestAnimationFrame(r));
+      };
+      rightHand.updateButtonValue('a-button', 1);
+      await wait();
+      rightHand.updateButtonValue('a-button', 0);
+      await wait();
+      const marks = [],
+        inputs = [],
+        step = s.manualStep;
+      const origin = [0.126, 1.164, -0.192];
+      rightHand.position.set(...origin);
+      for (let i = 0; i < 8; i++) {
+        const [dx, dy, dz] = [0, 1, 2].map((k) => m[16 + 3 * i + k] - m[114 + k]);
+        const delta = [-dz - origin[0], dy - origin[1] + 1.25, dx - origin[2]];
+        const [x, y, z] = delta.map((d) => d / Math.hypot(...delta));
+        const r = Math.hypot(x, y, 1 - z);
+        rightHand.quaternion.set(y / r, -x / r, 0, (1 - z) / r);
+        if (i === 0) {
+          await wait(10);
+          rightHand.updateButtonValue('trigger', 1);
+        }
+        await wait(6);
+        marks.push(s.surfaceBits);
+        inputs.push([m[90], m[91]]);
+      }
+      rightHand.updateButtonValue('trigger', 0);
+      await wait(6);
+      rightHand.quaternion.set(0, 0, 0, 1);
+      rightHand.updateButtonValue('b-button', 1);
+      await wait();
+      rightHand.updateButtonValue('b-button', 0);
+      await wait();
+      return { step, marks, inputs, view: s.view, head: [...m.slice(114, 120)] };
+    });
+    assert.equal(result.step, action);
+    assert.deepEqual(result.marks, [1, 3, 7, 15, 31, 63, 127, 0], JSON.stringify(result));
+    assert.equal(result.view, 0);
+  }
+  assert.equal(await page.evaluate(() => pad.a.s.sprayed), 1);
+  await interact(page, 'page:service');
+  console.log('Completed two full controller sweeps on the car body');
+}
+
 // Drive the Quest-style controllers from their public poses alone. Project
 // the target from a measured world position into the current reference space.
 async function directRepair(page) {
@@ -300,6 +354,7 @@ export async function xrChecks(device) {
       }
       await press('service:SEAT');
       await page.waitForFunction(() => pad.a.s.parts[0].state === 0);
+      if (device === 'quest') await physicalFinish(page);
       await press('dyno');
       await page.waitForFunction(() => pad.a.s.view === 6);
       await press('throttle:75');

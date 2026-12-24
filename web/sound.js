@@ -167,7 +167,9 @@ export class GarageAudio {
     const choice = starts[name] || [0];
     const start = choice[this.counter++ % choice.length];
     if (!(await this.cache[name]) || performance.now() - request > 450) return;
-    const location = Array.from(this.a.sim.meter.subarray(16, 19));
+    const section = this.a.sweep?.last ?? -1;
+    const at = this.a.s.view === 13 && section >= 0 ? 16 + section * 3 : 16;
+    const location = Array.from(this.a.sim.meter.subarray(at, at + 3));
     const pitch = event === 'error' ? 0.659 : finishing ? 1.16 : 1 + ((this.counter % 3) - 1) * 0.052;
     const seconds = finishing ? 0.29 : clampTime(name, ms);
     this.spawn(

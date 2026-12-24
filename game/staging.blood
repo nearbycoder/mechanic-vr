@@ -123,7 +123,7 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     if inspect==T_DYNO { place_machine(mut w,bay.rollers,v(-0.055,1.035,0.0),-0.428,0.218) }
     else { place_machine(mut w,bay.rollers,zero(),0.0,1.0) }
     w.set_shown(bay.hoist,(s.view!=5 && s.view!=10) || inspect==T_HOIST)
-    let lift=s.lift>0 || s.tool==T_LIFT
+    let lift=(s.lift>0 || s.tool==T_LIFT) && s.view!=SURFACE
     w.set_shown(bay.post,(lift && s.view!=TRACK && s.view!=DYNO && s.view!=5 && s.view!=10) || inspect==T_LIFT)
     w.set_shown(bay.lift,w.shown(bay.post))
     if inspect==T_LIFT {
@@ -140,7 +140,7 @@ fn arrange_bay(mut w: bxr.World,g: Game,s: Shop) {
     else { place_machine(mut w,bay.hoist,v(-4.461,0.0,-1.71),0.59,1.0) }
     let desk=if s.view==10 { v(0.0,0.0,0.0) } else { g.car.desk.sub(v(0.0,1.294,0.0)) }
     w.set_pos(bay.bench,desk)
-    w.set_shown(bay.bench,!wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
+    w.set_shown(bay.bench,s.view!=SURFACE && !wheel_station(s) && (s.view==5 || s.view==9 || s.view==10 || g.stage.visor || (s.selected!=P_HOOD && s.parts[s.selected].state==ON_BENCH)))
 }
 
 fn bolt_point(m: Mount,p: u64,i: u64,n: u64) -> math.Vec3 {
@@ -289,9 +289,9 @@ fn position_car(mut w: bxr.World,mut c: Automobile,s: Shop,j: Stage,r: Stand,b: 
     let table=on_table(s,j.visor)
     let testing=road || s.view==DYNO
     let showcase=s.view==4
-    let goal=if testing { if road { 0.0f32 } else { 0.145f32 } } else if showcase { 0.442f32 } else { s.lift.to_f32()*0.49 }
+    let goal=if testing { if road { 0.0f32 } else { 0.145f32 } } else if showcase { 0.442f32 } else if s.view==SURFACE { if s.selected==P_RAIL { 1.47f32 } else { 0.0f32 } } else { s.lift.to_f32()*0.49 }
     let prev=c.elevation
-    c.elevation=if reset || testing || option(s,2) { goal } else { towards(c.elevation,goal,dt*0.795) }
+    c.elevation=if reset || testing || option(s,2) || s.view==SURFACE { goal } else { towards(c.elevation,goal,dt*0.795) }
     let spin=if road { HALF*2.0-r.lateral*0.019 } else if testing { 0.0 } else { j.angle }
     let size=if table { COURSE_SCALE } else if testing { 1.0f32 } else { j.ratio }
     let pos=if table { v(r.side*size,COURSE_Y,COURSE_Z) } else if testing { v(0.0,c.elevation,0.0) } else { j.center.add(v(0.0,c.elevation*size,0.0)) }

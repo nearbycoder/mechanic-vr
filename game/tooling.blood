@@ -359,7 +359,17 @@ fn deploy_tool(mut w: bxr.World,mut k: Kit,j: Stage,c: Automobile,s: Shop,age: f
         let twist=if t==T_DRIVER { cycle*TAU*1.7 } else if t==T_RATCHET || t==T_TORQUE { (if t==T_TORQUE { -1.0f32 } else { 1.0f32 })*sn(cycle*10.8)*0.943 } else { 0.0f32 }
         q=q.mul(ry(twist))
         if power { pos=pos.add(q.mul_vec3(v(0.003*sn(150.0*age),0.004*cs(169.0*age),0.0))) }
-        if t==T_WELDER && s.selected==P_RAIL {
+        if j.exercise>=BRUSH_MARK && j.exercise<BRUSH_MARK+8 && s.selected>=P_RAIL {
+            let b=profile(c.model)
+            let at=pass_point(b,s.selected,j.exercise-BRUSH_MARK)
+            let face=pass_face(s.selected,b)
+            q=c.facing.mul(rot_axis(face))
+            let k=pass_size(b,s.selected)
+            let sway=if s.selected==P_DETAIL { v(k*sn(cycle*7.1),k*0.28*cs(cycle*11.0),0.0) }
+                else { v(0.0,k*0.42*sn(cycle*11.3),k*(cycle-0.5)*2.05) }
+            pos=locate(c,at.add(sway))
+            if t==T_SPRAY { pos=pos.add(face.scale(0.123)) }
+        } else if t==T_WELDER && s.selected==P_RAIL {
             pos=pos.add(q.mul_vec3(v(0.011*sn(cycle*51.0),0.004,0.55*(cycle-0.5))))
         } else if t==T_SPRAY || t==T_WELDER || t==T_SANDER || t==T_POLISH {
             pos=pos.add(q.mul_vec3(v(0.238*sn(cycle*16.1),0.021,0.33*(cycle-0.5))))

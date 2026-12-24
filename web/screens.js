@@ -68,6 +68,7 @@ export const getTab = (page) =>
     systems: 'catalog',
     wiring: 'catalog',
     balance: 'catalog',
+    surface: 'build',
     stock: 'catalog',
     gear: 'tools',
     paint: 'build',
@@ -305,6 +306,18 @@ function workRows(a, manual = false) {
       btn('Refurbish instead', 'restore', 'wrench', 'No cost'),
     );
     if (reserve) rows.push(row('Cash after order', money(s.cash - s.price)));
+    return rows;
+  }
+  if (p >= partId.rail && ['SAND', 'WELD', 'SPRAY', 'POLISH'].includes(step) && !equip) {
+    rows.push(
+      primary(
+        serviceLabel(s, step, p, bolt),
+        'surface',
+        toolIcon(id),
+        s.surfaceBits ? 'Continue by hand' : 'Work by hand',
+      ),
+      btn('Finish with assist', 'service:' + step, 'next'),
+    );
     return rows;
   }
   if (equip) rows.push(primary('Equip ' + tools[id].name, 'equip:' + (manual ? 1 : 0), toolIcon(id)));
@@ -678,6 +691,36 @@ export function screen(a) {
       'diag',
     );
   }
+  if (page === 'surface') {
+    const sections = Array.from({ length: 8 }, (_, i) => ({
+      text: String(i + 1),
+      cmd: 'pass:' + i,
+      done: !!(s.surfaceBits & (1 << i)),
+    }));
+    const left = sections.filter((x) => !x.done);
+    const step = s.manualStep;
+    return card(
+      tools[s.tool].name,
+      serviceLabel(s, step),
+      [
+        bar('Coverage', 1 - left.length / 8, 8 - left.length + ' / 8'),
+        note(
+          a.xr
+            ? 'Hold the trigger or pinch and sweep across the amber rings. You can also select sections here.'
+            : 'Drag across the amber rings on the vehicle, or select a section below. Green means complete.',
+        ),
+        title('Sections'),
+        tokens(sections.slice(0, 4)),
+        tokens(sections.slice(4)),
+        primary('Work section ' + left[0]?.text, left[0]?.cmd, toolIcon(s.tool)),
+        btn('Finish with assist', 'service:' + step, 'next'),
+        step === 'SPRAY' && note('Changing colors resets this coat.'),
+        link('Save and step away', 'back', 'left'),
+      ],
+      a.resume,
+      toolIcon(s.tool),
+    );
+  }
   if (page === 'balance')
     return card(
       'Wheel balancer',
@@ -707,12 +750,19 @@ export function screen(a) {
         title('Paint', paints[s.colorPick][0]),
         paintRows(s),
         !free && !has(s, 4) && btn('Unlock pearl finishes', 'page:upgrade', 'star', 'Detail booth'),
-        btn('Prepare paintwork', 'repaint', 'tune', s.finish ? 'Ready' : 'Sand first'),
+        btn(
+          s.finish ? 'Spray by hand' : 'Sand by hand',
+          'surface:finish',
+          'tune',
+          s.finish ? paints[s.colorPick][0] : 'Primer',
+        ),
+        btn(s.finish ? 'Apply finish' : 'Prepare paintwork', 'repaint', 'next', 'Assist'),
         title('Exterior'),
         control('Wheels', styles[s.wheels], 'mod:WHEEL_STYLE:-1', 'mod:WHEEL_STYLE:1'),
         control('Stripes', stripes[s.stripe], 'mod:STRIPE:-1', 'mod:STRIPE:1'),
         !v.bike && control('Wing', spoilers[s.spoiler], 'mod:SPOILER:-1', 'mod:SPOILER:1'),
-        btn('Polish trim', 'polish', 'wrench'),
+        btn('Polish by hand', 'surface:detail', 'wrench'),
+        btn('Polish trim', 'polish', 'next', 'Assist'),
         free && btn('Introduce a fault', 'page:fault', 'diag'),
         btn('Studio view', 'view:8', 'rotate'),
       ],

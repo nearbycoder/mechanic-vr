@@ -90,6 +90,7 @@ export class Workshop {
     this.revision = 0;
     this.pageVersion = 0;
     this.stroke = null;
+    this.sweep = null;
     this.cable = '';
     this.lastResult = '';
     this.stats = false;
@@ -255,6 +256,10 @@ export class Workshop {
   }
   go(page, reset = true) {
     if (this.cable) this.release(this.cable, true);
+    if (this.page === 'surface' && page !== 'surface') {
+      this.sweep = null;
+      if (this.s.view === 13) this.view(0);
+    }
     if (!this.s.active && !gates.includes(page)) page = 'board';
     if (inTest(this.s) && !['options', 'service', 'help', 'comfort'].includes(page)) {
       this.message('End the test before changing stations.', 'error');
@@ -449,6 +454,10 @@ export class Workshop {
     if (delta) w.delta = delta;
   }
   release(source, abort = false, hit = null) {
+    if (this.sweep?.source === source) {
+      this.sweep = null;
+      return;
+    }
     if (this.cable && this.cable === source) {
       this.cable = '';
       this.sim.patch(false);
@@ -483,6 +492,7 @@ export class Workshop {
     this.stroke.length = Math.min(this.stroke.length, workTime[this.stroke.step]);
   }
   cancelStroke() {
+    this.sweep = null;
     if (this.cable) this.release(this.cable, true);
     this.sim.stroke();
     this.stroke = null;
@@ -494,10 +504,66 @@ export class Workshop {
   bolt() {
     return this.page === 'service' && guided(this.s) ? this.s.nextBolt : this.s.selectedBolt;
   }
+  openSurface(part) {
+    const { s } = this;
+    if (part !== s.selected && !this.run('SELECT', part)) return;
+    if (!['SAND', 'SPRAY', 'WELD', 'POLISH'].includes(s.manualStep)) return this.select(part);
+    this.resume = this.page === 'build' ? 'build' : this.page === 'part' ? 'part' : 'service';
+    if (!this.run('ASSIST', 1) || !this.run('VIEW', 13)) return;
+    this.aim('view');
+    this.go('surface');
+  }
+  // Re-sample fast drags between two on-panel contacts. Crossing open air
+  // breaks the line, so jumping the ray never paints a skipped area.
+  brush(hit, source) {
+    const { s, sweep } = this;
+    if (!sweep || sweep.source !== source || s.view !== 13) return;
+    if (hit?.part !== s.selected || hit.bolt < 80 || hit.bolt >= 88) {
+      sweep.last = -1;
+      return;
+    }
+    const end = hit.bolt - 80,
+      start = sweep.last < 0 ? end : sweep.last;
+    if (sweep.last === end) return;
+    sweep.last = end;
+    const dir = start < end ? 1 : -1,
+      step = s.manualStep,
+      tool = s.tool;
+    let changed = false;
+    for (let i = start; i !== end + dir; i += dir) {
+      if (s.surfaceBits & (1 << i)) continue;
+      if (!this.run('BRUSH', i)) break;
+      changed = true;
+      if (s.view !== 13) break;
+    }
+    if (!changed) return;
+    const now = performance.now();
+    if (now - sweep.sound > 240) {
+      this.hooks.feedback?.(step, tool, 315);
+      sweep.sound = now;
+    } else this.hooks.pulse?.(0.17, 23);
+    if (s.view !== 13) {
+      this.sweep = null;
+      this.message(serviceLabel(s, step) + ' ✓', 'good');
+      this.hooks.feedback?.('ok', tool);
+      this.aim('view');
+      return this.afterWork();
+    }
+    this.redraw();
+    this.save();
+  }
   stageInput(hit, source) {
     const { part, bolt } = hit;
     const { s } = this;
     if (this.preview) return false;
+    if (s.view === 13) {
+      if (this.page !== 'surface' || this.sweep || part !== s.selected || bolt < 80 || bolt >= 88)
+        return false;
+      this.sweep = { source, last: -1, sound: -1000 };
+      this.brush(hit, source);
+      if (source === 'tap' || source === 'button') this.sweep = null;
+      return true;
+    }
     if (s.view === 12 && this.page === 'lot' && bolt >= 64 && bolt < 73) {
       this.act('search:' + (bolt - 64));
       return true;
@@ -592,7 +658,7 @@ export class Workshop {
   }
   afterWork() {
     const { s } = this;
-    if (this.page === 'wiring' || this.page === 'balance') this.page = this.resume;
+    if (['wiring', 'balance', 'surface'].includes(this.page)) this.page = this.resume;
     if (this.page === 'service' && guided(s)) this.guide();
     else if (this.page === 'part' || this.page === 'gear') {
       this.page = 'part';
@@ -649,14 +715,19 @@ export class Workshop {
     this.station(2, 0);
   }
   act(cmd) {
-    if (!cmd || this.stroke || this.cable) return;
+    if (!cmd || this.stroke || this.cable || this.sweep) return;
     const [op, param, value] = cmd.split(':');
     const k = Number(param),
       n = Number(value);
     const { s, sim, saves } = this;
     const run = (...p) => this.run(...p);
     const prefs = saves.prefs;
+    if (this.page === 'surface' && ['focus', 'center', 'view'].includes(op)) this.go(this.resume);
     switch (op) {
+      case 'surface':
+        return this.openSurface(param ? partId[param] : s.selected);
+      case 'pass':
+        return this.stageInput({ part: s.selected, bolt: 80 + k }, 'button');
       case 'page':
         return this.go(param);
       case 'back':
@@ -766,7 +837,9 @@ export class Workshop {
         }
         break;
       case 'paint':
-        run('PAINT', k);
+        if (s.paintPass && k !== s.colorPick) {
+          if (run('PAINT', k)) this.message('New color selected. The primer is ready for a fresh coat.');
+        } else run('PAINT', k);
         break;
       case 'repaint':
       case 'polish':

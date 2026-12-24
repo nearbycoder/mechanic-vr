@@ -66,6 +66,7 @@ export const viewList = [
   ['wrench', 'Tool rack'],
   ['pin', 'Yard'],
   ['pin', 'Salvage'],
+  ['tune', 'Bodywork'],
 ];
 export const classIcon = (i) =>
   [

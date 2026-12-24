@@ -751,4 +751,5 @@ export function writeEnv(out, at, env, foggy, time) {
   out[at + 31] = reach > 0 ? 1 / (reach * reach) : 1e10;
   out[at + 35] = time;
   for (let i = 0; i < abi.MAX_ROOMS * abi.ROOM_STRIDE; i++) out[at + 36 + i] = env[abi.ENV_ROOMS + i];
+  for (let k = 0; k < 4; k++) out[at + 100 + k] = env[abi.ENV_SURFACE + k];
 }

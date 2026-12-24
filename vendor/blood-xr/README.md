@@ -8,6 +8,7 @@ This project vendors the ABI, animation, geometry, input, interaction, physics a
 
 - [engine/world/tree.blood](engine/world/tree.blood) adds `set_tree_param` to apply per-instance wear and inspection state to a removable assembly.
 - [engine/world/material.blood](engine/world/material.blood) exposes the environment's optional reflection texture in unused ABI word 15. The game reuses its outside panorama for reflections and keeps the original buffer sizes. Run `node vendor/blood-xr/tools/gen-abi.mjs --check` after an ABI change.
+- The `surface` vector in ABI words 28 to 31 is the last vec4 of the WebGL environment block. The shader uses this vector to project the eight sanding and paint sections on the body in a single draw per panel mesh.
 - [host/gl/programs.js](host/gl/programs.js), [renderer.js](host/gl/renderer.js) and [shaders.js](host/gl/shaders.js) bind the workshop textures and pass world position, local position and part parameters to the material extension.
 - [host/gl/workshop.js](host/gl/workshop.js) handles clearcoat, rough metals, glass, concrete, scratches, dirt, oxidation and inspection edges. Material style zero falls through to the original shader.
 

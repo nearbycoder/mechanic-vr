@@ -41,7 +41,7 @@ export const BLOCK_MATERIAL = 2;
 
 /** Floats per view: viewproj, eye, then the sky ray's origin, x and y steps in clip space. */
 export const VIEW_FLOATS = 32;
-export const ENV_FLOATS = 100;
+export const ENV_FLOATS = 104;
 
 // Both stages declare these, and block members must agree on precision to link.
 const BLOCKS = `
@@ -56,6 +56,7 @@ layout(std140) uniform Env {
   highp vec4 e_lamp;       // where, 1 / reach squared
   highp vec4 e_lamp_color; // rgb, seconds
   highp vec4 e_rooms[16];  // the middle of a room, then half its size
+  highp vec4 e_surface;    // body-local projection and eight finish passes
 };
 layout(std140) uniform Material {
   highp vec4 m_info;       // shade, flags, texture, roughness

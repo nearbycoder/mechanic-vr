@@ -53,6 +53,10 @@ Turn guidance off in Settings to select tools yourself. Match the socket size an
 
 **Wheel service.** After removing a wheel, select its tire. The tire changer releases the bead. On the balancer, aim at a rim marker or use the tablet dial. Set the indicated weight 180° from the orange mark, then attach it. Refit the tire before reinstalling the wheel.
 
+**Bodywork.** Open **Build → Sand by hand** or start a body repair from the work order. Drag across the amber rings, hold the controller trigger while sweeping, or pinch and move your hand. A completed section turns green. You can make several short passes in either direction. To work seated with minimal arm movement, select numbered sections or use **Finish with assist**. Your progress saves after each pass.
+
+Sand all eight sections to reveal primer. Select a color in **Build** and use **Spray by hand** to coat the car. Changing the color during spraying resets only the fresh coat. A motorcycle uses the fuel tank for these passes. The same controls polish brightwork and weld a frame on the lift. An unfinished pass needs attention before the dyno or customer delivery. A sandbox build can be parked at any time. The detail booth unlocks six pearlescent colors in the career. All 18 finishes are available in the sandbox.
+
 - **Electrical** — Probe terminals with the multimeter. Follow the voltage, ground and signal readings to match the three wires. A wrong match leaves the other correct pins connected.
 - **Wheels** — Use the tire changer to release a tire. Put the specified mass half a turn from the heavy point on the balancer. Fit the tire before reinstalling the assembly.
 - **Engine and transmission** — Drain relevant fluids, remove covering components and follow the dependency list through the shafts, gear sets, pistons and covers. The hoist handles heavy components. The bench can rotate and tilt.

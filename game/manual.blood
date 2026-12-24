@@ -111,7 +111,7 @@ fn recommendation(s: Shop, mut x: Status) {
     for i in 0..PARTS {
         let p=s.parts[i]
         if p.health==0 { continue }
-        if p.health<BAD || p.balanced==0 {
+        if p.health<BAD || p.balanced==0 || coverage(s,i)>0 {
             if p.known==1 {
                 if problem==NO_PART || (p.state==ON_BENCH && s.parts[problem].state!=ON_BENCH) { problem=i }
             } else if unknown==NO_PART || i==s.target { unknown=i }
@@ -179,7 +179,7 @@ fn status(s: Shop) -> Status {
         let p=s.parts[i]
         if p.health==0 { continue }
         x.count+=1; x.condition+=p.health
-        if p.health<BAD || p.balanced==0 {
+        if p.health<BAD || p.balanced==0 || coverage(s,i)>0 {
             x.faults+=1
             if p.known!=1 { x.lastFault=i }
             if p.known==1 { x.found+=1 }
@@ -198,6 +198,7 @@ fn status(s: Shop) -> Status {
     x.sector=(s.seed*3+s.selected)%8
     x.budget=auction_price(s,s.vehicle)
     x.station=bolts(s.vehicle,s.selected)
+    x.surfaceBits=coverage(s,s.selected)
     if s.active==1 {
         let p=s.selected
         let removing=s.parts[p].state!=REFIT

@@ -248,7 +248,7 @@ export class Display {
     const { s, model } = a;
     const drive = s.view === 7,
       dyno = s.view === 6;
-    const active = s.active === 1 && !drive && !dyno && s.view !== 12 && !a.preview;
+    const active = s.active === 1 && !drive && !dyno && ![12, 13].includes(s.view) && !a.preview;
     const open = a.tabOpen;
     this.hud.classList.toggle('immersed', !open);
     this.hud.classList.toggle('testing', dyno || drive);
@@ -256,7 +256,7 @@ export class Display {
     this.hud.classList.toggle('finished', !!a.sim.meter[13]);
     if (reset && !['part', 'service', 'tools', 'views', 'balance', 'wiring'].includes(a.page))
       this.hud.classList.toggle('large', narrow());
-    if (reset && (a.preview || ['service', 'part', 'lot'].includes(a.page)))
+    if (reset && (a.preview || ['service', 'part', 'lot', 'surface'].includes(a.page)))
       this.hud.classList.remove('large');
     byId('tablet').hidden = !open;
     byId('reveal').hidden = open;

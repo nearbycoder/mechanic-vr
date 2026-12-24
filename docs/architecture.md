@@ -9,6 +9,7 @@
 | Mechanical model | [manual](../game/manual.blood), [repairs](../game/repairs.blood) | Prerequisites, tools, torque sequence, repair state, diagnosis and performance |
 | Business | [contracts](../game/contracts.blood), [economy](../game/economy.blood) | Seeded jobs, fees, inventory, ranks, collection, upgrades and sale prices |
 | Coordinates | [car](../game/car.blood), [staging](../game/staging.blood), [contacts](../game/contacts.blood) | Mounts, local pivots, clearance, bench travel, picking and exploded offsets |
+| Bodywork | [finishing](../game/finishing.blood), [workshop shader](../vendor/blood-xr/host/gl/workshop.js) | Panel sampling, indexed tool sweeps, partial primer, clear coat and pearls |
 | Geometry | [coachwork](../game/coachwork.blood), [engine](../game/engine.blood), [transmission](../game/transmission.blood), [running](../game/running.blood), [electrical](../game/electrical.blood), [bike](../game/bike.blood) | Vehicle shapes and components |
 | Workshop fixtures | [tire machines](../game/machines.blood), [electrical jig](../game/harness.blood), [socket rail](../game/socket_rack.blood) | The same contact positions drive rendering and selection on flat screens and in stereo |
 | Environment | [garage](../game/garage.blood), [equipment](../game/equipment.blood), [tooling](../game/tooling.blood) | Workshop expansion, lights, equipment, work strokes, released tool physics |
@@ -40,6 +41,10 @@ These rules are intentionally a playable abstraction. Fasteners represent servic
 [web/storage.js](../web/storage.js) stores a versioned array of integer fields per slot. The schema in [content/schema.mjs](../content/schema.mjs) defines the order. Derived telemetry, device poses and current day are reconstructed. Imports validate the outer JSON, field bounds and the fitted model before replacing the active data. Treat field order, catalog indices and action IDs as stable. Add a migration and a fixture when changing save dimensions.
 
 Version 2 appends a wear table in vehicle-major order after the fleet records. The storage key remains stable. The [version 1 fixture](../tests/fixtures/v1-career.json) is a first-release save with an open ticket and a purchased vehicle. The importer copies its shop, inventory and vehicle settings, then applies the former vehicle-wide condition to every fitted part. Subsequent service visits preserve each individual part's condition.
+
+Version 3 keeps the model, part and fleet dimensions. The importer expands the 76-word v2 header and preserves the existing assembly and vehicle records. The [version 2 fixture](../tests/fixtures/v2-career.json) has an earned manufacturer stamp and the next commission in progress. Four eight-bit masks record sanding, spraying, welding and polishing. An eighth valid sample completes the step and clears its mask. Leaving the view or reloading the save preserves incomplete work.
+
+In view 13, meter words 16 through 39 contain eight XYZ contact centers. The probe returns targets 80 through 87. A successful `BRUSH` updates the coverage mask. The panel shader reads a body-space projection and mask from previously unused environment words 28 through 31. Bit 8 means the underlying surface has already been primed. Motorcycle coverage follows a shorter span centered on the tank. The drawing uses one shared material across body pressings.
 
 The static host needs to serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and video with range support. All runtime assets are local to the deployment. [tools/offline.mjs](../tools/offline.mjs) hashes game files at build time. The worker installs a complete versioned cache before activation. A waiting update takes over after old tabs close. Art galleries and the movie stay out of the game cache.
 

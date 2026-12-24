@@ -13,6 +13,7 @@ pub struct Game {
     kit: Kit=Kit {}
     road: Circuit=Circuit {}
     yard: SalvageRack=SalvageRack {}
+    passes: PassRack=PassRack {}
     pilots: Vec<Pilot>=[]
     ready: bool=false
 }
@@ -27,18 +28,18 @@ fn lighting(mut w: bxr.World) {
 fn finishes(mut w: bxr.World,s: Shop) {
     let panel=s.parts[P_FINISH].health
     let rust=if s.finish==1 { 0.0f32 } else if panel>0 && panel<BAD { 0.99-panel.to_f32()*0.0057 } else { 0.0f32 }
-    let color=if s.finish==1 { 0x91959fu64 } else { PALETTE[s.paint] }
+    let paint=if s.finish==1 { s.colorPick } else { s.paint }
+    let color=PALETTE[paint]
     let accent=[0xb20f24u64,0x174fa4,0xe2a328,0x1e8983,0x6634a1,0xc5cbd3]
     let stripe=[0x13171fu64,0x111319,0xe6e5de,0xffca36]
     let coating=finish(rgb(color),0.39,0.183,1.0,rust)
-    if s.finish==1 {
-        coating=finish(rgb(color),0.08,0.81,1.0)
-        coating.params.z=1.0
-    } else if PEARL[s.paint]!=0 { coating.params.y=PEARL[s.paint].to_f32() }
+    if PEARL[paint]!=0 { coating.params.y=PEARL[paint].to_f32() }
     w.update_material(mat(LACQUER),coating)
     w.update_material(mat(STRIPE),finish(rgb(stripe[s.stripe]),0.23,0.28,1.0,rust))
     w.update_material(mat(ACCENT),finish(rgb(accent[s.decor]),0.23,0.36,10.0))
-    w.update_material(mat(TRIM),finish(math.Vec3.ONE,0.86,0.17,3.0,if s.parts[P_DETAIL].health>0 && s.parts[P_DETAIL].health<BAD { 0.58 } else { 0.0 }))
+    let grime=if s.parts[P_DETAIL].health>0 && s.parts[P_DETAIL].health<BAD { 0.58f32 } else { 0.0f32 }
+    for i in 0..8u64 { if flag(s.polishPass,i) { grime*=0.79 } }
+    w.update_material(mat(TRIM),finish(math.Vec3.ONE,0.86,0.17,3.0,grime))
 }
 pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     g.age+=f.dt
@@ -67,7 +68,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     let dirty=g.car.seen!=scene.serial || entered
     let b=profile(scene.vehicle)
     let elev=g.car.elevation
-    let pose=if g.inspecting { Stage { visor:vr } } else { g.stage }
+    let pose=if g.inspecting || scene.view==SURFACE { Stage { visor:vr } } else { g.stage }
     position_car(mut w,mut g.car,scene,pose,g.stand,b,f.dt,dirty)
     if dirty || elev!=g.car.elevation {
         if dirty { finishes(mut w,scene) }
@@ -77,6 +78,7 @@ pub fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         run_visor(mut w,mut g.pilots[0],mut g.stage,mut g.kit,g.car,scene,f,entered)
     }
     run_course(mut w,g.road,scene,g.stand,dirty,vr)
+    coating_passes(mut w,mut g.passes,g.car,scene,b)
     run_yard(mut w,mut g.yard,g.road.debris,scene,g.age,f.dt)
     cycle_machines(mut w,g,scene)
     g.stage.left=maxf(0.0,g.stage.left-f.dt)
