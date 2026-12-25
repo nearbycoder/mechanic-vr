@@ -117,9 +117,7 @@ export class HandWork {
   perform(step) {
     const { app } = this;
     app.stroke = { step, part: app.s.selected, tool: app.s.tool, bolt: NOBODY, source: 'hand' };
-    const before = app.s.current.state;
-    app.complete();
-    return app.s.parts[app.s.selected]?.state !== before || app.s.nextStep !== step;
+    return app.complete();
   }
   showPad(open = !this.pad) {
     this.pad = open;
@@ -155,8 +153,8 @@ export class HandWork {
     }
     if (app.stroke) app.cancelStroke();
     this.equip(this.held);
+    if (!app.charge(step, i, 'xr' + h)) return this.refuse(h);
     this.pulse(h, 0.55, 38);
-    if (!app.charge(step, i, 'xr' + h)) this.refuse(h);
   }
   /** A fingertip on the balancer wheel or on the wiring jig. */
   dab(i, h) {
@@ -191,8 +189,8 @@ export class HandWork {
   mount(p, h) {
     const { app } = this,
       { s } = app;
-    const { step } = task(app);
-    if (s.parts[p].state !== 1) return;
+    const { step, part, tool } = task(app);
+    if (p !== s.selected || p !== part || s.current.state !== 1 || app.stroke) return this.refuse(h);
     if (step !== 'SEAT') {
       const d = s.current;
       if (bad(d)) this.say('That part failed its test. Fit the replacement.');
@@ -200,16 +198,27 @@ export class HandWork {
       else if (s.under < parts.length) this.say('Refit the ' + low(label(s, s.under)) + ' first.');
       return;
     }
-    if (!this.equip(app.s.nextTool === toolId.hands || !guided(s) ? 0 : s.nextTool)) return;
+    if (!this.equip(guided(s) ? tool : toolId.hands) || !this.perform('SEAT')) return;
     app.hooks.feedback?.('seat', 0);
-    this.perform('SEAT');
     this.pulse(h, 1, 96);
+  }
+  // Use the same part and step for drawing the box and accepting its grab.
+  canUnbox(plan) {
+    const { s } = this.app;
+    return !!(
+      working(s) &&
+      s.selected === plan.part &&
+      s.current.state === 1 &&
+      s.part.fault &&
+      s.current.health < 100 &&
+      !['PIN', 'BALANCE'].includes(plan.step) &&
+      (plan.step === 'REPLACE' || (bad(s.current) && s.current.known === 1))
+    );
   }
   crate(p, h) {
     const { app } = this;
-    const health = app.s.current.health;
-    app.replace();
-    if (app.s.current.health === health && bad(app.s.current)) return this.refuse(h);
+    if (app.stroke || p !== app.s.selected || !this.canUnbox(task(app)) || !app.replace(p))
+      return this.refuse(h);
     this.pulse(h, 0.4, 50);
     this.tell('delivered', { part: p });
   }
@@ -507,8 +516,6 @@ export class HandWork {
     const plan = s.active ? task(app) : {};
     const phys = this.physical();
     const need = s.active && phys ? plan.tool : 0;
-    const bench =
-      plan.step === 'REPLACE' || (s.current.state === 1 && bad(s.current) && s.current.known === 1);
     // These stations are worked by touch, without a panel.
     const touched =
       s.view === 15 ||
@@ -518,13 +525,7 @@ export class HandWork {
     const station = s.active && !working(s) && s.view !== 6 && !touched && !seated;
     const wanted = this.pad || station || (s.view === 6 && this.pad);
     ctl[0] = need && !machines.has(need) ? need : NOBODY;
-    ctl[1] = Number(
-      working(s) &&
-        bench &&
-        plan.part === s.selected &&
-        s.part.fault &&
-        !['PIN', 'BALANCE'].includes(plan.step),
-    );
+    ctl[1] = Number(this.canUnbox(plan));
     ctl[2] = this.pad ? 0 : this.choices().length;
     ctl[3] = phys ? 1 : this.primary() || !s.active ? 2 : 0;
     ctl[4] = ['LIFT', 'TUNE'].includes(plan.step) ? 2 : 1;

@@ -844,6 +844,7 @@ body.playing {
 }
 .fastener.ready,
 .pinpoint {
+  z-index: 1;
   color: #fff;
   border-color: var(--cyan);
   box-shadow:

@@ -38,15 +38,28 @@ fn check_tool(s: Shop, p: u64, step: u64) -> u64 {
     ERR_OK
 }
 
-fn unbolt(mut s: Shop, p: u64, b: u64) -> u64 {
+/// The hand, pointer and tablet check the same seat before a stroke starts
+/// and again when it commits. An invalid setup never winds up the ratchet.
+fn fastener_problem(s: Shop,b: u64,tightening: bool) -> u64 {
+    let p=s.selected
     let d=s.parts[p]
+    if s.lift==0 && PART_LIFT[p]>0 { return ERR_LIFT }
     if d.state==ON_BENCH || b>=bolts(s.vehicle,p) { return ERR_INVALID }
-    if obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
-    if flag(d.loose,b) { return ERR_DONE }
-    let problem=check_tool(s,p,STEP_REMOVE)
+    if !tightening && obstruction(s,p)!=NO_PART { return ERR_BLOCKED }
+    if flag(d.loose,b)!=tightening { return ERR_DONE }
+    if tightening {
+        if underneath(s,p)!=NO_PART { return ERR_MOUNT }
+        if strict(s) && b!=next_bolt(s,p,true) { return ERR_ORDER }
+    }
+    check_tool(s,p,if tightening { STEP_TIGHTEN } else { STEP_REMOVE })
+}
+
+fn turn_fastener(mut s: Shop,b: u64,tightening: bool) -> u64 {
+    let problem=fastener_problem(s,b,tightening)
     if problem!=ERR_OK { return problem }
-    s.parts[p].loose|=bit(b)
-    s.parts[p].state=ON_CAR
+    let p=s.selected
+    s.parts[p].loose^=bit(b)
+    s.parts[p].state=if tightening && s.parts[p].loose!=0 { REFIT } else { ON_CAR }
     invalidate(mut s)
     ERR_OK
 }
@@ -95,20 +108,6 @@ fn reverse_fasteners(mut s: Shop,p: u64) -> u64 {
     ERR_OK
 }
 
-fn tighten(mut s: Shop,p: u64,b: u64) -> u64 {
-    let d=s.parts[p]
-    if d.state==ON_BENCH || b>=bolts(s.vehicle,p) { return ERR_INVALID }
-    if !flag(d.loose,b) { return ERR_DONE }
-    if underneath(s,p)!=NO_PART { return ERR_MOUNT }
-    if strict(s) && b!=next_bolt(s,p,true) { return ERR_ORDER }
-    let problem=check_tool(s,p,STEP_TIGHTEN)
-    if problem!=ERR_OK { return problem }
-    s.parts[p].loose^=bit(b)
-    s.parts[p].state=if s.parts[p].loose==0 { ON_CAR } else { REFIT }
-    invalidate(mut s)
-    ERR_OK
-}
-
 fn repaired(mut s: Shop,p: u64,health: u64) {
     if s.parts[p].health<BAD || (s.mode==PERSONAL && s.parts[p].health<85) { s.service+=1 }
     s.parts[p].health=high(health,s.parts[p].health)
@@ -127,8 +126,14 @@ fn order_part(mut s: Shop, p: u64) -> u64 {
     ERR_OK
 }
 
-fn replace_part(mut s: Shop,p: u64) -> u64 {
-    if s.parts[p].state!=ON_BENCH { return ERR_INSTALLED }
+fn replace_part(mut s: Shop,p: u64,buy: bool) -> u64 {
+    // Only the combined order may charge the player. The bench, diagnosis
+    // and requested part have already been checked before money changes hands.
+    if s.parts[p].health==100 { return ERR_DONE }
+    if buy && s.parts[p].stock==0 {
+        let problem=order_part(mut s,p)
+        if problem!=ERR_OK { return problem }
+    }
     if !free_play(s) {
         if s.parts[p].stock==0 { return ERR_STOCK }
         s.parts[p].stock-=1
@@ -146,7 +151,10 @@ fn pin_to(s: Shop,source: u64) -> u64 {
 fn bench(mut s: Shop,op: u64,p: u64,a: u64,b: u64) -> u64 {
     if s.parts[p].state!=ON_BENCH { return ERR_INSTALLED }
     if s.mode==MYSTERY && s.parts[p].known!=1 { return ERR_INSPECT }
-    if op==DO_REPLACE { return replace_part(mut s,p) }
+    if op==DO_REPLACE {
+        if b==1 && a!=p { return ERR_MISSING }
+        return replace_part(mut s,p,b==1)
+    }
     if s.tool!=PART_REPAIR[p] { return ERR_TOOL }
     if op==DO_PIN && p==P_WIRING {
         if a>=3 || b>=3 || pin_to(s,a)!=b { return ERR_PIN }
@@ -224,11 +232,10 @@ fn service(mut s: Shop,op: u64,a: u64,b: u64) -> u64 {
     }
     if (op==DO_FIX || op==DO_BRUSH) && p>=P_RAIL { return bodywork(mut s,p,op==DO_BRUSH,a) }
     if op==DO_FIX || op==DO_PIN || op==DO_BALANCE || op==DO_REPLACE { return bench(mut s,op,p,a,b) }
+    if op==DO_REMOVE || op==DO_TIGHTEN { return turn_fastener(mut s,a,op==DO_TIGHTEN) }
     if s.lift==0 && PART_LIFT[p]>0 { return ERR_LIFT }
     if op==DO_REVERSE { return reverse_fasteners(mut s,p) }
-    if op==DO_REMOVE { return unbolt(mut s,p,a) }
     if op==DO_PULL { return remove_part(mut s,p) }
     if op==DO_SEAT { return seat_part(mut s,p) }
-    if op==DO_TIGHTEN { return tighten(mut s,p,a) }
     ERR_INVALID
 }

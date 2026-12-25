@@ -31,11 +31,30 @@ async function desktop({ page: p, url }) {
   await top(p, /Open Hood/i);
   await act(p, 'service:PULL');
   await top(p, /Test 12 V/i);
+  assert.match(await body.innerText(), /dim lamps.*12\.37–13\.02 V/i);
   await act(p, 'service:TEST');
   await top(p, /bolt 1/i);
+  assert.match(await body.innerText(), /10\.38 V.*12\.37–13\.02 V/);
   await p.waitForTimeout(300);
   await shot(p, 'full-meter');
   const fast = p.locator('.fastener.ready');
+  if (!quick) {
+    await click(p, 'page:tools');
+    await click(p, 'page:gear');
+    await click(p, 'socket:19');
+    await click(p, 'page:part');
+    await fast.click();
+    await p
+      .locator('#toast')
+      .filter({ hasText: /19 mm.*10 mm/ })
+      .waitFor();
+    assert.equal(await p.locator('#hold').isVisible(), false);
+    assert.equal(await fast.innerText(), '1');
+    await click(p, 'page:tools');
+    await click(p, 'page:gear');
+    await click(p, 'match');
+    await click(p, 'page:service');
+  }
   await fast.click();
   await top(p, /bolt 2/i);
   await p.reload();

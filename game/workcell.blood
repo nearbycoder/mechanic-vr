@@ -153,6 +153,7 @@ struct Workcell {
     taken: f32=0.0
     mounted: bool=false
     pulling: bool=false
+    scanned: u64=0
     chosen: u64=NO_PART
     state: u64=NO_PART
     view: u64=NO_PART
@@ -391,7 +392,8 @@ fn dock_cart(mut cell: Workcell,s: Shop,c: Automobile,f: bxr.input.Frame,roll: b
     let side=if option(s,5) { -1.0f32 } else { 1.0f32 }
     let body=ry(bxr.input.heading(f.head))
     let turn=1.19f32
-    let gap=0.575*blend(1.0,arm(s),0.6)
+    let short=clamp((1.0-arm(s))*3.8,0.0,1.0)
+    let gap=0.575*blend(1.0,arm(s),0.6+short*0.4)
     let hood=s.view==1 && s.active==1
     let at=f.head.pos
     if cell.roam {
@@ -411,7 +413,7 @@ fn dock_cart(mut cell: Workcell,s: Shop,c: Automobile,f: bxr.input.Frame,roll: b
         // Work on the cart's own side needs room for the wrench to swing.
         // Stand the cart level with the player, clear of the job.
         let job=body.conjugate().mul_vec3(c.focus.sub(f.head.pos))
-        if job.x*side>0.02 && -job.z>0.0 { turn=1.62;gap*=1.17 }
+        if job.x*side>0.02 && -job.z>0.0 { turn=1.62;gap*=1.17-0.17*short }
     }
     cell.side=side
     at=f.head.pos.add(body.mul_vec3(v(sn(turn)*gap*side,0.0,-cs(turn)*gap)))
@@ -558,10 +560,16 @@ fn stand_for(c: Automobile,s: Shop,tall: f32) -> (math.Vec3,f32) {
     let p=s.selected
     let eye=if s.active==0 { eye_level(s,tall) } else { natural_eye(tall) }
     if s.active==0 { return (v(0.0,eye,b.long+1.66),0.0) }
-    if s.view==0 && p==P_HOOD && has_hood(s) && s.focus==0 && s.scanned==1 && s.parts[P_HOOD].state!=ON_BENCH && s.faults_pending() {
-        let dir=if b.mid { -1.0f32 } else { 1.0f32 }
-        let edge=hood_edge(c)
-        return (v(0.0,maxf(b.deck+0.42,1.12),edge.z+dir*0.46*reach),if b.mid { HALF*2.0 } else { 0.0 })
+    if s.view==0 && p==P_HOOD && has_hood(s) && s.focus==0 {
+        // The handle moves back and up with the open panel. Approach the
+        // hanging loop itself instead of returning to the scan port.
+        let closing=s.parts[P_HOOD].state==ON_BENCH
+        if closing || (s.scanned==1 && s.faults_pending()) {
+            let dir=if b.mid { -1.0f32 } else { 1.0f32 }
+            let grip=hood_grip(c,s)
+            let height=if closing { grip.y+0.12f32 } else { maxf(b.deck+0.42,1.12) }
+            return (v(grip.x,height,grip.z+dir*0.46*reach),if b.mid { HALF*2.0 } else { 0.0 })
+        }
     }
     if s.view==0 || p>=P_RAIL { return (v(-0.04,maxf(minf(eye,1.55)-0.05,b.deck+0.29),b.long+0.62*reach),0.0) }
     let at=mount_at(c,s)
@@ -593,7 +601,11 @@ fn stand_for(c: Automobile,s: Shop,tall: f32) -> (math.Vec3,f32) {
 /// Travel only when a different job is out of reach. Small changes leave the
 /// player, the cart and the horizon exactly where they were.
 fn follow_job(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.Frame,force: bool,now: bool) {
-    let changed=p.cell.chosen!=s.selected || p.cell.view!=s.view || p.cell.lift!=s.lift || p.cell.active!=s.active ||
+    // Scanning can change the target from the connector to the front edge
+    // without changing either the selected component or the view.
+    let latch=s.selected==P_HOOD && s.scanned!=p.cell.scanned
+    p.cell.scanned=s.scanned
+    let changed=latch || p.cell.chosen!=s.selected || p.cell.view!=s.view || p.cell.lift!=s.lift || p.cell.active!=s.active ||
         (s.selected==P_HOOD && p.cell.state!=s.parts[s.selected].state)
     p.cell.chosen=s.selected
     p.cell.view=s.view
@@ -608,7 +620,7 @@ fn follow_job(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.F
     let (to,yaw)=approach(c,s,p.cell.tall)
     let flat=v(to.x-f.head.pos.x,0.0,to.z-f.head.pos.z)
     let turn=bxr.input.wrap_angle(yaw-bxr.input.heading(ry_pose(f.rig.yaw))).abs()
-    if !force && flat.length()<0.27 && turn<0.7 && (to.y-f.head.pos.y).abs()<0.23 { return }
+    if !force && !latch && flat.length()<0.27 && turn<0.7 && (to.y-f.head.pos.y).abs()<0.23 { return }
     let place=v(to.x,clamp(to.y-f.rig.to_room(f.head).pos.y,-1.13,1.5),to.z)
     // The first frame of a session is still dark, so it starts in place.
     if now { w.rig.stand(f.head,place,yaw) } else { p.moves.go(place,yaw) }

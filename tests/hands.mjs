@@ -96,6 +96,54 @@ const lesson = (device) => () =>
     return trail.length + ' actions';
   });
 
+/** A seated player with short reach still has to be able to reach the handles.
+ * The robot itself can stretch arbitrarily far. Check the actual station. */
+const seatedRaven = () =>
+  enter('quest3', async (page) => {
+    await page.evaluate(async () => {
+      coach.end();
+      app.run('REACH', 135);
+      app.guide(true);
+      app.station(2, 0);
+      await bot.frames(60);
+    });
+    const ranges = {};
+    for (let i = 0; i < 35; i++) {
+      const { id, range, step } = await page.evaluate(async () => {
+        await bot.until(() => !bot.m[218], 'the station to settle');
+        await bot.frames(6);
+        const [x, y, z] = bot.target.map((n, k) => n - bot.head[k]);
+        return { id: coach.id, range: Math.hypot(x, y + 0.2, z), step: app.s.nextStep };
+      });
+      if (step === 'DYNO') break;
+      ranges[id] = range;
+      if (id === 'mat') {
+        // Try to return the faulty battery before taking a replacement.
+        const refused = await page.evaluate(async () => {
+          const h = bot.m[212] === 2 ? 0 : 1;
+          await bot.move(h, bot.target);
+          await bot.move(h, bot.at(48), { from: () => bot.at(235), steps: 24 });
+          await bot.frames(6);
+          return [app.s.nextStep, app.s.cash, app.s.current.state, app.note];
+        });
+        assert.deepEqual(refused.slice(0, 3), ['REPLACE', 850, 1]);
+        assert.match(refused[3], /failed/);
+      }
+      await page.evaluate(async () => {
+        await bot.act();
+        await bot.frames(8);
+      });
+    }
+    assert.equal(await page.evaluate(() => app.s.nextStep), 'DYNO');
+    for (const id of ['hood.open', 'hood.close', 'pull', 'mat', 'ratchet.turn', 'torque.turn'])
+      assert.ok(ranges[id] < 0.52, id + ' is ' + ranges[id] + ' m from the player');
+    assert.ok(ranges['torque.take'] < 0.63, 'Torque wrench is ' + ranges['torque.take'] + ' m away');
+    assert.deepEqual(
+      await page.evaluate(() => [app.s.tests, app.s.costs, app.s.missing, app.s.faults]),
+      [1, 95, 0, 0],
+    );
+  });
+
 /** One sandbox order with a chosen fault, up to its road or roller test. */
 async function order(page, vehicle, part) {
   await page.evaluate(
@@ -335,6 +383,7 @@ const scenarios = {
   'circuit-hands': circuit('android'),
   'lesson-controllers': lesson('quest3s'),
   'lesson-hands': lesson('android'),
+  'seated-raven': seatedRaven,
   body,
   'job-fuse': job(0, 3),
   'job-wiring': job(0, 4),

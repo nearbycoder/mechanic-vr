@@ -29,7 +29,9 @@ fn offer(mut r: Reach,a: bxr.interact.Actor,kind: u64,item: u64,at: math.Vec3,ra
     let ray=a.aim.forward()
     let delta=at.sub(a.aim.pos)
     let depth=ray.dot(delta)
-    if depth<0.24 || depth>2.6 { return }
+    // A handle a little beyond fingertip reach still answers to pointing.
+    // Direct contact above always wins, including contact with a different tool.
+    if depth<0.025 || depth>2.6 { return }
     let miss=std.f32.sqrt(maxf(0.0,delta.length_sq()-depth*depth))/(radius*0.42+depth*0.047)
     if miss<1.0 && 2.0+miss<r.score { r=Reach { kind,item,score:2.0+miss,far:true } }
 }
@@ -193,13 +195,19 @@ fn wants_release(p: Pilot,s: Shop,a: bxr.interact.Actor,h: u64) -> bool {
 fn near_bolt(c: Automobile,s: Shop,at: math.Vec3,radius: f32) -> u64 {
     let q=s.selected
     let best=radius*radius
+    let marked=best
     let found=NO_PART
     if c.fastener>=6 || s.focus==0 || q>=P_RAIL { return found }
     for i in 0..bolts(s.vehicle,q) {
         if flag(s.parts[q].loose,i)!=(s.parts[q].state==REFIT) { continue }
         let d=at.sub(c.marks[i]).length_sq()
+        if i==c.fastener { marked=d }
         if d<best { best=d; found=i }
     }
+    // A few millimetres of tracking drift can tip a tie on a crowded hub.
+    // Prefer the indicated head only within the original contact radius.
+    if marked<radius*radius && found!=c.fastener && (option(s,0) || strict(s)) &&
+        std.f32.sqrt(marked)-std.f32.sqrt(best)<0.005 { return c.fastener }
     found
 }
 

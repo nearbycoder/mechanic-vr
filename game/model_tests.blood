@@ -52,3 +52,29 @@ test "inspection fixtures remove all child entities and reuse the same gear stoc
     w.despawn(room)
     assert w.count()==0
 }
+
+test "a socket straddling two heads favors the marker without stealing a deliberate choice" {
+    let c=Automobile { fastener:1 }
+    let s=Shop { active:1,vehicle:0,selected:P_BATTERY,focus:1,settings:1 }
+    c.marks[0]=v(-0.022,0.0,0.0)
+    c.marks[1]=v(0.022,0.0,0.0)
+    assert near_bolt(c,s,v(-0.001,0.0,0.0),0.04)==1
+    assert near_bolt(c,s,v(-0.016,0.0,0.0),0.04)==0
+    s.settings=0
+    assert near_bolt(c,s,v(-0.001,0.0,0.0),0.04)==0
+    s.parts[P_BATTERY].loose=1
+    assert near_bolt(c,s,c.marks[0],0.04)==NO_PART
+}
+
+test "a seated player can reach a handle between palm contact and a distant grab" {
+    let a=bxr.interact.Actor.new(1)
+    let target=Reach {}
+    offer(mut target,a,HOLD_TOOL,T_TORQUE,v(0.0,0.0,-0.15),0.084,true)
+    assert target.item==T_TORQUE && target.far
+    // An actual grip outranks a ray. Objects behind the wrist never compete.
+    offer(mut target,a,HOLD_TOOL,T_METER,v(0.04,0.0,0.0),0.084,true)
+    assert target.item==T_METER && !target.far
+    let behind=Reach {}
+    offer(mut behind,a,HOLD_TOOL,T_TORQUE,v(0.0,0.0,0.15),0.084,true)
+    assert behind.kind==HOLD_NONE
+}

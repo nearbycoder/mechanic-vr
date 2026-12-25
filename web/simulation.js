@@ -152,6 +152,9 @@ export class Simulation {
     if (name !== 'FUEL' && name !== 'HANDWHEEL' && name !== 'VALVE') this.read();
     return result;
   }
+  fastener(bolt, tightening) {
+    return this.x.e.shop_fastener(this.x.h, bolt, Number(tightening));
+  }
   probe(origin, ray) {
     const { x } = this;
     const hit = x.e.shop_probe(x.h, ...origin, ...ray);

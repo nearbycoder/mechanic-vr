@@ -179,7 +179,12 @@ export function hint(s, step) {
   const what = label(s).toLowerCase();
   const help = {
     SCAN: 'Connect the scan computer to read stored fault codes.',
-    TEST: tools[p.test].help,
+    TEST:
+      p.id === partId.battery && s.fresh && s.mode === 0
+        ? 'Clicks and dim lamps suggest low voltage. Test the battery against ' + instrument(s).spec + '.'
+        : p.test === toolId.meter
+          ? 'Compare the meter reading with ' + instrument(s).spec + '.'
+          : tools[p.test].help,
     SELECT: 'Choose a component and test it. Each new test reduces your diagnostic bonus.',
     LIFT: 'Lift the vehicle to clear the underside and unload the wheels.',
     REMOVE: p.socket

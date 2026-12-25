@@ -182,10 +182,21 @@ export class Workshop {
     this.hooks.message?.(msg, tone);
   }
   run(op, ...args) {
-    const result = this.sim.run(op, ...args);
+    return this.check(this.sim.run(op, ...args));
+  }
+  check(result) {
     if (result) {
       this.slips = (this.slips || 0) + 1;
-      this.message(problems[result]?.[1] || 'That operation is unavailable.', 'error');
+      const { s } = this;
+      const [reason, message] = problems[result] || [];
+      let help = message;
+      if (reason === 'SOCKET') help = s.socket + ' mm fitted. Use the ' + s.part.socket + ' mm socket.';
+      if (reason === 'TORQUE' || reason === 'OVER')
+        help = s.torque + ' Nm set. Adjust the wrench to ' + s.part.nm + ' Nm.';
+      if (reason === 'ORDER') help = 'Tighten bolt ' + (s.selectedBolt + 1) + ' next.';
+      if (reason === 'MOUNT' && s.under < parts.length)
+        help = 'Fit and secure ' + label(s, s.under) + ' first.';
+      this.message(help || 'That operation is unavailable.', 'error');
       this.hooks.feedback?.('error', this.s.tool);
       return false;
     }
@@ -450,6 +461,7 @@ export class Workshop {
     const length =
       timing * (s.tool === toolId.impact ? 0.48 : 1) * (has(s, 8) ? 0.74 : 1) * (animated ? 1.7 : 1);
     const turning = step === 'REMOVE' || step === 'TIGHTEN';
+    if (turning && !this.check(this.sim.fastener(bolt, step === 'TIGHTEN'))) return false;
     const index = turning ? bolt : 255;
     const physical =
       animated &&
@@ -721,10 +733,9 @@ export class Workshop {
     if (!w) return;
     this.cancelStroke();
     const { s } = this;
-    if (w.step === 'REPLACE') {
-      this.replace();
-      return;
-    }
+    // A release can arrive before the next progress tick after a handoff.
+    if (w.part !== s.selected || w.tool !== s.tool) return false;
+    if (w.step === 'REPLACE') return this.replace(w.part);
     const op = taskSteps[w.step] ?? 'FIX';
     const ok = this.run(op, op === 'LIFT' ? 2 : w.bolt);
     if (ok) {
@@ -754,6 +765,7 @@ export class Workshop {
       if (shut) this.hooks.pulse?.(0.9, 110);
       this.afterWork();
     } else this.redraw();
+    return ok;
   }
   afterWork() {
     const { s } = this;
@@ -782,14 +794,12 @@ export class Workshop {
     this.save();
     this.redraw(true);
   }
-  replace() {
-    const { s } = this;
-    if (s.mode !== 1 && !s.current.stock && !this.run('BUY', s.selected)) return;
-    if (this.run('REPLACE')) {
-      this.message(label(s) + ' · New part installed on bench', 'good');
-      this.hooks.feedback?.('ok', 0);
-      this.afterWork();
-    }
+  replace(part = this.s.selected) {
+    if (!this.run('REPLACE', part, 1)) return false;
+    this.message(label(this.s) + ' · New part ready to fit', 'good');
+    this.hooks.feedback?.('ok', 0);
+    this.afterWork();
+    return true;
   }
   feedback() {
     const m = this.sim.meter;

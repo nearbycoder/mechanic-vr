@@ -13,6 +13,8 @@ import {
   partId,
   label,
   guided,
+  instrument,
+  bad,
   money,
   boltCount,
   complaint,
@@ -396,14 +398,13 @@ export class Coach {
   fill(text) {
     const { app } = this,
       { s } = app;
-    const { step } = s.active ? task(app) : {};
-    const need = s.active ? tools[task(app).tool] : null;
-    const done = step === 'REMOVE' ? boltCount(s) : s.station - boltCount(s);
+    const { step, tool, bolt = 0 } = s.active ? task(app) : {};
+    const need = tools[tool];
     const words = {
       part: low(label(s)),
       socket: s.part.socket,
       nm: s.part.nm,
-      bolt: Math.min(s.station, done + 1),
+      bolt: (app.stroke?.bolt < s.station ? app.stroke.bolt : bolt) + 1,
       bolts: s.station,
       grams: s.weight,
       wires: [0, 1, 2].filter((i) => s.current.pins & (1 << i)).length,
@@ -570,9 +571,31 @@ export class Coach {
       const w = app.stroke;
       const warned = now < this.noteUntil;
       const note = warned ? this.note : app.note;
+      let text = this.fill((this.bare && line.hand) || line.text);
+      if (s.selected === partId.battery && s.fresh && s.mode === 0) {
+        const { value, spec } = instrument(s);
+        if (this.id === 'meter.touch')
+          text = 'Dim lamps suggest low voltage. Hold the probes on the battery. Spec ' + spec + '.';
+        if (this.id === 'ratchet.take' && s.current.known === 1 && bad(s.current))
+          text =
+            value +
+            ' is below spec (' +
+            spec +
+            '). Take the ratchet with the ' +
+            s.part.socket +
+            ' mm socket.';
+      }
+      if (
+        (this.now.target === 'bolt' || this.id === 'ratchet.take' || this.id === 'torque.take') &&
+        s.part.socket &&
+        s.socket !== s.part.socket
+      ) {
+        text =
+          'Open Tools → Socket & torque. Change the ' + s.socket + ' mm socket to ' + s.part.socket + ' mm.';
+      }
       cards.coach({
         title: this.fill(line.title),
-        text: this.fill((this.bare && line.hand) || line.text),
+        text,
         note: note || '',
         tone: warned || app.tone === 'error' || app.tone === 'warn' ? 'warn' : 'good',
         chip: this.lesson ? 'LESSON  ' + (Math.max(this.peak, place) + 1) + ' / ' + lesson.length : 'NOW',

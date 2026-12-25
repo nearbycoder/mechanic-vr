@@ -141,14 +141,9 @@ fn glove_contact(c: Automobile,s: Shop,a: bxr.interact.Actor) -> Hit {
     let hand=a.kind==bxr.abi.HAND_TRACKED_HAND
     let center=if hand { a.pinch } else { a.grip.pos }
     if c.fastener<6 {
-        let part=s.parts[p]
         let contact=if hand { a.tip } else { center }
-        let radius=if hand { 0.031f32 } else { 0.046f32 }
-        for i in 0..bolts(s.vehicle,p) {
-            if flag(part.loose,i)!=(part.state==REFIT) { continue }
-            let d=contact.sub(c.marks[i]).length_sq()
-            if d<radius*radius && d<h.score { h=Hit { part:p,bolt:i,distance:0.0,score:d } }
-        }
+        let i=near_bolt(c,s,contact,if hand { 0.031 } else { 0.046 })
+        if i!=NO_PART { return Hit { part:p,bolt:i,distance:0.0 } }
         return h
     }
     let radius=clamp(c.fsize*0.82,0.028,0.23)+0.028

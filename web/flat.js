@@ -133,7 +133,10 @@ export class FlatInput {
     } else if (this.a.s.view === 6 && hit.bolt >= 96 && hit.bolt <= 196 && !this.drag.pan) {
       this.drag.lever = true;
       this.a.setLever(hit.bolt - 96);
-    } else if (target && this.a.s.view !== 6) this.drag.work = this.a.stageInput(hit, 'pointer');
+    } else if (target && this.a.s.view !== 6) {
+      this.drag.attempted = true;
+      this.drag.work = this.a.stageInput(hit, 'pointer');
+    }
     this.cam.button = 1;
     this.ui.hover.hidden = true;
   }
@@ -241,7 +244,8 @@ export class FlatInput {
         abort,
         this.a.cable || this.a.probes.held.has('pointer') ? this.hit(e.clientX, e.clientY) : null,
       );
-    else if (!d.moved && !d.pan && !abort && !d.wheel && this.a.s.view !== 6) this.a.stageInput(d.hit, 'tap');
+    else if (!d.attempted && !d.moved && !d.pan && !abort && !d.wheel && this.a.s.view !== 6)
+      this.a.stageInput(d.hit, 'tap');
     if (this.a.stroke?.source === 'tap') this.a.release('tap');
     this.drag = null;
     this.cam.button = 0;

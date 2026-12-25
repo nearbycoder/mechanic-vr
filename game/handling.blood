@@ -106,10 +106,7 @@ fn bit_contact(c: Automobile,s: Shop,touch: math.Vec3) -> Hit {
     if c.fastener>=6 || s.focus==0 || s.view==5 || s.view==10 || s.view==YARD || s.view==SURFACE || instrument_bay(s) { return h }
     if !socket_ready(s.tool) && s.tool!=T_DRIVER && s.tool!=T_PLIERS { return h }
     let radius=clamp(0.032*s.reach.to_f32()*0.01,0.024,0.051)
-    for i in 0..bolts(s.vehicle,p) {
-        if flag(s.parts[p].loose,i)!=(s.parts[p].state==REFIT) { continue }
-        let dist=touch.sub(c.marks[i]).length_sq()
-        if dist<radius*radius && dist<h.score { h=Hit { part:p,bolt:i,distance:0.0,score:dist } }
-    }
+    let i=near_bolt(c,s,touch,radius)
+    if i!=NO_PART { return Hit { part:p,bolt:i,distance:0.0 } }
     h
 }

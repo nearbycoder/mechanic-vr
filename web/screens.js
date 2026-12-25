@@ -191,7 +191,8 @@ function partList(s, i) {
 /** The starter key, and what the engine gave away when it was last turned. */
 function keyRow(a) {
   const told = a.cases?.sound;
-  return btn('Turn the key', 'key', 'wrench', told ? told[0] : 'Listen');
+  const check = !a.s.faults && !a.s.missing && !a.sim.meter[262];
+  return btn('Turn the key', 'key', 'wrench', check ? 'Check repair' : told ? told[0] : 'Listen');
 }
 /** Three parts that could explain the complaint, each with its own sign. */
 function suspectRows(a) {
@@ -333,6 +334,10 @@ function workRows(a, manual = false) {
     );
     return rows;
   }
+  if (!manual && moving && d.known === 1 && part.test === toolId.meter) {
+    const { value, spec } = instrument(s);
+    rows.push(note(value + ' · Spec ' + spec, bad(d) ? 'warn' : 'ok'));
+  }
   if (moving) {
     rows.push(
       title(
@@ -428,7 +433,12 @@ function workRows(a, manual = false) {
     if (testPoint) rows.push(btn('Powertrain stand', 'rig:' + testPoint.join(':'), 'motor', 'Cutaway'));
     rows.push(link('View test procedure', 'page:method', 'help'));
   }
-  if (['FIX', 'WASH', 'WELD', 'FILL', 'PIN', 'BALANCE'].includes(step) && p < partId.rail && part.fault)
+  if (
+    ['FIX', 'WASH', 'WELD', 'FILL', 'PIN', 'BALANCE'].includes(step) &&
+    p < partId.rail &&
+    part.fault &&
+    d.health < 100
+  )
     rows.push(btn('Replace part', 'replace', 'cube', d.stock ? d.stock + ' in stock' : tagMoney(s, s.price)));
   if (
     !manual &&
@@ -436,6 +446,7 @@ function workRows(a, manual = false) {
     step !== 'SCAN' &&
     step !== 'LIFT' &&
     step !== 'TIGHTEN' &&
+    !(moving && part.test === toolId.meter) &&
     s.current.known === 1 &&
     bad(s.current)
   )
@@ -816,6 +827,7 @@ export function screen(a) {
         isOpen(d) &&
           p.id < 138 &&
           p.fault &&
+          d.health < 100 &&
           btn('Use replacement', 'replace', 'cube', d.stock ? d.stock + ' in stock' : tagMoney(s, s.price)),
         isOpen(d) &&
           !bad(d) &&
