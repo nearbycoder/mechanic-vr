@@ -3,6 +3,7 @@
 // the action it has just taught has been done; after that the same guide
 // stays quietly beside the work.
 import { lines, lesson } from '../content/lesson.mjs';
+import { lineClosing } from './transfer.js';
 import { Cards } from './cards.js';
 import { compare } from './difference.js';
 import { task, working, low, machines, wet, PORT } from './hands.js';
@@ -103,10 +104,12 @@ const control = (id, spot, ghost) => ({ ...at(id, 'control', ghost), spot });
 function fluids(m) {
   const filling = m[131],
     mixed = m[137];
+  if (lineClosing(m)) return at('fluid.settle');
   if (m[146] && m[151]) return control('fluid.stop', 223, 'none');
   if (!m[144] || (!filling && !m[133])) return at('fluid.seal', 'go', 'press');
   if (!filling || mixed) return control('fluid.drain', 222, m[145] ? 'none' : 'lower');
   if (m[133] > m[148] + 0.00001) return at('fluid.over', 'tablet', 'press');
+  if (m[140]) return at('fluid.bleed');
   if (m[151] && m[138] < m[139]) return control('fluid.bleed', 224, 'press');
   if (m[136] !== m[130]) return control('fluid.grade', 225 + m[130], 'touch');
   return control('fluid.pour', 223, m[146] ? 'none' : 'lift');
@@ -575,6 +578,8 @@ export class Coach {
       const note = warned ? this.note : app.note;
       const warning = warned || app.tone === 'error' || app.tone === 'warn';
       let text = this.fill((this.bare && line.hand) || line.text);
+      if (this.id === 'fluid.bleed' && m[140])
+        text = 'Let the red plunger spring back. Stroke ' + m[138] + ' of ' + m[139] + '.';
       if (s.selected === partId.battery && s.fresh && s.mode === 0) {
         const { value, spec } = instrument(s);
         if (this.id === 'meter.touch')

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { game, advance } from './driver.mjs';
+import { Workshop } from '../web/controller.js';
+import { situation } from '../web/coach.js';
+import { transferReadout } from '../web/transfer.js';
 import { partId, vehicles, problems, toolId } from '../web/jobs.js';
 
 const close = (a, b, eps = 1e-4) => assert.ok(Math.abs(a - b) < eps, a + ' and ' + b);
@@ -47,6 +50,61 @@ function fill(sim) {
   if (!sim.meter[151]) trim(sim, 3, 3);
   assert.equal(sim.meter[151], 1);
 }
+
+test('the tablet and glove wait for flow to stop and each bleeder stroke to return', async () => {
+  for (const id of fluids) {
+    const sim = await game();
+    const a = new Workshop(sim);
+    sim.require('ACCEPT', 1, 0);
+    access(sim, id);
+    drain(sim);
+    a.go('transfer');
+    const m = sim.meter;
+    const primary = () => a.model.items.find((i) => i.mood === 'primary')?.cmd;
+    a.act('flow:1:100');
+    for (let i = 0; i < 500 && m[133] < 0.97; i++) advance(sim, 1 / 72);
+    a.act('flow:0:0');
+    advance(sim, 1 / 72);
+    a.feedback();
+    assert.equal(m[150], 0);
+    assert.equal(primary(), undefined);
+    assert.equal(situation(a, {}).target, 'none');
+    assert.match(transferReadout(m).status, /closing/i);
+    if (m[139]) {
+      a.fluid.acquire({ bolt: 224 }, 'pointer');
+      assert.equal(a.saves.review, null);
+      assert.equal(m[138], 0);
+    }
+    tick(sim, 3);
+    a.feedback();
+    assert.equal(m[151], 1);
+    const level = m[133];
+    for (let n = 1; n <= m[139]; n++) {
+      assert.equal(primary(), 'bleed');
+      assert.equal(situation(a, {}).ghost, 'press');
+      a.act('bleed');
+      tick(sim, 3);
+      a.feedback();
+      assert.ok(m[140] > 0);
+      assert.equal(primary(), undefined);
+      assert.equal(situation(a, {}).target, 'none');
+      assert.match(transferReadout(m).status, /return/i);
+      assert.ok(!a.model.items.some((i) => /pour|tilt/i.test(i.text)));
+      // An early second touch cannot pump twice or spoil a clean order.
+      a.fluid.acquire({ bolt: 224 }, 'pointer');
+      assert.equal(a.saves.review, null);
+      tick(sim, 2);
+      a.feedback();
+      assert.equal(m[138], n);
+      assert.equal(m[133], level);
+    }
+    assert.equal(primary(), 'seal');
+    assert.equal(situation(a, {}).id, 'fluid.seal');
+    assert.ok(!a.model.items.some((i) => /pour|tilt/i.test(i.text)));
+    a.act('seal');
+    assert.equal(sim.s.current.health, 100);
+  }
+});
 
 test('every reservoir can be drained, measured, purged and sealed across all 18 models', async () => {
   const sim = await game();

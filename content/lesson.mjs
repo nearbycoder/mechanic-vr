@@ -218,6 +218,10 @@ export const lines = {
     title: 'Right there',
     text: 'Between the rings. Let go of the jug.',
   },
+  'fluid.settle': {
+    title: 'Closing the line',
+    text: 'Wait for the flow to stop and the level to settle.',
+  },
   'fluid.over': {
     title: 'A little too much',
     say: 'A bit too much. Draw some back off with the minus button on your tablet.',

@@ -205,8 +205,8 @@ async function bench({ page: p, url }) {
   }
   await meter.getByText('Bleed air · 0/2').waitFor();
   await p.mouse.click(...button);
+  // The meter goes back to Bleed air when the plunger has actually returned.
   await meter.getByText('Bleed air · 1/2').waitFor();
-  await p.waitForTimeout(570);
   await p.mouse.click(...button);
   await meter.getByText('Ready to seal').waitFor();
   await snap('purge');

@@ -40,6 +40,9 @@ export class FluidControls {
       if (!a.run('CARTRIDGE', k)) return;
       a.hooks.feedback?.('tool', toolId.funnel);
     } else if (op === 'bleed') {
+      // A lingering finger can touch the plunger again as it springs back.
+      // Ignore that contact without charging a mistake to the work order.
+      if (m[140] || !m[150]) return;
       if (!a.run('BLEED')) return;
       a.hooks.feedback?.('plunger', toolId.drain, 461);
     } else if (op === 'seal') {

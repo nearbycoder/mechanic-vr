@@ -522,7 +522,7 @@ function circuitScreen(a) {
 
 function fluidScreen(a) {
   const m = a.sim.meter;
-  const { name, ready, mixed, filling, over, pressure, full } = transferReadout(m);
+  const { name, ready, waiting, mixed, filling, over, pressure, full } = transferReadout(m);
   const flow = m[145] || m[146];
   const needPump = filling && full && !mixed && m[138] < m[139];
   const wrong = filling && m[136] !== m[130];
@@ -548,24 +548,29 @@ function fluidScreen(a) {
       filling && tokens(grades.map((text, i) => ({ text, cmd: 'bottle:' + i, selected: m[136] === i }))),
       flow
         ? primary('Stop flow', 'flow:0:0', 'close')
-        : ready
-          ? primary(one, 'seal', 'check')
-          : needPump
-            ? primary('Pump bleeder · ' + pressure, 'bleed', 'wrench')
-            : primary(
-                drain ? 'Open valve' : 'Tilt jug',
-                drain ? 'flow:0:100' : 'flow:1:100',
-                drain ? 'next' : 'rotate',
-              ),
+        : waiting
+          ? m[140]
+            ? row('Let the plunger return', pressure)
+            : row('Closing line', 'Wait for level')
+          : ready
+            ? primary(one, 'seal', 'check')
+            : needPump
+              ? primary('Pump bleeder · ' + pressure, 'bleed', 'wrench')
+              : primary(
+                  drain ? 'Open valve' : 'Tilt jug',
+                  drain ? 'flow:0:100' : 'flow:1:100',
+                  drain ? 'next' : 'rotate',
+                ),
       filling && control('Metering dose', litres(m[132] * 0.05), 'flow:2:5', 'flow:3:5'),
       filling &&
         !flow &&
         !drain &&
         !ready &&
+        !waiting &&
         !needPump &&
         btn('Slow pour', 'flow:1:71', 'next', 'Fine control'),
-      filling && m[139] > 0 && row('Air purge', pressure + ' strokes', m[138] === m[139] ? 'ok' : ''),
-      note(hint, mixed || over || wrong ? 'warn' : ''),
+      filling && m[139] > 0 && row('Air purge', pressure + ' strokes', ready ? 'ok' : ''),
+      !waiting && !ready && note(hint, mixed || over || wrong ? 'warn' : ''),
       btn('Cancel transfer', 'page:' + a.fluid.wayBack, 'close'),
     ],
     a.fluid.wayBack,

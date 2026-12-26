@@ -6,36 +6,28 @@ export const grades = ['O-40', 'C-20', 'G-75', 'B-04'];
 const names = ['Engine oil', 'Coolant', 'Gear oil', 'Brake fluid'];
 const hues = ['#ffb237', '#21e7a0', '#ff475b', '#ffd881'];
 export const litres = (ml) => (ml >= 1000 ? (ml / 1000).toFixed(2) + ' L' : Math.round(ml) + ' ml');
+// Releasing a handle closes its valve over the next few simulation ticks.
+export const lineClosing = (m) => !m[145] && !m[146] && !m[150];
 export function transferReadout(m) {
   const filling = !!m[131],
     ready = !m[144],
+    waiting = lineClosing(m) || !!m[140],
     mixed = !!m[137],
     full = !!m[151];
   const kind = m[130],
     wrong = m[136] !== kind;
   const over = m[133] > m[148] + 0.00001;
   const pressure = m[138] + '/' + m[139];
-  const status = mixed
-    ? 'Flush reservoir'
-    : ready
-      ? filling
-        ? 'Ready to seal'
-        : 'Circuit empty'
-      : m[141] || m[145]
-        ? 'Draining'
-        : m[142] || m[146]
-          ? 'Pouring'
-          : !m[150]
-            ? 'Closing line'
-            : !filling
-              ? 'Open drain'
-              : over
-                ? 'Overfilled'
-                : full && m[139]
-                  ? 'Bleed air · ' + pressure
-                  : wrong
-                    ? 'Check grade'
-                    : 'Below target';
+  let status;
+  if (lineClosing(m)) status = 'Closing line';
+  else if (mixed) status = 'Flush reservoir';
+  else if (ready) status = filling ? 'Ready to seal' : 'Circuit empty';
+  else if (m[141] || m[145]) status = 'Draining';
+  else if (m[142] || m[146]) status = 'Pouring';
+  else if (!filling) status = 'Open drain';
+  else if (over) status = 'Overfilled';
+  else if (full && m[139]) status = (m[140] ? 'Pump returning · ' : 'Bleed air · ') + pressure;
+  else status = wrong ? 'Check grade' : 'Below target';
   const tone = mixed || over ? '#ff5369' : full || ready ? '#51e6a3' : hues[kind];
   const result = filling ? 'Target ' + litres(m[132]) : 'Collected ' + litres(m[132] * m[143]);
   const first = litres(m[133] * m[132]);
@@ -49,6 +41,7 @@ export function transferReadout(m) {
     result,
     level: Math.min(1, m[133] / 1.18),
     ready,
+    waiting,
     full,
     mixed,
     filling,
