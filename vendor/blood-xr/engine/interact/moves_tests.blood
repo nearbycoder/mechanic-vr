@@ -112,7 +112,7 @@ fn Mover.put_palm(mut m: Mover, h: u64, p: Palm) {
     for k in 0..4u64 { m.joint(h, 1 + k, p, base.lerp(end, k.to_f32() / 3.0)) }
 }
 
-fn Mover.frame(mut m: Mover) {
+fn Mover.frame(mut m: Mover, station: Option<math.Vec3> = .None) {
     let dt = 1.0 / m.hz
     m.input[bxr.abi.IN_TIME] += dt
     m.input[bxr.abi.IN_DT] = dt
@@ -138,6 +138,7 @@ fn Mover.frame(mut m: Mover) {
     m.w.rig.apply(mut f)
     m.w.begin()
     m.t.update(f)
+    if station is .Some(at) { m.w.rig.stand(f.head, at, 0.0) }
     let out = m.l.step(mut m.w, m.t, f)
     if out.jumped { m.jumps += 1 }
     if out.landed.is_some() { m.landed = out.landed }
@@ -945,4 +946,105 @@ test "tally of signs" {
     dbg("everyday hands, ${seconds} s: ${arcs} arcs, ${jumps} leaps")
     assert shown * 20 >= made * 19 && landed * 20 >= made * 19 && turned * 20 >= made * 19
     assert arcs * 20 <= PEOPLE && jumps == 0
+}
+
+test "a continuously tracked thumb takes over when the turning hand opens" {
+    for hz in RATES {
+        let m = mover(hz)
+        m.hands = [thumb_up(0, 0.0), thumb_up(1, 0.0)]
+        m.wait(0.4)
+        m.hands[0] = thumb_up(0, -1.0)
+        m.wait(0.35)
+        m.hands[1] = thumb_up(1, 1.0)
+        m.clear()
+        m.wait(0.25)
+        assert m.turned > 0.2
+        m.hands[0].rest = 0.0
+        m.clear()
+        m.wait(0.4)
+        assert m.turned < -0.2
+    }
+}
+
+test "the other thumb must rearm after losing tracking during a turn" {
+    for hz in RATES {
+        let m = mover(hz)
+        m.ease(1, thumb_up(1, 0.0), 0.25)
+        m.ease(0, thumb_up(0, 0.0), 0.25)
+        m.wait(0.3)
+        m.ease(0, thumb_up(0, -1.0), 0.25)
+        m.wait(0.35)
+        assert m.turned > 0.2
+        m.hands[1].seen = false
+        m.wait(0.14)
+        m.hands[1] = thumb_up(1, 1.0)
+        m.wait(0.14)
+        m.hands[0].rest = 0.0
+        m.wait(0.25)
+        m.clear()
+        m.wait(0.4)
+        assert m.turned == 0.0
+        m.ease(1, thumb_up(1, 0.0), 0.24)
+        m.wait(0.28)
+        m.ease(1, thumb_up(1, 1.0), 0.24)
+        m.wait(0.35)
+        assert m.turned < -0.2
+    }
+}
+
+test "losing the other thumb while aiming an arc disarms it" {
+    for hz in RATES {
+        for (h, land) in [(0u64, false), (1, false), (0, true), (1, true)] {
+            let m = mover(hz)
+            m.ease(h, thumb_up(h, 0.0), 0.25)
+            m.wait(0.3)
+            m.ease(1 - h, ell(1 - h, 0.1, 0.0), 0.3)
+            m.wait(0.4)
+            assert m.l.teleport.aiming().is_some()
+            m.hands[h].seen = false
+            m.wait(0.14)
+            m.hands[h] = thumb_up(h, bxr.input.side(h))
+            m.wait(0.14)
+            assert m.l.teleport.aiming().is_some()
+            if land { m.hands[1 - h].thumb = 0.0 } else { m.hands[1 - h].rest = 0.0 }
+            m.wait(0.65)
+            assert m.l.teleport.aiming() is .None && m.landed.is_some() == land
+            assert m.turned == 0.0
+        }
+    }
+}
+
+test "an armed thumb cannot carry a turn through station travel" {
+    for hz in RATES {
+        for instant in [false, true] {
+            let m = mover(hz)
+            m.ease(1, thumb_up(1, 0.0), 0.25)
+            m.wait(0.3)
+            let at = math.Vec3.new(1.0, 0.0, -2.0)
+            if !instant { m.l.go(at, 0.0) }
+            m.hands[1].seen = false
+            m.frame(if instant { .Some(at) } else { .None })
+            m.hands[1] = thumb_up(1, 1.0)
+            m.wait(0.85)
+            assert m.jumps == 1 && !m.l.going()
+            assert m.turned == 0.0
+        }
+    }
+}
+
+test "a station change cannot finish an arc aimed at the old station" {
+    for hz in RATES {
+        let m = mover(hz)
+        m.ease(1, ell(1, 0.1, 0.0), 0.3)
+        m.wait(0.4)
+        assert m.l.teleport.aiming().is_some()
+        m.hands[1].thumb = 0.0
+        m.wait(0.04)
+        m.hands[1].seen = false
+        m.frame(.Some(math.Vec3.new(1.0, 0.0, -2.0)))
+        m.hands[1].seen = true
+        m.wait(0.3)
+        assert m.jumps == 1 && m.landed is .None
+        assert m.l.teleport.aiming() is .None
+    }
 }

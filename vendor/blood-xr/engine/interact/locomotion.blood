@@ -321,7 +321,11 @@ pub fn Locomotion.step(mut l: Locomotion, mut w: bxr.World, t: bxr.input.Tracker
     if fresh { l.rest(mut w); l.feet = f.head.pos }
     let rig = w.rig
     // Someone else moved the player since the poses were read. They are right from the next frame.
-    if rig != f.rig { l.feet = rig.to_world(f.rig.to_room(f.head)).pos; return Moved { jumped: true, turned: 0.0, landed: .None } }
+    if rig != f.rig {
+        l.forget_signs(mut w)
+        l.feet = rig.to_world(f.rig.to_room(f.head)).pos
+        return Moved { jumped: true, turned: 0.0, landed: .None }
+    }
     let flat = f.mode == bxr.abi.MODE_FLAT
     let dt = std.f32.min(f.dt, 0.1)
     let acts = actors(t, f)
@@ -351,15 +355,20 @@ priv fn Locomotion.may(l: Locomotion, way: Way) -> bool {
     }
 }
 
+/// A turn or landing needs fresh observations at the new station.
+priv fn Locomotion.forget_signs(mut l: Locomotion, mut w: bxr.World) {
+    l.shown = [Shown {}; 2]
+    l.lean = [Lean {}; 2]
+    l.teleport.cancel(mut w)
+}
+
 /// Puts everything away.
 priv fn Locomotion.rest(mut l: Locomotion, mut w: bxr.World) {
     l.going = .None
     l.vignette = 0.0
     l.swing = Swing {}
-    l.shown = [Shown {}; 2]
-    l.lean = [Lean {}; 2]
     l.walk.vel = math.Vec3.ZERO
-    l.teleport.cancel(mut w)
+    l.forget_signs(mut w)
     l.hint.age = LESSON
     l.hint.glow = 0.0
     l.hint.step(mut w, bxr.input.Pose.IDENTITY, 0.0, [false; 3], false, false, 0.0)
@@ -370,7 +379,7 @@ priv fn Locomotion.leave(
     mut l: Locomotion, mut w: bxr.World, mut rig: bxr.input.Rig, head: bxr.input.Pose, place: bxr.input.Pose,
 ) -> Moved {
     let out = Moved { jumped: false, turned: 0.0, landed: .None }
-    l.teleport.cancel(mut w)
+    l.forget_signs(mut w)
     l.swing.forget()
     l.vignette = 0.0
     if l.shade.dark() < 1.0 { return out }
@@ -431,13 +440,11 @@ priv fn Locomotion.in_headset(
     if !signing {
         out = l.sticks(mut w, mut rig, acts, head, dt)
     }
-    if !signing && !out.jumped {
-        let turned = l.lean_turn(mut w, mut rig, t, head, free, dt)
-        if turned != 0.0 {
-            l.learned(mut w, .Turn)
-            out.turned = turned
-            out.jumped = l.turn.snap > 0.0
-        }
+    let turned = l.lean_turn(mut w, mut rig, t, head, free, !signing && !out.jumped, dt)
+    if turned != 0.0 {
+        l.learned(mut w, .Turn)
+        out.turned = turned
+        out.jumped = l.turn.snap > 0.0
     }
 
     let arms: [Arm; 2] = [Arm {}; 2]
@@ -484,14 +491,17 @@ priv fn Locomotion.in_headset(
 /// Turns the player while a raised thumb leans, once for each snap. Returns the angle.
 priv fn Locomotion.lean_turn(
     mut l: Locomotion, mut w: bxr.World, mut rig: bxr.input.Rig, t: bxr.input.Tracker, head: bxr.input.Pose,
-    free: [bool; 2], dt: f32,
+    free: [bool; 2], can_turn: bool, dt: f32,
 ) -> f32 {
     let look = bxr.input.heading(head)
+    let turned: f32 = 0.0
     for h in 0..2u64 {
         let k = l.lean[h]
         let s = l.shown[h]
         let lean: Option<f32> = if free[h] && t.hands[h].tracked && l.may(.Turn) && !l.swing.running && s.sign == .Thumb { s.lean(look) } else { .None }
         let .Some(angle) = lean else { l.lean[h] = Lean {}; continue }
+        // Even when an arc or the other thumb owns this frame, forget a lost gesture.
+        if !can_turn || turned != 0.0 { continue }
         k.until = std.f32.max(k.until - dt, 0.0)
         if angle.abs() < UPRIGHT {
             k.over = 0.0
@@ -501,7 +511,6 @@ priv fn Locomotion.lean_turn(
         } else if angle.abs() > LEANS && k.ready && t.hands[h].velocity.length() < STEADY_HAND {
             k.over += dt
         }
-        let turned: f32 = 0.0
         if l.turn.snap <= 0.0 {
             let push = if k.over > LEAN_FOR { std.f32.clamp((angle.abs() - UPRIGHT) / 0.6, 0.0, 1.0) } else { 0.0 }
             turned = -eased(mut k.rate, std.f32.copysign(push * l.turn.speed, angle), dt)
@@ -513,9 +522,9 @@ priv fn Locomotion.lean_turn(
             }
         }
         l.lean[h] = k
-        if turned != 0.0 { rig.turn_about(head.pos, turned); return turned }
     }
-    0.0
+    if turned != 0.0 { rig.turn_about(head.pos, turned) }
+    turned
 }
 
 /// Closes the edges quickly and opens them slowly.

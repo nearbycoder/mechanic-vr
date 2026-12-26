@@ -7,6 +7,7 @@ This project vendors the ABI, animation, geometry, input, interaction, physics a
 ## Local changes
 
 - [engine/input/tracker.blood](engine/input/tracker.blood) sends a connected XR controller with neither grip nor aim through the existing tracking-loss grace period. Either pose restores tracking. Mouse, transient pointer and tracked-hand input keep their own paths.
+- [signs.blood](engine/interact/signs.blood) and [teleport.blood](engine/interact/teleport.blood) count only consecutive observed poses toward a landing. [locomotion.blood](engine/interact/locomotion.blood) disarms a lost thumb even while the other hand turns or aims. A station change clears both hands' turns and the old arc. Keep the regressions in [moves_tests.blood](engine/interact/moves_tests.blood) when updating.
 - [engine/world/tree.blood](engine/world/tree.blood) adds `set_tree_param` to apply per-instance wear and inspection state to a removable assembly.
 - [engine/world/material.blood](engine/world/material.blood) exposes the environment's optional reflection texture in unused ABI word 15. The game reuses its outside panorama for reflections and keeps the original buffer sizes. Run `node vendor/blood-xr/tools/gen-abi.mjs --check` after an ABI change.
 - The `surface` vector in ABI words 28 to 31 is the last vec4 of the WebGL environment block. The shader uses this vector to project the eight sanding and paint sections on the body in a single draw per panel mesh.
