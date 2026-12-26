@@ -340,8 +340,12 @@ async function boot() {
   display.hud.hidden = false;
   dir.size = '';
   flat(performance.now());
-  if ('serviceWorker' in navigator)
-    navigator.serviceWorker.register('./game-worker.js', { updateViaCache: 'none' }).catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const register = () => navigator.serviceWorker.register('./game-worker.js', { updateViaCache: 'none' });
+    register().catch(() => {
+      if (navigator.onLine) setTimeout(() => register().catch(() => {}), 1000);
+    });
+  }
   supportedModes()
     .then(({ vr }) => {
       if (!vr) return;

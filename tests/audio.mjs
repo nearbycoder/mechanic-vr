@@ -188,6 +188,10 @@ async function touch({ page: p, url }) {
 async function headsetAudio({ page: p, url }) {
   await p.addInitScript({ content: start('quest') });
   await load(p, url);
+  // Let the player look around before entering. The welcome's minimum
+  // display time must start in the headset, regardless of page age.
+  await p.waitForFunction(() => performance.now() >= 3000);
+  assert.equal((await mixReport(p)).contexts, 0);
   for (let i = 0; i < 2; i++) {
     await p.click('#enterVR');
     await p.waitForFunction(() => ears.mix.a.xr && ears.mix.ac?.state === 'running' && !!ears.mix.room);

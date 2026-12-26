@@ -454,7 +454,9 @@ export class Coach {
       { s } = app,
       m = app.sim.meter;
     if (!work.on) return;
-    if (this.lesson) this.advance(now);
+    // Start the lesson clock when its first card appears. Loading the
+    // workshop and waiting for headset permission don't count as reading it.
+    if (this.lesson && this.id) this.advance(now);
     if (
       this.lesson &&
       this.phase === 'repair' &&
@@ -471,7 +473,7 @@ export class Coach {
     // A bolt finishes between two frames of the same swing. Its successor is
     // a new situation only once the count has changed.
     const key = next.id + (next.id.endsWith('.next') ? boltCount(s) : '');
-    if (key !== this.key) {
+    if (!this.id || key !== this.key) {
       this.key = key;
       this.id = next.id;
       this.since = now;

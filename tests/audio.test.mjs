@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { game, advance } from './driver.mjs';
 import { Workshop } from '../web/controller.js';
+import { Coach } from '../web/coach.js';
 import { GarageAudio } from '../web/sound.js';
 import { pitLines } from '../web/pit.js';
 import { partId, vehicles } from '../web/jobs.js';
@@ -116,6 +117,31 @@ test('silent play keeps the relay clue specific to the untested first car and ne
   tick(42000);
   assert.deepEqual(said, [pitLines.raven, pitLines.voltage]);
   assert.equal(mix.ac, null);
+});
+
+test('a late XR entry or lesson restart always begins with one full welcome', async () => {
+  const { a } = await shop();
+  const calls = [];
+  a.hooks.speak = (id) => calls.push(id);
+  // Drive the real lesson without the WebGL card surfaces.
+  const coach = Object.assign(Object.create(Coach.prototype), {
+    app: a,
+    work: { on: true },
+    since: 0,
+    draw() {},
+  });
+  coach.begin();
+  coach.step(15000);
+  assert.equal(coach.id, 'welcome');
+  coach.step(17500);
+  assert.deepEqual(calls, ['welcome']);
+  coach.begin();
+  coach.step(30000);
+  coach.step(32500);
+  assert.equal(coach.id, 'welcome');
+  assert.deepEqual(calls, ['welcome', 'welcome']);
+  coach.step(32700);
+  assert.equal(coach.id, 'fit');
 });
 
 test('the engineer leaves the lesson, electric dyno, saved work and free delivery quiet', async () => {
