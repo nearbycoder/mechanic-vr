@@ -8,7 +8,7 @@ import { listen, mixReport } from './listener.mjs';
 import { start } from './emulator.mjs';
 import { board, frameClock, uncapped } from './robot.mjs';
 import { game, work as repair } from './driver.mjs';
-import { partId } from '../web/jobs.js';
+import { partId, toolId } from '../web/jobs.js';
 import { key } from '../web/simulation.js';
 
 const shots = '.work/shots';
@@ -447,15 +447,20 @@ const payoff =
 async function occlusion() {
   const abi = await import('./vendor/blood-xr/host/abi.js');
   const pose = XRFrame.prototype.getPose;
+  const joints = XRFrame.prototype.fillPoses;
   const hidden = new Set();
   XRFrame.prototype.getPose = function (space, ...args) {
     return hidden.has(space) ? null : pose.call(this, space, ...args);
+  };
+  XRFrame.prototype.fillPoses = function (spaces, ...args) {
+    return !hidden.has(spaces[0]) && joints.call(this, spaces, ...args);
   };
   window.obscure = (h, grip = true, aim = true) => {
     const source = bot.hands[h].inputSource;
     hidden.clear();
     if (grip) hidden.add(source.gripSpace);
     if (aim) hidden.add(source.targetRaySpace);
+    if (source.hand && grip && aim) hidden.add(source.hand.get('wrist'));
   };
   window.sample = (h) => {
     const at = abi.IN_HANDS + h * abi.HAND_STRIDE;
@@ -472,6 +477,124 @@ async function occlusion() {
     };
   };
 }
+
+// Hold the ratchet on the first terminal and interrupt the free hand over the fender.
+const withRatchet =
+  (check, { smooth = false, hz = 72 } = {}) =>
+  async () => {
+    const sim = await game();
+    sim.require('ACCEPT', 0, 0);
+    sim.require('REACH', 135);
+    if (smooth) sim.require('OPTIONS', sim.s.settings | 8);
+    repair(sim, true, (s) => s.nextStep === 'REMOVE' && s.targetPart === partId.battery);
+    await enter(
+      'android',
+      async (page) => {
+        await page.evaluate(occlusion);
+        const before = await page.evaluate(async () => {
+          app.guide(true);
+          app.station(2, 0);
+          await bot.frames(80);
+          await bot.look(bot.target);
+          await bot.grab(0, bot.target);
+          await bot.frames(8);
+          await bot.look(bot.target);
+          await bot.move(0, bot.target, { from: () => bot.at(229), slack: 0.004 });
+          await bot.until(() => bot.m[197] === 0, 'the first battery socket to seat');
+          window.aimWrist = (wristRotation) =>
+            rightHand.setPin({
+              anchor: 'wrist',
+              target: [0.49, 1.1, -0.16],
+              wristRotation,
+            });
+          window.atTerminal = () => ({
+            head: bot.head,
+            yaw: bot.yaw,
+            reach: app.s.reach,
+            eye: bot.m[226],
+            settings: app.s.settings,
+            walked: bot.m[225],
+            tool: bot.m[195],
+            hand: bot.m[196],
+            bolt: bot.m[197],
+            loose: app.s.current.loose,
+          });
+          return atTerminal();
+        });
+        assert.equal(before.tool, toolId.ratchet);
+        assert.deepEqual([before.reach, before.hand, before.bolt, before.loose], [135, 0, 0, 0]);
+        await check(page, before);
+      },
+      '?mode=0',
+      JSON.stringify(sim.save()),
+      hz,
+    );
+  };
+
+const lostGesture = withRatchet(async (page, before) => {
+  const { gap, back, tracking } = await page.evaluate(async () => {
+    // Point just beyond the right fender, at open floor in the aisle.
+    aimWrist([0.310546, -0.504901, -0.634969, 0.495429]);
+    window.closeHand = async () => {
+      rightHand.poseId = 'finger-gun';
+      await bot.frames(36);
+      rightHand.poseId = 'fist';
+      await bot.frames();
+    };
+    await closeHand();
+    obscure(1);
+    await bot.frames(13);
+    const gap = atTerminal();
+    const tracking = sample(1);
+    rightHand.poseId = 'open';
+    obscure(1, false, false);
+    await bot.frames(24);
+    return { gap, back: atTerminal(), tracking };
+  });
+  assert.deepEqual([tracking.kind, tracking.tracked], [2, 0]);
+  assert.deepEqual(gap, before);
+  assert.deepEqual(back, before);
+  const { loose, walked } = await page.evaluate(async () => {
+    await bot.act();
+    await bot.frames(8);
+    const loose = app.s.current.loose;
+    // An uninterrupted close at the same target should land.
+    await closeHand();
+    await bot.frames(12);
+    return { loose, walked: atTerminal().walked };
+  });
+  assert.equal(loose, 1);
+  assert.equal(walked, before.walked + 1);
+});
+
+const lostThumb = withRatchet(
+  async (page, before) => {
+    const { first, gap, back, tracking } = await page.evaluate(async () => {
+      // Raise the thumb, then lean it right with the wrist in the same place.
+      rightHand.poseId = 'thumbs-up';
+      aimWrist([0.1507993, -0.1509195, -0.6905515, 0.6911016]);
+      await bot.frames(45);
+      aimWrist([0.2079318, -0.0477648, -0.952177, 0.218728]);
+      await bot.frames(36);
+      obscure(1);
+      // The rig rendered here reflects the last tracked frame.
+      await bot.frames();
+      const first = atTerminal();
+      await bot.frames(20);
+      const gap = atTerminal();
+      const tracking = sample(1);
+      obscure(1, false, false);
+      await bot.frames(30);
+      return { first, gap, back: atTerminal(), tracking };
+    });
+    assert.deepEqual([tracking.kind, tracking.tracked], [2, 0]);
+    assert.ok(first.yaw < before.yaw - 0.2, 'The thumb never started a turn');
+    assert.deepEqual(first, { ...before, yaw: first.yaw });
+    assert.deepEqual(gap, first);
+    assert.deepEqual(back, first);
+  },
+  { smooth: true, hz: 90 },
+);
 
 const lostStick = () =>
   enter('quest3', async (page) => {
@@ -691,6 +814,8 @@ const circuit = (device) => () =>
   );
 
 const scenarios = {
+  'tracking-gesture': lostGesture,
+  'tracking-thumb': lostThumb,
   'tracking-walk': lostStick,
   'tracking-ratchet': lostTool(false),
   'tracking-trigger': lostTool(true),
