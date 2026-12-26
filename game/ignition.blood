@@ -94,7 +94,6 @@ fn shut_off(mut m: Ignition) { m.phase=M_OFF; m.clock=0.0; m.kick=0.0 }
 
 fn run_ignition(mut m: Ignition,s: Shop,dt: f32) {
     if s.active==0 { m=Ignition {}; return }
-    if m.fit { for d in s.parts { if d.health>0 && d.state!=ON_CAR && d.loose!=0 { m.fit=false; break } } }
     if !key_view(s) { m.want=0.0; m.rev=0.0; if m.phase!=M_OFF { shut_off(mut m) } }
     m.key=towards(m.key,clamp(m.want,0.0,1.0),dt*(if m.want>m.key { 9.0 } else { 6.0 }))
     if m.key<0.4 { m.armed=true }

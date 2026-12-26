@@ -225,8 +225,7 @@ fn advance_rig(mut s: Shop,mut t: RigState,dt: f32) {
         let value=instrument_value(s,t,p)
         t.gauge=value*ramp(t.measuring/TEST_SECONDS)
         if t.measuring>=TEST_SECONDS {
-            if s.parts[p].known!=1 { s.tests+=1 }
-            s.parts[p].known=1
+            log_test(mut s,p)
             t.measured|=bit(t.pick)
             t.measuring=0.0
             t.last=p

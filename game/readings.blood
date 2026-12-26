@@ -72,6 +72,8 @@ fn service_reading(s: Shop,p: u64) -> Reading {
         if sub==5 { return measure(PLAY,if bad { wear*0.241 } else { 0.015+0.04*wear },0.0,0.071) }
     }
     if p>=P_GEAR1 && p<=P_GEAR7 || p==P_REDUCER {
+        let gear=if p==P_REDUCER { 0u64 } else { p-P_GEAR1 }
+        if test_point(s,RigState {kind:GEARBOX},gear)==NO_PART { return measure(CONDITION,h,55.0,100.0) }
         return measure(BACKLASH,instrument_value(s,RigState {kind:GEARBOX},p),0.045,0.21)
     }
     if PART_TEST[p]==T_GAUGE {
@@ -84,6 +86,10 @@ fn service_reading(s: Shop,p: u64) -> Reading {
         if p==P_CAM_L || p==P_CAM_R || p==P_ROCKER_L || p==P_ROCKER_R {
             return measure(CAM_LIFT,if bad { 4.14+0.052*h } else { 9.87-0.81*wear },8.76,10.1)
         }
+        // A loose piston or an open bank can be inspected for wear, but
+        // cannot hold pressure. Use the same fixture as the leak-down stand.
+        let channel=if p>=P_PISTON1 { (p-P_PISTON1)/2 } else if p>=P_COVER_R { 1u64 } else { 0u64 }
+        if test_point(s,RigState {kind:CYLINDERS},channel)==NO_PART { return measure(CONDITION,h,55.0,100.0) }
         let ideal=159.0+CAR_HP[s.vehicle].to_f32()*0.047+CAR_CYL[s.vehicle].to_f32()*1.3
         let psi=if bad { ideal*(0.16+h*0.0095) } else { ideal*(0.99-0.131*wear) }
         return measure(PRESSURE,psi,ideal*0.8,ideal*1.04)

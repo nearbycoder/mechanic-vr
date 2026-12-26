@@ -90,6 +90,7 @@ fn clear_hands(mut p: Pilot,mut j: Stage,mut k: Kit) {
 
 fn stow_tool(mut p: Pilot,mut j: Stage,mut k: Kit,a: bxr.interact.Actor,h: u64) {
     let t=p.cell.tool
+    p.cell.pendingBolt=NO_PART
     if p.cell.bolt[h]!=NO_PART {
         announce(mut p.cell,EV_FREE,p.cell.bolt[h],h)
         p.cell.bolt[h]=NO_PART
@@ -237,6 +238,14 @@ fn work_bolt(mut p: Pilot,mut j: Stage,k: Kit,c: Automobile,s: Shop,a: bxr.inter
     if p.cell.cool[h]>0.0 || (powered && !a.select.held) { return }
     let tight=clamp(0.043*s.reach.to_f32()*0.01,0.034,0.062)
     let i=near_bolt(c,s,carried.pos,tight)
+    // Crossing another head on the way to the marked one is not a turn.
+    // Only delay an out-of-order socket. A deliberate hold still reaches
+    // the normal validation and gives the player the required sequence.
+    if t==T_TORQUE && i!=NO_PART && i!=c.fastener && strict(s) && s.parts[s.selected].state==REFIT {
+        if p.cell.pendingBolt!=i { p.cell.pendingBolt=i; p.cell.pendingSince=p.cell.clock }
+        if p.cell.clock-p.cell.pendingSince<0.12 { return }
+    }
+    p.cell.pendingBolt=NO_PART
     if i==NO_PART { return }
     p.cell.bolt[h]=i
     p.cell.start[h]=a.grip

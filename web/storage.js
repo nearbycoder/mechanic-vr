@@ -2,6 +2,7 @@
 // import or an unknown version. Switching back restores an in-progress repair.
 import { key, currentDay } from './simulation.js';
 import { durable } from '../content/schema.mjs';
+import { arrivals, orderOf, readArrivals, matches } from './past.js';
 const sandbox = key + '.sandbox';
 const tag = key + '.last';
 const options = key + '.preferences';
@@ -29,6 +30,7 @@ export class Saves {
     this.memory = new Map();
     this.available = true;
     this.blocked = new Set();
+    this.review = null;
     this.fresh = sim.save();
     this.slot = this.get(tag) === 'sandbox' ? sandbox : key;
     this.prefs = playerPreferences();
@@ -71,10 +73,17 @@ export class Saves {
   }
   read(free = false) {
     this.slot = free ? sandbox : key;
+    this.review = null;
     const raw = this.get(this.slot);
     if (raw) {
       try {
-        if (!this.sim.restore(JSON.parse(raw))) throw Error();
+        const data = JSON.parse(raw);
+        if (!this.sim.restore(data)) throw Error();
+        // Stars are presentation only. Keep the player's mistakes with the
+        // order, separate from the authoritative amounts in the ledger.
+        if (this.sim.s.active && data.review?.clean === false) this.review = { clean: false };
+        if (this.sim.s.parked && typeof data.review?.call === 'boolean')
+          this.review = { call: data.review.call, clean: data.review.clean === true };
         return true;
       } catch {
         this.blocked.add(this.slot);
@@ -97,6 +106,8 @@ export class Saves {
     this.write();
     const { settings, height, reach } = this.sim.s;
     this.aside = this.sim.save();
+    this.aside.review = this.review;
+    this.review = null;
     this.sim.restore(this.fresh);
     this.sim.run('OPTIONS', settings);
     this.sim.run('HEIGHT', height);
@@ -106,6 +117,7 @@ export class Saves {
     if (!this.aside) return;
     const { settings, height, reach } = this.sim.s;
     this.sim.restore(this.aside);
+    this.review = this.aside.review;
     this.aside = null;
     this.sim.run('OPTIONS', settings);
     this.sim.run('HEIGHT', height);
@@ -119,6 +131,7 @@ export class Saves {
     }
     if (this.blocked.has(this.slot)) return;
     const snapshot = this.sim.save();
+    if (this.review && (this.sim.s.active || this.sim.s.parked)) snapshot.review = this.review;
     this.put(this.slot, JSON.stringify(snapshot));
     this.put(tag, this.free ? 'sandbox' : 'career');
     this.put(options, JSON.stringify(this.prefs));
@@ -142,6 +155,7 @@ export class Saves {
       sandbox: this.get(sandbox),
       active: this.free ? 'sandbox' : 'career',
       options: this.get(options),
+      arrivals: this.get(arrivals),
     });
   }
   import(text) {
@@ -150,6 +164,8 @@ export class Saves {
     if (!data || data.format !== 'mechanic-vr' || !['sandbox', 'career'].includes(data.active))
       throw Error('Choose a Mechanic VR shop export.');
     const prefs = data.options ? playerPreferences(data.options) : this.prefs;
+    const incoming = readArrivals(data.arrivals);
+    const history = readArrivals(this.get(arrivals));
     const old = this.sim.save();
     try {
       for (const name of ['career', 'sandbox']) {
@@ -158,6 +174,11 @@ export class Saves {
           throw Error('The save is not compatible with this version.');
         if ((this.sim.s.active || this.sim.s.parked) && (this.sim.s.mode === 1) !== (name === 'sandbox'))
           throw Error('The save belongs to a different mode.');
+        const id = orderOf(this.sim.s);
+        if (id && matches(incoming[id], this.sim.s)) {
+          delete history[id];
+          history[id] = incoming[id];
+        }
       }
     } finally {
       this.sim.restore(old);
@@ -171,6 +192,7 @@ export class Saves {
       this.put(slot, data[name]);
     }
     this.prefs = prefs;
+    this.put(arrivals, JSON.stringify(history));
     this.read(data.active === 'sandbox');
     this.sim.run('DAY', currentDay());
     this.write();

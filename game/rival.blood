@@ -145,6 +145,7 @@ pub fn shop_past(h: u64,data: [u32]) {
     if ok { for n in data { if n>100 { ok=false } } }
     g.game.rival.known=ok
     g.game.rival.view=NO_PART
+    g.game.rival.time=[0.0f32;2]
     if ok {
         g.game.rival.past=[]
         for n in data { g.game.rival.past.push(n.to_u64()) }
@@ -179,7 +180,11 @@ pub fn shop_past_curve(h: u64,mut out: [f32]) -> u32 {
 
 /// Words 270 to 285: before and after, then where the old car is now.
 fn rival_meter(g: Rival,mut d: [f32]) {
-    d[270]=if g.known && g.time[1]>0.0 { 1.0 } else { 0.0 }
+    if !g.known || g.time[1]<=0.0 {
+        for i in 270..286 { d[i]=0.0 }
+        return
+    }
+    d[270]=1.0
     d[271]=g.ail.to_f32()
     for i in 0..2u64 {
         d[272+i]=g.hp[i];d[274+i]=g.stop[i];d[276+i]=g.time[i];d[278+i]=g.grip[i];d[280+i]=g.ride[i]

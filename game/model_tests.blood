@@ -78,3 +78,36 @@ test "a seated player can reach a handle between palm contact and a distant grab
     offer(mut behind,a,HOLD_TOOL,T_TORQUE,v(0.0,0.0,0.15),0.084,true)
     assert behind.kind==HOLD_NONE
 }
+
+test "passing a torque wrench over an out-of-sequence head is not a tightening attempt" {
+    let w=bxr.World.new()
+    mesh_stock(mut w)
+    material_stock(mut w)
+    let p=build_visor(mut w)
+    p.cell.tool=T_TORQUE
+    let j=Stage {}
+    let k=Kit {}
+    let c=Automobile {}
+    build_car(mut w,mut c,7,0)
+    c.fastener=0
+    let s=Shop {active:1,vehicle:7,selected:P_SUMP,view:4,focus:1,settings:3}
+    s.parts[P_SUMP]=Part {state:REFIT,loose:15,health:90}
+    for i in 0..4u64 { c.marks[i]=v(0.12*i.to_f32(),0.0,-0.4) }
+    let a=bxr.interact.Actor.new(1)
+    let tip=bxr.input.Pose.IDENTITY
+    tip.pos=c.marks[1]
+    work_bolt(mut p,mut j,k,c,s,a,1,tip)
+    p.cell.clock+=0.052
+    work_bolt(mut p,mut j,k,c,s,a,1,tip)
+    assert p.cell.bolt[1]==NO_PART
+    tip.pos=c.marks[0]
+    work_bolt(mut p,mut j,k,c,s,a,1,tip)
+    assert p.cell.bolt[1]==0
+    // A deliberate hold on a different head still reaches the order check.
+    p.cell.bolt[1]=NO_PART
+    tip.pos=c.marks[1]
+    work_bolt(mut p,mut j,k,c,s,a,1,tip)
+    p.cell.clock+=0.18
+    work_bolt(mut p,mut j,k,c,s,a,1,tip)
+    assert p.cell.bolt[1]==1
+}

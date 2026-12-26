@@ -155,7 +155,10 @@ export class Workshop {
     } else if (this.s.view === 12) this.page = 'lot';
     else if (!this.s.active) this.page = this.s.parked ? 'invoice' : 'board';
     this.visitYard(this.page);
-    if (this.s.active && this.page === 'service') this.guide(true);
+    if (this.s.active && this.page === 'service') {
+      this.page = this.resumePage();
+      if (this.page === 'service') this.guide(true);
+    }
     this.aim('default');
     this.redraw(true);
     this.saves.write();
@@ -186,7 +189,7 @@ export class Workshop {
   }
   check(result) {
     if (result) {
-      this.slips = (this.slips || 0) + 1;
+      if (this.s.active) this.saves.review = { clean: false };
       const { s } = this;
       const [reason, message] = problems[result] || [];
       let help = message;
@@ -256,16 +259,27 @@ export class Workshop {
       this.redraw(true);
     }
   }
+  // A saved sandbox strip-down has no customer asking for reassembly.
+  // Reopen its component with the player's last working direction.
+  resumePage() {
+    const { s } = this;
+    return s.mode === 1 && s.current.loose && s.current.state !== 1 ? 'part' : 'service';
+  }
   restoreShop(raw) {
     this.saves.import(raw);
+    this.past.reload();
     this.cancelStroke();
     this.showroom = null;
+    this.bill = null;
+    this.cases.reset();
     this.layout = (this.s.settings >> 8) & 3;
     this.hooks.volume?.(this.saves.prefs.volume);
     this.hooks.quality?.(this.saves.prefs.quality);
     this.resetPose();
     this.aim('default');
-    this.go(this.s.view === 12 ? 'lot' : this.s.active ? 'service' : this.s.parked ? 'invoice' : 'board');
+    this.go(
+      this.s.view === 12 ? 'lot' : this.s.active ? this.resumePage() : this.s.parked ? 'invoice' : 'board',
+    );
     this.message('Shop restored.', 'good');
   }
   visitYard(page) {
@@ -796,7 +810,11 @@ export class Workshop {
   }
   replace(part = this.s.selected) {
     if (!this.run('REPLACE', part, 1)) return false;
-    this.message(label(this.s) + ' · New part ready to fit', 'good');
+    const parked = guided(this.s) && (this.s.targetPart !== part || this.s.nextStep !== 'SEAT');
+    this.message(
+      label(this.s) + (parked ? ' · Set aside for reassembly' : ' · New part ready to fit'),
+      'good',
+    );
     this.hooks.feedback?.('ok', 0);
     this.afterWork();
     return true;
@@ -907,14 +925,15 @@ export class Workshop {
     }
     const snapshot = this.sim.save();
     if (s.active && !this.run('ABANDON')) return;
-    this.slips = 0;
-    this.bill = null;
     if (!this.run('ACCEPT', mode, offer)) {
       this.sim.restore(snapshot);
       if (old !== free) this.saves.select(old);
       this.redraw(true);
       return;
     }
+    this.saves.review = null;
+    this.bill = null;
+    this.cases.reset();
     this.mode = mode;
     this.offer = offer;
     this.finishShowroom();
@@ -1135,7 +1154,10 @@ export class Workshop {
         break;
       }
       case 'stage':
-        if (run('STAGE', k)) this.hooks.feedback?.('ok', 7);
+        if (run('STAGE', k)) {
+          if (k === 1 && s.kitDue) this.message('Sport kit fitted · $180 at delivery');
+          this.hooks.feedback?.('ok', 7);
+        }
         break;
       case 'tune':
         run('TUNE', clamp(s.tune + k, 0, 100));
@@ -1184,8 +1206,9 @@ export class Workshop {
         }
         break;
       case 'finish':
-        this.bill = this.itemise();
+        const bill = this.itemise();
         if (run('FINISH', k)) {
+          this.bill = bill;
           this.settle();
           this.message('Order closed.', 'good');
           this.hooks.feedback?.('cash', 0);
@@ -1213,7 +1236,7 @@ export class Workshop {
         this.layout = (s.settings >> 8) & 3;
         this.resetPose();
         this.aim('default');
-        return this.go(s.active ? 'service' : 'board');
+        return this.go(s.active ? this.resumePage() : 'board');
       case 'mode':
         if (k !== 1 && saves.free) {
           saves.select(false);
@@ -1401,15 +1424,11 @@ export class Workshop {
   /** What the finished work earned, before the ledger closes. */
   itemise() {
     const { s } = this;
-    const wage = [0, 4, 6].includes(s.mode);
-    const call = wage && !s.fresh && s.tests > 0 && s.tests <= s.service;
     return {
       reward: s.reward,
-      call: s.fresh ? s.tests <= s.service : call,
-      bonus: call ? Math.floor(s.reward / 8) : 0,
+      call: !!s.fresh && !s.wrongTest && s.tests <= s.service,
       road: s.road > 0,
-      tip: s.road > 0 && !s.roadNeed ? Math.floor(s.reward / 10) : 0,
-      clean: !this.slips,
+      clean: this.saves.review?.clean !== false,
       costs: s.costs,
       rank: s.rank,
       xp: s.xp,
@@ -1421,6 +1440,10 @@ export class Workshop {
   settle() {
     const { bill, s } = this;
     const { prefs } = this.saves;
+    bill.bonus = s.bonus;
+    bill.tip = s.tip;
+    bill.call ||= bill.bonus > 0;
+    this.saves.review = bill.free ? null : { call: bill.call, clean: bill.clean };
     bill.stars = Number(bill.call) + Number(bill.clean) + Number(bill.road);
     bill.pay = s.nextPay;
     bill.gain = s.nextXp;
@@ -1430,7 +1453,6 @@ export class Workshop {
       prefs.top = Math.max(prefs.top, prefs.streak);
     }
     bill.streak = prefs.streak;
-    this.slips = 0;
   }
   /** Turn the key from a screen: hold it long enough to catch, then let go. */
   crank() {

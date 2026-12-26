@@ -25,13 +25,27 @@ fn modify(mut s: Shop,op: u64,a: u64) -> u64 {
     }
     if op==DO_WHEEL_STYLE && a<4 { s.wheels=a; return ERR_OK }
     if op==DO_STRIPE && a<4 { s.stripe=a; return ERR_OK }
-    if op==DO_SPOILER && a<3 { s.spoiler=a; return ERR_OK }
-    if op==DO_TUNE && a<=100 { s.tune=a; invalidate(mut s); return ERR_OK }
+    if op==DO_SPOILER && a<3 {
+        if s.spoiler!=a && CAR_SHAPE[s.vehicle]!=SH_BIKE { s.road=0 }
+        s.spoiler=a; return ERR_OK
+    }
+    if op==DO_TUNE && a<=100 {
+        if a!=s.tune { s.tune=a; invalidate(mut s) }
+        return ERR_OK
+    }
     if op==DO_STAGE && a<=3 {
+        if a==s.stage { return ERR_OK }
         if a>1 && !upgrade(s,3) && !free_play(s) { return ERR_LOCKED }
-        // The manufacturer supplies the first kit for the final commission.
-        let paid=if concours(s) { high(s.stage,1) } else { s.stage }
-        if a>paid && !cost(mut s,180*(a-paid)) { return ERR_CASH }
+        // A take-off kit still belongs to this car until the order closes.
+        let paid=high(high(s.kitLevel,s.stage),if concours(s) { 1u64 } else { 0u64 })
+        if a>paid && !cost(mut s,180*(a-paid)) {
+            // Sport is required for the power target. A previously accepted
+            // job can cover that first kit from its guaranteed payment.
+            if s.mode!=CUSTOM || a!=1 || s.reward<180 { return ERR_CASH }
+            s.kitDue=180
+            s.costs+=180
+        }
+        s.kitLevel=high(a,paid)
         s.stage=a; invalidate(mut s)
         return ERR_OK
     }
@@ -72,7 +86,10 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
         return ERR_OK
     }
     if s.limit>0 && s.seconds>=s.limit { return ERR_LATE }
-    if op==DO_FINISH { return finish_job(mut s,a) }
+    if op==DO_FINISH {
+        if s.view==DYNO || s.view==TRACK || instrument_bay(s) { return ERR_UNDER }
+        return finish_job(mut s,a)
+    }
     if op==DO_FUEL {
         if a>100 || b>200 || c>100 { return ERR_INVALID }
         r.throttle=a.to_f32()/100.0
@@ -120,7 +137,17 @@ fn action(mut s: Shop, mut r: Stand, op: u64,a: u64,b: u64,c: u64) -> u64 {
     if op==DO_ASSIST {
         let x=status(s)
         if s.view==SURFACE && a==0 && x.targetPart!=s.selected { s.view=0 }
-        if a==0 { s.selected=x.targetPart; equip(mut s,x.targetPart,x.next) }
+        if a==0 {
+            s.selected=x.targetPart
+            // Backing out of a partial strip or refit changes the working
+            // direction, never the bolts. Manual tool matching leaves it alone.
+            let p=s.selected
+            if s.parts[p].loose!=0 && s.parts[p].state!=ON_BENCH {
+                if x.next==STEP_TIGHTEN { s.parts[p].state=REFIT }
+                if x.next==STEP_REMOVE || x.next==STEP_PULL { s.parts[p].state=ON_CAR }
+            }
+            equip(mut s,p,x.next)
+        }
         else { equip(mut s,s.selected,x.selectedStep) }
         return ERR_OK
     }
@@ -142,6 +169,8 @@ fn valid(s: Shop) -> bool {
        s.stripe>3 || s.spoiler>2 || s.wheels>3 || s.reach<50 || s.reach>200 || s.height>100 ||
        s.cash>1000000000 || s.upgrades>=bit(UPGRADES) || s.settings>=65536 || s.day>20000000 ||
        (s.target!=NO_PART && s.target>=PARTS) || !valid_offer(s.mode,s.offer) { return false }
+    if s.wrongTest>1 || s.bonus>s.reward/8 || s.tip>s.reward/10 || (s.active==1 && (s.bonus!=0 || s.tip!=0)) { return false }
+    if s.kitLevel>3 || (s.kitDue!=0 && (s.kitDue!=180 || s.kitLevel==0 || s.mode!=CUSTOM || s.reward<180 || s.costs<180)) { return false }
     if s.parked>1 || s.fresh>1 || s.scanned>1 || s.verified>1 || s.focus>1 || s.bench>1 ||
         s.finish>1 || s.sprayed>1 || s.detail>1 || s.weld>1 || s.socket>32 || s.torque>200 ||
         s.findMask>=512 || (s.loot>=PARTS && s.loot!=NO_PART && s.loot!=BONUS_CASH && s.loot!=PROJECT_KEY) ||
@@ -156,6 +185,7 @@ fn valid(s: Shop) -> bool {
     if s.active==1 && s.mode==PERSONAL && s.fleet[s.vehicle].owned==0 { return false }
     for i in 0..PARTS {
         let p=s.parts[i]
+        if p.reserved>0 && (p.stock==0 || p.reserved>1000000) { return false }
         if p.health>100 || p.known>2 || p.state>REFIT || p.loose>all_bolts(s.vehicle,i) || p.stock>99 ||
             p.work>1 || p.pins>7 || p.balanced>1 { return false }
         if vehiclePresent && (p.health>0)!=fitted(s.vehicle,i) { return false }

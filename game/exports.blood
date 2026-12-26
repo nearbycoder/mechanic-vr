@@ -144,6 +144,7 @@ pub fn shop_restore(h: u64, data: [u32]) -> u32 {
     if save.view==DYNO || save.view==TRACK || save.view==SURFACE || instrument_bay(save) { save.view=0;save.bench=0;save.focus=0 }
     s.game.shop=move save
     s.game.stand=Stand {}
+    s.game.motor=Ignition {}
     close(move lease,move s)
     1
 }

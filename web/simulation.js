@@ -44,15 +44,20 @@ function upgradeV1(words) {
   return next;
 }
 
-// V2 had a 76-word header, the full 141-part assembly and 18 fleet
-// records. Keep the old dimensions explicit for the next expansion.
-function upgradeV2(words) {
-  const header = 76;
-  if (words.length !== header + 141 * 8 + 18 * (13 + 141)) return null;
+// The old ledger charged all purchases immediately. Leave their reservation
+// costs at zero, even when those spares are still on the shelf.
+function upgradeLedger(words, version) {
+  const header = version === 2 ? 76 : 85;
+  const oldFleet = header + 141 * 8;
+  if (words.length !== oldFleet + 18 * (13 + 141)) return null;
   const next = new Uint32Array(saveWords);
   next.set(Object.values(durable));
   next.set(words.slice(0, header));
-  next.set(words.slice(header), keys.length);
+  for (let i = 0; i < 141; i++) {
+    const base = header + i * 8;
+    next.set(words.slice(base, base + 8), keys.length + i * partFields.length);
+  }
+  next.set(words.slice(oldFleet), fleetAt);
   return next;
 }
 
@@ -221,18 +226,22 @@ export class Simulation {
   }
   save() {
     this.read();
-    return { version: 3, words: Array.from(this.snap) };
+    return { version: 4, words: Array.from(this.snap) };
   }
   restore(save) {
     if (
-      ![1, 2, 3].includes(save?.version) ||
+      ![1, 2, 3, 4].includes(save?.version) ||
       !Array.isArray(save.words) ||
       save.words.length > saveWords ||
       !save.words.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 0xffffffff)
     )
       return false;
     const words =
-      save.version === 1 ? upgradeV1(save.words) : save.version === 2 ? upgradeV2(save.words) : save.words;
+      save.version === 1
+        ? upgradeV1(save.words)
+        : save.version < 4
+          ? upgradeLedger(save.words, save.version)
+          : save.words;
     if (!words || words.length !== saveWords) return false;
     this.views();
     this.words.set(words);

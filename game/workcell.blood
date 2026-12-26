@@ -141,6 +141,8 @@ struct Workcell {
     open: [f32;2]=[0.0f32;2]
     cool: [f32;2]=[0.0f32;2]
     bolt: [u64;2]=[NO_PART;2]
+    pendingBolt: u64=NO_PART
+    pendingSince: f32=0.0
     axis: math.Vec3=math.Vec3.Y
     touch: [u64;2]=[NO_PART;2]
     dab: [u64;2]=[NO_PART;2]
@@ -605,6 +607,7 @@ fn follow_job(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.F
     // without changing either the selected component or the view.
     let latch=s.selected==P_HOOD && s.scanned!=p.cell.scanned
     p.cell.scanned=s.scanned
+    if p.cell.chosen!=s.selected { p.cell.pendingBolt=NO_PART }
     let changed=latch || p.cell.chosen!=s.selected || p.cell.view!=s.view || p.cell.lift!=s.lift || p.cell.active!=s.active ||
         (s.selected==P_HOOD && p.cell.state!=s.parts[s.selected].state)
     p.cell.chosen=s.selected

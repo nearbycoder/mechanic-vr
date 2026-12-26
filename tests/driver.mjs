@@ -14,14 +14,14 @@ export function advance(sim, dt = 1 / 60) {
   x.frame();
   sim.observe();
 }
-export function work(sim, save = false) {
+export function work(sim, save = false, stop) {
   const { s } = sim;
   const req = (...a) => sim.require(...a);
   const log = [];
   for (let i = 0; i < 1000; i++) {
     const { nextStep: step, targetPart: p, nextBolt: bolt } = s;
     log.push([step, parts[p].key, bolt]);
-    if (step === 'DYNO' || step === 'DRIVE' || step === 'FINISH') return log;
+    if (step === 'DYNO' || step === 'DRIVE' || step === 'FINISH' || stop?.(s)) return log;
     req('ASSIST');
     switch (step) {
       case 'SCAN':

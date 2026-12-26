@@ -2,18 +2,28 @@
 //   node tests/hands.mjs            everything, three pages at a time
 //   node tests/hands.mjs lesson     only scenarios whose name matches
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromiumTest } from './chrome.mjs';
 import { start } from './emulator.mjs';
 import { board, clock, uncapped } from './robot.mjs';
+import { key } from '../web/simulation.js';
 
 const shots = '.work/shots';
 mkdirSync(shots, { recursive: true });
 
-async function enter(device, fn, query = '') {
+async function enter(device, fn, query = '', saved) {
   await chromiumTest(
     async ({ page, url }) => {
       await page.addInitScript({ content: clock + start(device) });
+      if (saved) {
+        await page.addInitScript(
+          ([k, data]) => {
+            localStorage.setItem(k, data);
+            localStorage.setItem(k + '.preferences', JSON.stringify({ trained: true }));
+          },
+          [key, saved],
+        );
+      }
       await page.goto(url + 'play.html' + query);
       await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 });
       await board(page);
@@ -246,6 +256,64 @@ const career = () =>
     return trail.length + detour.length + ' actions';
   });
 
+/** Resume the third V12 commission on the pump's second bolt. The robot
+ * works through suspects in order, including healthy ones. */
+const cassini = () =>
+  enter(
+    'quest3',
+    async (page) => {
+      await page.evaluate(async () => {
+        app.run('REACH', 116);
+        app.guide(true);
+        app.station(2, 0);
+        await bot.frames(60);
+      });
+      assert.deepEqual(await page.evaluate(() => [app.s.vehicle, app.s.part.key, app.s.nextBolt]), [
+        7,
+        'pump',
+        1,
+      ]);
+      const trail = await follow(page, 'v12', (now) => !now.active, 350);
+      for (const step of [
+        'crate',
+        'call',
+        'seat',
+        'torque.next',
+        'fluid.pour',
+        'key.again',
+        'dyno.lever',
+        'drive.done',
+        'finish',
+      ])
+        assert.ok(trail.includes(step), step);
+      const paid = await page.evaluate(() => {
+        const { s, bill } = app;
+        return [
+          s.missing,
+          s.faults,
+          s.road,
+          s.fleet[7].book,
+          s.jobs,
+          bill.pay,
+          bill.costs,
+          bill.bonus,
+          bill.clean,
+          work.pad,
+        ];
+      });
+      assert.deepEqual(paid, [0, 0, 360, 3, 26, 2439, 784, 0, true, false]);
+      await follow(page, 'v12-next', (now) => now.active, 8);
+      assert.deepEqual(await page.evaluate(() => [app.s.nextStep, app.s.tests, app.s.road, app.s.cash]), [
+        'SCAN',
+        0,
+        0,
+        15502,
+      ]);
+    },
+    '?mode=0',
+    readFileSync(new URL('fixtures/v3-v12.json', import.meta.url), 'utf8'),
+  );
+
 /** The payoff: drive the repaired car against itself with hands on the wheel. */
 const payoff =
   (vehicle, part, course, device = 'quest3') =>
@@ -400,6 +468,7 @@ const scenarios = {
   'job-brake-fluid-hands': job(0, 137, 'android'),
   'job-weld-hands': job(1, 138, 'android'),
   career,
+  'saved-v12': cassini,
   'drive-tarmac': payoff(0, 106, 0),
   'drive-gravel-hands': payoff(3, 103, 1, 'android'),
 };

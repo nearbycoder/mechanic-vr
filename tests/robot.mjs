@@ -333,7 +333,13 @@ export const robot = () => {
       }
       if (id === 'crate' || id === 'seat.take') {
         const h = this.free;
+        const part = app.s.selected;
         await this.grab(h, target);
+        // On a multi-fault job a fresh part may have to wait on the bench
+        // while the next failed component is uncovered.
+        const stored = app.s.parts[part];
+        if (id === 'crate' && app.s.selected !== part && stored.state === 1 && stored.health === 100)
+          return this.open(h);
         return this.until(() => this.m[198] > 0, 'the part to be held', 60);
       }
       if (id === 'seat') {

@@ -95,6 +95,8 @@ A scan finds leads. Direct testing confirms faults. New damage can appear when y
 
 A part’s service card shows the result alongside its reference limits. The plug gap, valve lift, bearing play, gear backlash, pressure, tread and brake measurements each have their own scale. **View test procedure** shows the expected range before you spend a test.
 
+**Fitted condition** counts each part toward the vehicle’s condition once it is in place and secure. The work order also shows how many parts are secured. On a long repair, a new part may wait on the bench while you finish the work underneath. An open cylinder or gearbox shows component wear until the assembly can hold pressure or measure backlash.
+
 ### Trace an electrical fault
 
 **In a headset,** the instructor marks the range on the dial, then the holder and jack for each probe. Tap the range with a fingertip, carry each probe over and let go at its jack. Push the green button on the cart to log a steady reading. The tablet stays away unless you call it.
@@ -147,11 +149,15 @@ Cross the finish line at 360 m and pass at least four of six gates to certify th
 
 Tread, dampers, springs, pads and rotors all affect handling. A strong brake imbalance can pull the car to one side. The rear wing adds grip at speed and increases drag. Check top speed, 0–100 km/h when reached, barrier contacts and time on the results panel.
 
+Changing the wing on a car clears its road result. Its dyno result still counts. Park before signing off an order.
+
 In a headset with controllers, point clear of the tablet and hold both grips. Turn your hands as if holding a wheel. Raising your left hand turns right. Release a grip to steer with a stick. Right trigger gives throttle, left trigger brakes. A hides the panel, B or Y recalls it. With tracked hands, hold the road panel's steering and pedal buttons.
 
 ## Keep the business running
 
 Start small. A wash or refurbishment takes more steps but saves parts money. Upgrade the air supply for an impact wrench, improve the cleaning bath, open a second bay and add an engine lab. The buyer reduces parts costs. Hired mechanics help with labor and throughput. Electrical, competition and coachbuilding qualifications open more contracts.
+
+Ordering a spare takes cash immediately. Its purchase price appears on this job’s receipt when you use it. Unused stock stays in your shop for later customers. Switching between kits you already bought for this order is free. If funds run low during a custom power job, you can pay for the required Sport kit at delivery. Salvage searches are a shop expense. On eligible orders, testing a healthy part costs you the first-test bonus, even if you go on to repair several faults.
 
 ### Manufacturer jobs
 

@@ -209,7 +209,7 @@ test('version 1 shop with an active ticket and purchased car upgrades without lo
     Array.from(s.fleet[2].wear),
     parts.map((p) => (p.on(vehicles[2]) ? 58 : 0)),
   );
-  assert.equal(sim.save().version, 3);
+  assert.equal(sim.save().version, 4);
   const upgraded = sim.save();
   const corrupt = structuredClone(upgraded);
   corrupt.words[corrupt.words.length - 1] = 256;
@@ -339,7 +339,7 @@ test('version 2 imports manufacturer records and a diagnosed ticket before the f
     [0, 0, 0, 0, 255, 255],
   );
   const snapshot = sim.save();
-  assert.equal(snapshot.version, 3);
+  assert.equal(snapshot.version, 4);
   assert(!sim.restore({ version: 2, words: prior.words.slice(1) }));
   assert.deepEqual(sim.save(), snapshot);
   work(sim, true);

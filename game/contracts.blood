@@ -68,12 +68,17 @@ fn price(s: Shop, p: u64) -> u64 {
     PART_PRICE[p]*spec*(if upgrade(s,6) { 80u64 } else { 100u64 })/10000
 }
 
-fn cost(mut s: Shop, n: u64) -> bool {
+fn spend(mut s: Shop, n: u64) -> bool {
     if free_play(s) { return true }
     if s.cash < n { return false }
     s.cash -= n
     s.spent = lowest(2000000000,s.spent+n)
-    if s.active == 1 { s.costs += n }
+    true
+}
+
+fn cost(mut s: Shop, n: u64) -> bool {
+    if !spend(mut s,n) { return false }
+    if s.active == 1 && !free_play(s) { s.costs += n }
     true
 }
 
@@ -233,6 +238,8 @@ fn accept(mut s: Shop, mode: u64, offer: u64) -> u64 {
     }
     s.active=1; s.mode=mode; s.vehicle=v; s.seed=t.seed; s.offer=offer
     s.reward=t.reward; s.costs=t.fee; s.seconds=0; s.limit=t.time; s.ms=0.0; s.scanned=0; s.tests=0
+    s.wrongTest=0; s.bonus=0; s.tip=0
+    s.kitLevel=0; s.kitDue=0
     s.verified=0; s.road=0; s.selected=if CAR_SHAPE[v]==SH_BIKE { P_SEAT } else { P_HOOD }
     s.tool=T_HANDS; s.lift=0; s.view=0; s.paint=CAR_PAINT[v]; s.sprayed=0; s.wheels=0; s.stripe=0; s.spoiler=0
     s.tune=50; s.stage=0; s.target=t.primary; s.finish=0; s.detail=0; s.weld=0; s.nextPay=0; s.nextXp=0; s.parked=0

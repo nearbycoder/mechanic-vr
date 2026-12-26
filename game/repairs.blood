@@ -4,10 +4,16 @@ namespace mechanic
 
 fn invalidate(mut s: Shop) { s.verified=0; s.road=0 }
 
+fn log_test(mut s: Shop,p: u64) {
+    if s.parts[p].known==1 { return }
+    s.tests+=1
+    if s.parts[p].health>=BAD && s.parts[p].balanced==1 { s.wrongTest=1 }
+    s.parts[p].known=1
+}
+
 fn diagnose(mut s: Shop,p: u64) -> u64 {
     if s.tool!=PART_TEST[p] { return ERR_WRONG_TEST }
-    if s.parts[p].known!=1 { s.tests+=1 }
-    s.parts[p].known=1
+    log_test(mut s,p)
     ERR_OK
 }
 
@@ -121,7 +127,10 @@ fn order_part(mut s: Shop, p: u64) -> u64 {
     if s.parts[p].stock>=99 { return ERR_FULL }
     if free_play(s) { return ERR_OK }
     let total=price(s,p)
-    if !cost(mut s,total) { return ERR_CASH }
+    if !spend(mut s,total) { return ERR_CASH }
+    // One assembly can consume one new spare. Older stock comes first.
+    // Carry the actual price through a save or a subsequent buyer upgrade.
+    if s.parts[p].stock==0 { s.parts[p].reserved=total }
     s.parts[p].stock+=1
     ERR_OK
 }
@@ -137,6 +146,8 @@ fn replace_part(mut s: Shop,p: u64,buy: bool) -> u64 {
     if !free_play(s) {
         if s.parts[p].stock==0 { return ERR_STOCK }
         s.parts[p].stock-=1
+        s.costs+=s.parts[p].reserved
+        s.parts[p].reserved=0
     }
     repaired(mut s,p,100)
     ERR_OK

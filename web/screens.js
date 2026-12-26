@@ -644,6 +644,7 @@ export function screen(a) {
     d = s.current;
   const v = s.car;
   const free = s.active && s.mode === 1;
+  const kit = Math.max(s.stage, s.kitLevel, Number(s.commission === 4));
   const back = s.active ? 'service' : 'board';
   const cases = [
     s.commission && row('Commission', chapters[s.commission - 1] + '   ' + s.commission + ' / 4'),
@@ -748,7 +749,13 @@ export function screen(a) {
         s.mode !== 3 &&
         s.mode !== 5 &&
         s.mode !== 1 &&
-        bar('Condition', s.condition / 100, s.condition + '%'),
+        (s.missing
+          ? bar(
+              s.count - s.missing + ' / ' + s.count + ' secured',
+              s.condition / 100,
+              s.condition + '% condition',
+            )
+          : bar('Fitted condition', s.condition / 100, s.condition + '%')),
       ...workRows(a),
       s.mode === 3 && btn('Powertrain stand', 'rig:0', 'motor', 'Inspect'),
       s.mode === 3 && btn('Circuit tester', 'meter', 'diag', 'Probe'),
@@ -766,7 +773,15 @@ export function screen(a) {
         row('Current output', s.hp + ' hp'),
         title('Fault memory', s.scanned ? 'Read' : 'Offline'),
         ...s.parts.flatMap((d, i) => (d.health && bad(d) && d.known ? [partList(s, i)] : [])),
-        !s.faults && note('No active faults.', 'ok'),
+        !s.faults &&
+          (s.missing
+            ? note(
+                s.missing +
+                  (s.missing === 1 ? ' part still needs' : ' parts still need') +
+                  ' fitting or securing before testing.',
+                'warn',
+              )
+            : note('No active faults.', 'ok')),
         s.mode !== 3 && btn('Rescan systems', 'scan', 'diag'),
         btn('Powertrain stand', 'rig:0', 'motor', 'Cutaway'),
         btn('Dyno test', 'dyno', 'test', s.verified ? 'Passed' : 'Pending'),
@@ -1089,6 +1104,7 @@ export function screen(a) {
         bar('Output', s.potential / (v.hp * 1.49), s.potential + ' hp'),
         tuned(s) && row('Commission', s.powerGoal + ' hp'),
         s.commission === 4 && note('The manufacturer supplies the Sport kit at no charge.'),
+        s.kitDue > 0 && note('The Sport kit will be paid from the delivery payment.'),
         title('Performance kits'),
         ...['Stock', 'Sport', 'Circuit', 'Competition'].map((name, i) =>
           btn(
@@ -1099,11 +1115,13 @@ export function screen(a) {
               ? 'Installed'
               : i > 1 && !has(s, 3) && !free
                 ? 'Lab required'
-                : i > s.stage
-                  ? s.commission === 4 && i === 1
-                    ? 'Supplied'
-                    : tagMoney(s, (i - Math.max(s.stage, Number(s.commission === 4))) * 180)
-                  : 'Fit',
+                : s.commission === 4 && i === 1
+                  ? 'Supplied'
+                  : i <= kit
+                    ? 'Fit'
+                    : i === 1 && s.mode === 5 && s.cash < 180
+                      ? '$180 at delivery'
+                      : tagMoney(s, (i - kit) * 180),
             i === s.stage ? 'enabled' : '',
           ),
         ),
@@ -1776,17 +1794,18 @@ export function screen(a) {
         ),
         s.award &&
           note('Manufacturer medal earned. Your payment includes a ' + money(s.award) + ' award.', 'ok'),
-        ...(a.bill?.stars >= 0 && !a.bill.free
+        ...(a.saves.review?.call !== undefined && s.mode !== 1
           ? [
-              ['Right call', a.bill.call],
-              ['Clean work', a.bill.clean],
-              ['Road proven', a.bill.road],
+              ['Right call', a.saves.review.call],
+              ['Clean work', a.saves.review.clean],
+              ['Road proven', s.road > 0],
             ].map(([text, done]) => row(text, done ? '★' : '☆', done ? 'ok' : ''))
           : []),
         row('Payment', money(s.nextPay), 'ok'),
-        a.bill?.bonus > 0 && row('Of that, first-test bonus', money(a.bill.bonus), 'ok'),
-        a.bill?.tip > 0 && row('Of that, road test tip', money(a.bill.tip), 'ok'),
+        s.bonus > 0 && row('Of that, first-test bonus', money(s.bonus), 'ok'),
+        s.tip > 0 && row('Of that, road test tip', money(s.tip), 'ok'),
         row('Costs', money(s.costs)),
+        s.kitDue > 0 && row('Of that, Sport kit at delivery', money(s.kitDue)),
         row('Net change', money(s.nextPay - s.costs)),
         row('Experience', '+' + s.nextXp + ' XP'),
         row('Current rank', ranks[s.rank - 1]),

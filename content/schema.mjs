@@ -243,8 +243,23 @@ export const durable = {
   wetTime: 0,
   wetCar: 255,
   cleanRuns: 0,
+  wrongTest: 0,
+  bonus: 0,
+  tip: 0,
+  kitLevel: 0,
+  kitDue: 0,
 };
-export const partFields = ['health', 'known', 'state', 'loose', 'stock', 'work', 'pins', 'balanced'];
+export const partFields = [
+  'health',
+  'known',
+  'state',
+  'loose',
+  'stock',
+  'work',
+  'pins',
+  'balanced',
+  'reserved',
+];
 export const fleetFields = [
   'owned',
   'paint',

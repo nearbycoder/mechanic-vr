@@ -178,7 +178,8 @@ fn status(s: Shop) -> Status {
     for i in 0..PARTS {
         let p=s.parts[i]
         if p.health==0 { continue }
-        x.count+=1; x.condition+=p.health
+        x.count+=1
+        if in_position(s,i) { x.condition+=p.health }
         if p.health<BAD || p.balanced==0 || coverage(s,i)>0 {
             x.faults+=1
             if p.known!=1 { x.lastFault=i }

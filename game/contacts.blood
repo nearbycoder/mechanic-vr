@@ -89,7 +89,14 @@ fn animated(op: u64) -> bool {
 }
 
 fn animate(mut g: Game,op: u64,index: u64) {
-    if op==DO_ACCEPT || op==DO_PARK || op==DO_ABANDON || op==DO_FINISH || op==DO_RESUME {
+    let order=op==DO_ACCEPT || op==DO_OWN_JOB || op==DO_ABANDON || op==DO_FINISH || op==DO_RESUME
+    let mount=op==DO_REMOVE || op==DO_TIGHTEN || op==DO_PULL || op==DO_SEAT || op==DO_CLOSE_LINE
+    // The remote starter belongs to the current assembly. The hood and
+    // saddle may stay open while the mechanic listens to the engine.
+    if order || op==DO_CUSTOM_FAULT || (mount && g.shop.selected!=P_HOOD && g.shop.selected!=P_SEAT) {
+        g.motor=Ignition {}
+    }
+    if order || op==DO_PARK {
         let old=g.stage
         g.stage=Stage { visor:old.visor,hands:old.hands,tool:old.tool,mat:old.mat }
         if !old.hands { g.kit.pick=NO_PART;g.kit.dropped=0.0 }
