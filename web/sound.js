@@ -1,30 +1,14 @@
-// All sound is sampled foley. Positions use the same world-space metres
-// as the Blood rig. Long sources loop inside a steady portion of the take.
-const clips = [
-  'ratchet',
-  'pawl',
-  'detent',
-  'metal',
-  'meter',
-  'impact',
-  'lift',
-  'sander',
-  'weld',
-  'spray',
-  'fluid',
-  'garage',
-  'motor',
-  'starter',
-  'clicks',
-  'creak',
-  'crack',
-  'seat',
-  'cash',
-  'keyturn',
-];
+// Positions use the Blood rig's world-space metres. The small hand tools
+// are ready on first contact. Larger machines load as they come into use.
+import { PitEngineer, rollersTurning } from './pit.js';
+import { toolId } from './jobs.js';
+
+const clips = ['metal', 'meter', 'garage', 'clicks', 'keyturn', 'pit/socket', 'pit/teeth', 'pit/torque'];
+const score = 'pit/bay-one';
 // Steady, phase-matched sections of the individual field-style takes.
 // Gains compensate for the very different levels of each recording.
 const loops = {
+  'pit/dyno': [0.09, 1.89],
   motor: [5.449271, 9.929333, 1.42],
   ev: [1.772625, 3.969771, 1.31],
   twin: [3.790688, 7.792792, 0.134],
@@ -105,18 +89,30 @@ const hits = {
 export class GarageAudio {
   constructor(app) {
     this.a = app;
+    this.pit = new PitEngineer(app, this);
     this.ac = null;
     this.volume = app.saves.prefs.volume;
     this.started = false;
+    this.paused = false;
     this.buf = {};
     this.cache = {};
     this.counter = 0;
-    this.listeners = [];
+    this.effects = new Set();
+    this.waiting = new Map();
+    this.turn = 0;
     this.slipAt = -1;
     this.failed = false;
+    this.songDue = true;
+  }
+  get prefs() {
+    return this.a.saves.prefs;
+  }
+  get audible() {
+    return !!(this.ac && !this.paused && this.volume && this.prefs.sfx);
   }
   unlock() {
-    if (this.failed || !this.volume) return;
+    this.started = true;
+    if (this.failed || !this.volume || this.paused) return;
     try {
       if (!this.ac) {
         const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
@@ -128,22 +124,29 @@ export class GarageAudio {
         this.out = c.createGain();
         this.out.gain.value = this.volume * 0.0088;
         this.out.connect(c.destination);
-        this.preload();
+        this.buses = {};
+        for (const id of ['music', 'voice', 'sfx']) {
+          const node = (this.buses[id] = c.createGain());
+          node.gain.value = this.prefs[id] / 100;
+          node.connect(this.out);
+        }
+        if (this.prefs.sfx) this.preload(clips);
+        if (this.prefs.voice && this.pit.intake) this.preload(['pit/' + this.pit.intake]);
       }
-      if (this.ac.state === 'suspended') this.ac.resume().catch(() => {});
-      if (!this.started) {
-        this.started = true;
-        this.ambient();
-      }
+      if (this.ac.state === 'suspended' || this.ac.state === 'interrupted')
+        this.resuming = this.ac.resume().catch(() => {});
     } catch {
       this.failed = true;
     }
   }
-  preload(names = clips) {
+  preload(names) {
     for (const name of names) {
       if (!this.cache[name])
         this.cache[name] = fetch(new URL('../audio/' + name + '.mp3', import.meta.url))
-          .then((r) => r.arrayBuffer())
+          .then((r) => {
+            if (!r.ok) throw Error('Missing audio');
+            return r.arrayBuffer();
+          })
           .then((data) => this.ac.decodeAudioData(data))
           .then((buf) => (this.buf[name] = buf))
           .catch(() => null);
@@ -151,13 +154,70 @@ export class GarageAudio {
   }
   set(volume) {
     this.volume = volume;
-    if (volume) this.unlock();
-    if (this.ac) this.out.gain.setTargetAtTime(volume * 0.0088, this.ac.currentTime, 0.05);
+    if (this.started && volume) this.unlock();
+    if (!this.ac) return;
+    const t = this.ac.currentTime;
+    this.out.gain.setTargetAtTime(volume * 0.0088, t, 0.012);
+    for (const [id, channel] of Object.entries(this.buses))
+      channel.gain.setTargetAtTime(this.prefs[id] / 100, t, 0.012);
+    if (!volume || !this.prefs.voice) this.hush();
+    if (!this.audible) this.clearEffects();
+    else this.preload(clips);
   }
-  async ambient() {
-    const c = this.ac;
-    if (!(await this.cache.garage) || !c) return;
-    this.room = this.spawn('garage', 0.195, 0, null, true);
+  order(announce) {
+    this.hush();
+    this.clearEffects();
+    this.pit.order(announce);
+    this.seed = this.a.s.seed;
+    this.mode = this.a.s.mode;
+    this.vehicle = this.a.s.vehicle;
+    if (announce && this.ac && this.ac.currentTime >= this.reprise) this.songDue = true;
+  }
+  clearEffects(immediate = false) {
+    this.waiting.clear();
+    for (const mix of this.effects) this.stop(mix, immediate);
+    this.effects.clear();
+    this.room = this.gun = this.line = null;
+    this.engine = this.track = this.drum = this.rollStart = null;
+    this.starting = this.running = this.ailing = this.bayStart = null;
+    this.bayPhase = 0;
+  }
+  // Bay One is a complete 16-bar take with its own ending. Leave some
+  // quiet between customers instead of restarting the song on every retry.
+  music(t, m) {
+    const { s, stroke } = this.a;
+    const quiet =
+      s.view === 6 ||
+      s.view === 7 ||
+      s.view >= 13 ||
+      m[256] ||
+      stroke?.step === 'TEST' ||
+      stroke?.step === 'SCAN';
+    const volume = quiet ? 0 : this.speaking() ? 0.085 : 0.36;
+    if (this.songDue && !this.song && this.prefs.music && !quiet) {
+      if (!this.cache[score]) this.preload([score]);
+      if (!this.buf[score]) return;
+      const source = this.ac.createBufferSource(),
+        level = this.ac.createGain();
+      source.buffer = this.buf[score];
+      source.connect(level).connect(this.buses.music);
+      level.gain.value = 0;
+      this.song = { source, level };
+      this.songDue = false;
+      this.reprise = t + 100;
+      source.onended = () => {
+        source.disconnect();
+        level.disconnect();
+        this.song = null;
+        delete this.cache[score];
+        delete this.buf[score];
+      };
+      source.start();
+    }
+    if (this.song && this.song.gain !== volume) {
+      this.song.gain = volume;
+      this.song.level.gain.setTargetAtTime(volume, t, quiet ? 0.04 : volume < 0.1 ? 0.07 : 0.32);
+    }
   }
   spawn(name, volume, start = 0, location = null, loop = false, seconds = 1, pitch = 1) {
     const c = this.ac,
@@ -174,8 +234,9 @@ export class GarageAudio {
     }
     const t = c.currentTime;
     level.gain.setValueAtTime(0.0001, t);
-    level.gain.linearRampToValueAtTime(volume, t + (loop ? 0.24 : 0.009));
-    if (!loop) {
+    if (loop) level.gain.setTargetAtTime(volume, t, 0.052);
+    else {
+      level.gain.linearRampToValueAtTime(volume, t + 0.009);
       level.gain.setValueAtTime(volume, t + seconds * 0.72);
       level.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
     }
@@ -194,43 +255,88 @@ export class GarageAudio {
         pan.positionZ.value = location[2];
       } else pan.setPosition(...location);
       level.connect(pan);
-      pan.connect(this.out);
-    } else level.connect(this.out);
+      pan.connect(this.buses.sfx);
+    } else level.connect(this.buses.sfx);
+    const mix = { source, level, pan, name };
+    this.effects.add(mix);
     source.onended = () => {
+      this.effects.delete(mix);
       source.disconnect();
       level.disconnect();
       pan?.disconnect();
     };
     source.start(t, start);
     if (!loop) source.stop(t + seconds + 0.01);
-    return { source, level, pan, name };
+    return mix;
   }
-  stop(mix) {
-    if (!mix || !this.ac) return;
+  stop(mix, immediate = false) {
+    if (!mix || !this.ac || !this.effects.delete(mix)) return;
+    if (immediate) {
+      mix.source.disconnect();
+      mix.source.stop();
+      return;
+    }
     const t = this.ac.currentTime;
     mix.level.gain.cancelScheduledValues(t);
-    mix.level.gain.setTargetAtTime(0, t, 0.04);
-    mix.source.stop(t + 0.24);
+    mix.level.gain.setTargetAtTime(0, t, 0.018);
+    mix.source.stop(t + 0.1);
   }
-  async play(event, tool, ms = 560) {
-    if (!this.ac || !this.volume || event === 'park' || event === 'drive' || event === 'dyno') return;
-    if (event === 'pawl' || event === 'detent') {
-      const release = event === 'pawl';
-      const at = this.a.sim.meter;
-      const pos = at[130] < 6 ? at.slice(141, 144) : at.slice(16, 19);
-      const offset = starts[event][this.counter++ % starts[event].length];
-      if (!(await this.cache[event])) return;
-      this.spawn(event, release ? 0.34 : 0.71, offset, pos, false, release ? 0.165 : 0.33);
+  async shot(name, volume, offset, at, seconds, pitch = 1, stroke = null) {
+    if (this.buf[name] && this.ac.state === 'running')
+      return this.spawn(name, volume, offset, at, false, seconds, pitch);
+    // Only the most recent contact may survive a slow decode. Changing jobs,
+    // muting or pausing clears the pending contacts as well as live sources.
+    const request = { at: performance.now(), view: this.a.s.view };
+    this.waiting.set(name, request);
+    this.preload([name]);
+    let clip = name;
+    if (!(await this.cache[name])) {
+      // Keep the previous hardware sounds as a fallback for damaged media.
+      clip = { 'pit/torque': 'detent', 'pit/teeth': 'pawl', 'pit/socket': 'metal' }[name];
+      if (clip) {
+        offset = starts[clip][0];
+        this.preload([clip]);
+        await this.cache[clip];
+      }
+    }
+    if (this.ac.state !== 'running') await this.resuming;
+    if (this.waiting.get(name) !== request) return;
+    this.waiting.delete(name);
+    if (
+      !clip ||
+      !this.audible ||
+      this.ac.state !== 'running' ||
+      (stroke && this.a.stroke !== stroke) ||
+      this.a.s.view !== request.view ||
+      performance.now() - request.at > 230
+    )
+      return;
+    return this.spawn(clip, volume, offset, at, false, seconds, pitch);
+  }
+  play(event, tool, ms = 560) {
+    if (!this.audible || event === 'park' || event === 'drive' || event === 'dyno') return;
+    if (event === 'socket' || event === 'pawl' || event === 'detent') {
+      const m = this.a.sim.meter;
+      const w = this.a.stroke;
+      const index = w?.bolt < 6 ? 24 + 3 * w.bolt : m[130] < 6 ? 141 : 16;
+      const at = m.slice(index, index + 3);
+      if (event === 'socket') {
+        this.shot('pit/socket', 0.67, tool === toolId.torque ? 0.3 : 0, at, 0.265, 1, w);
+        if (tool === toolId.impact)
+          this.shot('impact', 0.44, starts.impact[this.counter++ % 3], at, clampTime('impact', ms), 1, w);
+      } else if (event === 'pawl') {
+        this.shot('pit/teeth', 0.46, (this.counter++ % 4) * 0.18, at, 0.137, 1, w);
+      } else {
+        this.shot('pit/torque', 0.79, 0, at, 0.595);
+      }
       return;
     }
     if (hits[event]) {
       const [clip, volume, seconds] = hits[event];
-      if (!this.cache[clip]) this.preload([clip]);
-      if (!(await this.cache[clip])) return;
       const m = this.a.sim.meter;
       const pos = event === 'cash' ? null : event === 'key' ? this.keyAt() : Array.from(m.subarray(16, 19));
       const takes = starts[clip];
-      this.spawn(clip, volume, takes[this.counter++ % takes.length], pos, false, seconds);
+      this.shot(clip, volume, takes[this.counter++ % takes.length], pos, seconds);
       return;
     }
     const finishing = event === 'ok' || event === 'tool';
@@ -251,11 +357,8 @@ export class GarageAudio {
                   : finishing
                     ? 'metal'
                     : work[tool] || 'metal';
-    if (!this.cache[name]) this.preload([name]);
-    const request = performance.now();
     const choice = starts[name] || [0];
     const start = event === 'tone' ? 1.979 : choice[this.counter++ % choice.length];
-    if (!(await this.cache[name]) || performance.now() - request > 450) return;
     const section = this.a.sweep?.last ?? -1;
     const at = this.a.s.view === 13 && section >= 0 ? 16 + section * 3 : 16;
     const location =
@@ -270,61 +373,59 @@ export class GarageAudio {
             : Array.from(this.a.sim.meter.subarray(at, at + 3));
     const pitch = event === 'error' ? 0.659 : finishing ? 1.16 : 1 + ((this.counter % 3) - 1) * 0.052;
     const seconds = finishing ? 0.29 : clampTime(name, ms);
-    this.spawn(
+    this.shot(
       name,
-      finishing ? 0.213 : name === 'meter' ? 0.221 : 0.448,
+      finishing ? 0.213 : name === 'meter' ? 0.97 : 0.448,
       start,
       location,
-      false,
       seconds,
       pitch,
+      this.a.stroke,
     );
   }
-  // ── The instructor's voice ─────────────────────────────────────────
-  // Played close and dry, and never over itself.
-  async speak(id) {
+  // Mack and the pit engineer share one channel and a cancellation token.
+  async speak(id, pit = false) {
+    if (!pit) this.pit.clear();
     this.hush();
-    if (!this.volume) return;
-    this.unlock();
     const c = this.ac;
-    if (!c) return;
-    const turn = (this.turn = (this.turn || 0) + 1);
-    this.pending = performance.now() + 1500;
-    const name = 'voice/' + id;
+    if (!c || this.paused || !this.volume || !this.prefs.voice) return;
+    const turn = this.turn;
+    this.pending = performance.now() + (pit ? 850 : 1500);
+    const name = (pit ? 'pit/' : 'voice/') + id;
     this.preload([name]);
-    await this.cache[name];
+    const buf = await this.cache[name];
+    // On XR re-entry a cached welcome can beat the async context resume.
+    if (c.state !== 'running') await this.resuming;
+    if (turn !== this.turn) return;
+    const late = performance.now() > this.pending;
     this.pending = 0;
-    const buf = this.buf[name];
-    if (!buf || turn !== this.turn || c.state !== 'running') return;
+    if (!buf || late || c.state !== 'running') return;
     const source = c.createBufferSource(),
       level = c.createGain();
     source.buffer = buf;
-    level.gain.value = 1.15;
-    source.connect(level).connect(this.out);
-    source.start();
-    this.voice = { source, level, until: performance.now() + buf.duration * 1000 };
-    this.duck(true);
+    level.gain.value = pit ? 1.08 : 1;
+    source.connect(level).connect(this.buses.voice);
+    this.voice = { source, level, name, until: c.currentTime + buf.duration };
     source.onended = () => {
+      source.disconnect();
       level.disconnect();
       if (this.voice?.source === source) this.voice = null;
-      if (!this.voice) this.duck(false);
     };
+    source.start();
   }
-  hush() {
-    this.turn = (this.turn || 0) + 1;
+  hush(immediate = false) {
+    this.turn++;
+    this.pending = 0;
     const v = this.voice;
     this.voice = null;
-    if (!v || !this.ac) return;
-    v.level.gain.setTargetAtTime(0, this.ac.currentTime, 0.03);
-    v.source.stop(this.ac.currentTime + 0.15);
+    if (!v) return;
+    const t = this.ac.currentTime;
+    if (immediate) v.source.disconnect();
+    else v.level.gain.setTargetAtTime(0, t, 0.008);
+    v.source.stop(t + (immediate ? 0 : 0.05));
   }
   speaking() {
-    const now = performance.now();
-    return !!(this.voice && now < this.voice.until) || now < (this.pending || 0);
-  }
-  duck(on) {
-    if (this.room && !this.rev)
-      this.room.level.gain.setTargetAtTime(on ? 0.075 : 0.195, this.ac.currentTime, 0.2);
+    return !!(this.voice && this.ac.currentTime < this.voice.until) || performance.now() < this.pending;
   }
   motors(t, m) {
     const { a } = this;
@@ -332,10 +433,21 @@ export class GarageAudio {
     const road = active && a.s.view === 7;
     const name = active && driveSample(a.s.car);
     const ground = road && (m[31] ? 'gravel' : 'asphalt');
-    if (this.room && this.rev !== active)
-      this.room.level.gain.setTargetAtTime(active ? 0.048 : 0.195, t, 0.25);
-    this.rev = active;
+    const rolling = active && !road && rollersTurning(m);
+    if (rolling && !this.drum && this.buf['pit/dyno'])
+      this.drum = this.spawn('pit/dyno', 0.02, loops['pit/dyno'][0], [0, 0.18, 0.54], true);
+    if (this.drum) {
+      if (rolling) {
+        const ratio = Math.min(1.2, m[0] / Math.max(1000, m[9]));
+        this.drum.source.playbackRate.setTargetAtTime(0.67 + 1.18 * ratio, t, 0.07);
+        this.drum.level.gain.setTargetAtTime(0.05 + 0.17 * m[15], t, 0.06);
+      } else {
+        this.stop(this.drum);
+        this.drum = null;
+      }
+    }
     if (this.engine && this.engine.name !== name) {
+      this.stop(this.rollStart);
       this.stop(this.engine);
       this.engine = null;
     }
@@ -344,12 +456,13 @@ export class GarageAudio {
       this.track = null;
     }
     if (!active) return;
+    if (!road && !this.cache['pit/dyno']) this.preload(['pit/dyno']);
     if (!this.cache[name]) this.preload([name]);
     if (!this.engine && this.buf[name]) {
       const at = road ? [0, 0.68, a.s.car.mid ? 0.64 : -1.15] : [0, 0.66, 1.16];
       this.engine = this.spawn(name, 0.1 * loops[name][2], loops[name][0], at, true);
       if (name === 'motor' || name === 'six')
-        this.spawn(name, name === 'six' ? 0.125 : 0.245, 0.16, at, false, 2.38);
+        this.rollStart = this.spawn(name, name === 'six' ? 0.125 : 0.245, 0.16, at, false, 2.38);
     }
     if (this.engine) {
       const ratio = m[0] / Math.max(1000, m[9]);
@@ -359,7 +472,9 @@ export class GarageAudio {
         0.04,
       );
       const load = 0.285 + 0.331 * m[15] + 0.138 * ratio;
-      this.engine.level.gain.setTargetAtTime(loops[name][2] * load, t, 0.09);
+      // Under load the powertrain should carry the pitch above the rollers.
+      const gain = loops[name][2] * load * (road ? 1 : 1 + 4.5 * m[15]);
+      this.engine.level.gain.setTargetAtTime(gain, t, 0.09);
     }
     if (!road) return;
     if (!this.cache[ground]) this.preload([ground, 'scrub']);
@@ -412,8 +527,19 @@ export class GarageAudio {
     const caught = phase === 4 && this.bayPhase !== 4;
     this.bayPhase = phase;
     const idle = swap('running', name, 0.05, at);
+    if (!name && this.bayStart) {
+      this.stop(this.bayStart);
+      this.bayStart = null;
+    }
     if (caught && !car.electric && this.buf[name])
-      this.spawn(name, ail ? 0.3 : 0.85, name === 'motor' ? 0.24 : 0.16, at, false, ail ? 1.3 : 2.5);
+      this.bayStart = this.spawn(
+        name,
+        ail ? 0.3 : 0.85,
+        name === 'motor' ? 0.24 : 0.16,
+        at,
+        false,
+        ail ? 1.3 : 2.5,
+      );
     if (idle) {
       const ratio = m[258] / Math.max(1000, m[264]);
       const rough = ail === 5 || ail === 4 ? 1 - 0.75 * m[263] : 1;
@@ -477,19 +603,35 @@ export class GarageAudio {
       );
     const flow = Math.sqrt(drain ? m[141] : m[142]);
     this.line.source.playbackRate.setTargetAtTime(0.77 + 0.44 * flow, t, 0.055);
-    this.line.level.gain.setTargetAtTime((drain ? 0.85 : 0.47) * flow, t, 0.081);
+    // The glass-jug recording is much quieter than the open drain.
+    this.line.level.gain.setTargetAtTime((drain ? 0.85 : 22) * flow, t, 0.046);
   }
-  frame(cam) {
+  frame(cam, lesson = false) {
     const { ac: c, a } = this;
-    if (!c) return;
-    const m = a.sim.meter,
-      listen = c.listener;
-    const t = c.currentTime;
+    if (this.paused || !this.started) return;
+    const m = a.sim.meter;
+    const { s } = a;
+    if (s.active && (this.seed !== s.seed || this.mode !== s.mode || this.vehicle !== s.vehicle))
+      this.order(false);
+    this.pit.update(performance.now(), m, lesson);
+    if (!c || !this.volume || c.state !== 'running') return;
+    const listen = c.listener,
+      t = c.currentTime;
+    this.music(t, m);
+    if (!this.audible) return;
+    if (!this.room && this.buf.garage) this.room = this.spawn('garage', 0.42, 0, null, true);
+    const roomLevel = s.view === 6 || s.view === 7 ? 0.05 : this.speaking() ? 0.12 : 0.42;
+    if (this.room && this.room.target !== roomLevel) {
+      this.room.target = roomLevel;
+      this.room.level.gain.setTargetAtTime(roomLevel, t, 0.12);
+    }
+    if (s.tool === toolId.impact && !this.cache.impact) this.preload(['impact']);
+    if (s.nextStep === 'DYNO' && !this.cache['pit/dyno']) this.preload(['pit/dyno', driveSample(s.car)]);
+    if (s.nextStep === 'FINISH' && !this.cache.cash) this.preload(['cash']);
     this.motors(t, m);
     this.transfer(t, m);
     this.bay(t, m);
     this.finish(t);
-    if (!this.volume) return;
     if (a.s.view === 16 && !this.cache.probe) this.preload(['probe', 'meter']);
     if (a.s.view === 14) {
       if (!this.cache.airline) this.preload(['airline', 'shift', 'crank']);
@@ -523,9 +665,14 @@ export class GarageAudio {
     }
   }
   pause(hide) {
-    if (!this.ac) return;
-    if (hide) this.ac.suspend().catch(() => {});
-    else if (this.volume) this.ac.resume().catch(() => {});
+    if (this.paused === hide) return;
+    this.paused = hide;
+    if (hide) {
+      this.hush(true);
+      this.pit.clear();
+      this.clearEffects(true);
+      this.ac?.suspend().catch(() => {});
+    } else if (this.started && this.volume) this.unlock();
   }
 }
 function clampTime(name, ms) {

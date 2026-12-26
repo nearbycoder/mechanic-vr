@@ -9,8 +9,14 @@ const options = key + '.preferences';
 const count = (n) => (Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0);
 function playerPreferences(raw) {
   const prefs = raw ? JSON.parse(raw) : null;
+  const level = (name, fallback) =>
+    Number.isFinite(prefs?.[name]) ? Math.min(100, Math.max(0, prefs[name])) : fallback;
   return {
-    volume: Number.isFinite(prefs?.volume) ? Math.min(100, Math.max(0, prefs.volume)) : 68,
+    volume: level('volume', 68),
+    unmuted: level('unmuted', 68) || 68,
+    music: level('music', 70),
+    voice: level('voice', 100),
+    sfx: level('sfx', 100),
     quality: [0, 1, 2, 3].includes(prefs?.quality) ? prefs.quality : 0,
     switch: prefs?.switch === true,
     // The headset lesson runs once, then the instructor only guides.

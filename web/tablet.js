@@ -341,7 +341,9 @@ export class Tablet {
         '   ' +
         Math.floor(a.stroke.progress * 100) +
         '%'
-      : a.note;
+      : a.tone === 'error'
+        ? a.note
+        : a.caption || a.note;
     this.line(
       message || s.car.year + ' ' + s.car.make + ' ' + s.car.name + '   /   ' + s.hp + ' hp',
       26,

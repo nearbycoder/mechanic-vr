@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromiumTest } from './chrome.mjs';
+import { listen, mixReport } from './listener.mjs';
 import { start } from './emulator.mjs';
 import { board, frameClock, uncapped } from './robot.mjs';
 import { game, work as repair } from './driver.mjs';
@@ -180,6 +181,8 @@ const job =
     enter(
       device,
       async (page) => {
+        const loops = part === partId.rail ? ['weld'] : part === partId.finish ? ['sander', 'spray'] : [];
+        if (loops.length) await listen(page);
         await order(page, vehicle, part);
         assert.equal(await page.evaluate(() => app.s.nextStep), 'SCAN');
         const trail = await follow(
@@ -187,6 +190,11 @@ const job =
           `job-${vehicle}-${part}`,
           (now) => !now.active || ['DYNO', 'FINISH', 'DRIVE'].includes(now.step),
         );
+        if (loops.length) {
+          await page.waitForFunction((names) => ![...ears.active].some((e) => names.includes(e.id)), loops);
+          const { starts } = await mixReport(page);
+          for (const tool of loops) assert.ok(starts.includes(tool), tool);
+        }
         const health = await page.evaluate((p) => app.s.parts[p].health, part);
         // A weld or a clean-up restores less than a new part does.
         assert.ok(health >= 75, 'The part was never repaired (' + health + ')');

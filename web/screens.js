@@ -1192,7 +1192,12 @@ export function screen(a) {
           ),
         option('Single-tap strokes', 'switch', prefs.switch),
         btn('Headset & comfort', 'page:comfort', 'xr'),
-        control('Sound', prefs.volume + '%', 'volume:-10', 'volume:10'),
+        title('Sound'),
+        control('Master volume', prefs.volume + '%', 'volume:-10', 'volume:10'),
+        control('Music', prefs.music + '%', 'music:-10', 'music:10'),
+        control('Voice', prefs.voice + '%', 'voice:-10', 'voice:10'),
+        control('Sound effects', prefs.sfx + '%', 'sfx:-10', 'sfx:10'),
+        title('Display'),
         control(
           'Graphics',
           ['Auto', 'Smooth', 'Balanced', 'Sharp'][prefs.quality],

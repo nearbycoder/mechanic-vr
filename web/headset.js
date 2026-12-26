@@ -12,7 +12,7 @@ const side = (h) => 64 + h * 24;
 const pedals = new Set(['@gas', '@brake', '@left', '@right']);
 const blank = () => ({ held: false, grab: false, bits: 0, cmd: '', contact: false });
 
-export async function startHeadset({ app, r, onEnd, step, fail }) {
+export async function startHeadset({ app, r, onEnd, onVisibility, step, fail }) {
   const { x } = app.sim;
   let last = 0;
   let device = null;
@@ -24,8 +24,9 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
     onEnd: () => {
       if (device) onEnd();
     },
-    onVisibility: () => {
+    onVisibility: (visible) => {
       last = 0;
+      onVisibility?.(visible);
     },
   });
   if (xr.ended) throw Error('The session ended before it could start.');

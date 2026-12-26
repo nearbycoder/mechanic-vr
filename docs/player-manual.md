@@ -4,6 +4,14 @@
 
 Choose **Work order** to see what the driver reported. **Parts** is the service catalog. **Tools** opens the tool chest and socket settings. **Build** changes the vehicle. **Jobs** selects contracts and **Shop** manages the business.
 
+## Sound in the bay
+
+The workshop stays quiet until you interact. Use the speaker button to mute everything or return to your last volume. **Settings → Sound** has separate controls for master volume, music, voice and effects. These settings travel with an exported shop.
+
+The pit engineer’s short calls also appear as text. On your first Raven, turn the key and watch the lamps before you scan. A socket clinks when it fits, the ratchet ticks on its return and the torque wrench gives a lower snap when the bolt is secured. Watch the gauge for confirmation. On the fluid machine, wait for the level to settle and the plunger to spring back between strokes.
+
+The instrumental **Bay One** plays through to its ending. It quiets down under speech and drops out for engine checks, instruments, fluid work and test runs.
+
 ## In a headset
 
 Press **Enter VR**, sit or stand, and look at the car. Mack, who runs the bay, talks you through a complete repair the first time. A card floats beside whatever you should do next, a cyan arrow and ring mark the spot, and a ghost glove shows the motion. The lesson takes about five minutes. The tablet stays away until the end.

@@ -1,6 +1,6 @@
 # Credits and reuse
 
-Mechanic VR is distributed under the [MIT license](LICENSE), including the original vehicle and tool designs, game content, website, brand artwork, textures, sound effects and gameplay captures, to the extent those rights are held by the contributors. Vehicle names and service data are fictional. The project has no affiliation with a vehicle manufacturer, headset vendor or platform operator. Product names and platform marks identify compatibility targets or links to their services. Their owners retain their rights.
+Mechanic VR is distributed under the [MIT license](LICENSE), including the original vehicle and tool designs, game content, website, brand artwork, textures, sound effects, original music, dialogue and gameplay captures, to the extent those rights are held by the contributors. Vehicle names and service data are fictional. The project has no affiliation with a vehicle manufacturer, headset vendor or platform operator. Product names and platform marks identify compatibility targets or links to their services. Their owners retain their rights.
 
 ## Blood XR
 
@@ -18,4 +18,5 @@ The site self-hosts Latin subsets of Anton, Barlow, Barlow Condensed, IBM Plex M
 
 - The game models are procedural geometry authored in the Blood source. The site uses original promotional artwork created with OpenAI image generation. [Art directions and exact prompts](docs/art-direction.md) document the key art and texture inputs. The slider compares two promotional views of the same truck.
 - The [sound cue sheet](docs/foley.json) contains the generation prompts for original nonmusical effects from the Sound plugin. The MP3s in [public/audio](public/audio) are the distributed source samples. The vehicle and workshop listeners use these recordings.
+- The [pit cue sheet](docs/pit.json) documents the original **Bay One** instrumental, six engineer calls and four sets of mechanical effects in [public/audio/pit](public/audio/pit). The music and effects were generated with Sound. The dialogue uses one adult Voicecaster catalog voice through Sound. Mack’s existing tutorial takes are listed in [voice.json](docs/voice.json).
 - [tools/sequence.mjs](tools/sequence.mjs) runs the built game with scripted cameras. [tools/capture.mjs](tools/capture.mjs) records the 3D gallery, equipment, garage configurations and two exterior shots. [tools/film.mjs](tools/film.mjs) films the rest of the trailer through an emulated headset, with the game's own sound mix and the instructor's recorded lines. Captures are reproducible with the commands in [testing](docs/testing.md#useful-captures) after a build. Color and antialiasing may differ across GPUs.

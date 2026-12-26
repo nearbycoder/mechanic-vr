@@ -20,6 +20,8 @@ export class FlatInput {
     const world = this.canvas;
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
     document.addEventListener('keydown', unlock, { capture: true });
+    // Some touch browsers grant audio activation only on release.
+    document.addEventListener('touchend', unlock, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (b?.hasAttribute('data-close')) {

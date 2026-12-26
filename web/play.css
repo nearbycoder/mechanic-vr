@@ -35,6 +35,8 @@ body.playing {
   cursor: grabbing;
 }
 #hud {
+  /* Some XR runtimes put the canvas last when restoring the page. */
+  z-index: 1;
   pointer-events: none;
   background: linear-gradient(
     180deg,
@@ -739,6 +741,40 @@ body.playing {
   color: white;
   border-color: #aaa;
 }
+#pit-caption:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--stage) / 2);
+  bottom: calc(var(--bottom) + var(--gap) + 48px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(var(--stage) - 28px);
+  background: #101318f5;
+  border-radius: 6px;
+  padding: 8px 14px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.35;
+  box-shadow: 0 4px 14px #0003;
+}
+#hud.testing #pit-caption:not([hidden]) {
+  left: auto;
+  right: calc(100vw - var(--stage) + var(--gap));
+  transform: none;
+  max-width: calc(var(--stage) - min(340px, 35vw) - 3 * var(--gap));
+}
+#pit-caption b {
+  color: #ffcf78;
+  font: 600 12px var(--mono);
+  letter-spacing: 0.06em;
+}
+#pit-caption:not([hidden]) + #stage-help {
+  display: none;
+}
 #stage-help {
   position: absolute;
   left: var(--gap);
@@ -1293,6 +1329,24 @@ body.playing {
     width: clamp(32px, 10.9vw, 45px);
     height: 35px;
     padding: 0;
+  }
+  #hud:not(.immersed) #pit-caption:not([hidden]) {
+    bottom: calc(var(--bottom) + var(--tablet-h) + 63px);
+    font-size: 12px;
+  }
+  #hud.testing #pit-caption:not([hidden]) {
+    bottom: calc(var(--bottom) + var(--tablet-h) + 30px);
+    max-width: calc(59vw - 3 * var(--gap));
+  }
+  #hud.large:not(.immersed) #pit-caption:not([hidden]) {
+    bottom: calc(var(--bottom) + 6px);
+  }
+  #hud.large:not(.immersed) #pit-caption:not([hidden]) ~ #tablet {
+    bottom: calc(var(--bottom) + 60px);
+    height: calc(100dvh - var(--bottom) - var(--top) - 82px);
+  }
+  #hud:not(.immersed) #pit-caption:not([hidden]) ~ #hold {
+    bottom: calc(var(--bottom) + var(--tablet-h) + 118px);
   }
   #toast {
     top: calc(var(--top) + 8px);

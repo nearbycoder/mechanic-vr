@@ -212,6 +212,10 @@ test('restored preferences are validated and applied alongside the active shop',
   assert.deepEqual(b.saves.prefs, a.saves.prefs);
   malformed.options = JSON.stringify({
     volume: 230,
+    unmuted: -5,
+    music: '99',
+    voice: 119,
+    sfx: null,
     quality: 99,
     switch: 'false',
     heard: [4],
@@ -224,6 +228,10 @@ test('restored preferences are validated and applied alongside the active shop',
   b.restoreShop(JSON.stringify(malformed));
   assert.deepEqual(b.saves.prefs, {
     volume: 100,
+    unmuted: 68,
+    music: 70,
+    voice: 100,
+    sfx: 100,
     quality: 0,
     switch: false,
     trained: false,

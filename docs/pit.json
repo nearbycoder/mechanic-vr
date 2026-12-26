@@ -1,0 +1,26 @@
+{
+  "source": "Original music and dry effects generated with Sound. The six spoken cues use one adult Voicecaster catalog performance through Sound. All take lengths are in seconds.",
+  "path": "public/audio/pit",
+  "music": {
+    "bay-one": {
+      "title": "Bay One",
+      "length": 41.45,
+      "bpm": 96,
+      "arrangement": "Fingerstyle electric bass, clipped clean rhythm guitar and brushed drums. Four-bar answers, a walking bass turn and a held final chord."
+    }
+  },
+  "takes": {
+    "raven": "Bay one. The Raven clicks, but it won't crank.",
+    "ticket": "New ticket. Check the customer's notes.",
+    "voltage": "See those lights fade? Check the battery voltage.",
+    "banks": "Twelve cylinders. Check both banks.",
+    "rollers": "Rollers are clear. Bring the revs up.",
+    "invoice": "I'll sign the invoice. Nice work."
+  },
+  "effects": {
+    "socket": "Steel socket engaging a hex head. Separate contacts for removal and torque at 0 and 0.30.",
+    "teeth": "Four pawl ticks cut from a hand ratchet returning, spaced 0.18 apart.",
+    "torque": "The cam of a torque wrench clicks over with a lower clunk and a short ring.",
+    "dyno": "Spinning dynamometer rollers. The crossfaded loop runs from 0.09 to 1.89 under the vehicle's own engine."
+  }
+}

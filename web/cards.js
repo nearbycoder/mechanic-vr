@@ -229,6 +229,7 @@ export class Cards {
     this.put(51, 820, 410, 'bill' + JSON.stringify(o), (g, w, h) => {
       round(g, 0, 0, w, h, 34, '#0b0e14');
       write(g, 'PAID  ·  ' + o.name.toUpperCase(), 44, 62, face(25, 800), '#9fdcf5', w - 330);
+      if (o.caption) write(g, o.caption, w - 44, 62, face(21, 600), '#ffdb86', 278, 'right');
       write(g, o.pay, 40, 152, face(92, 800), '#5dffa9', 400);
       o.lines.slice(0, 4).forEach(([a, b], i) => {
         write(g, a, 44, 206 + i * 38, face(28, 500), '#c4ceda', 260);

@@ -130,7 +130,7 @@ export class Workshop {
     const direct = Number.isInteger(requested) && requested >= 0 && requested < 8;
     const vehicle = params.has('vehicle') ? Number(params.get('vehicle')) : null;
     const selected = Number.isInteger(vehicle) && vehicle >= 0 && vehicle < vehicles.length;
-    this.saves.load({ free: direct ? requested === 1 : null, empty: direct });
+    const restored = this.saves.load({ free: direct ? requested === 1 : null, empty: direct });
     this.layout = (this.s.settings >> 8) & 3;
     this.ready = true;
     if (direct) {
@@ -162,6 +162,7 @@ export class Workshop {
     this.aim('default');
     this.redraw(true);
     this.saves.write();
+    this.hooks.order?.(this.page === 'service' && (!restored || this.s.fresh));
     if (!this.saves.available) this.message('Storage is unavailable. Export before leaving.', 'error');
   }
   finishShowroom() {
@@ -267,6 +268,7 @@ export class Workshop {
   }
   restoreShop(raw) {
     this.saves.import(raw);
+    this.hooks.order?.(false);
     this.past.reload();
     this.cancelStroke();
     this.showroom = null;
@@ -507,6 +509,7 @@ export class Workshop {
       start: performance.now(),
       animated,
       physical,
+      socket: turning && s.part.socket > 0,
       instruction,
       click: 0,
       handle: 0,
@@ -520,10 +523,9 @@ export class Workshop {
     // Nobody works on a running engine.
     if (turning || step === 'PULL' || step === 'LIFT') this.sim.engineOff();
     this.sim.stroke(0.001, index);
-    if (physical && turning) {
-      this.sim.effort(step, 0, 0);
-      this.hooks.feedback?.('tool', s.tool);
-    } else this.hooks.feedback?.(step, s.tool, length);
+    if (physical && turning) this.sim.effort(step, 0, 0);
+    if (this.stroke.socket) this.hooks.feedback?.('socket', s.tool, length);
+    else this.hooks.feedback?.(physical && turning ? 'tool' : step, s.tool, length);
     this.hooks.stroke?.(this.stroke);
     return true;
   }
@@ -739,6 +741,16 @@ export class Workshop {
       return;
     }
     w.progress = clamp(Math.max(w.manual, w.physical ? 0 : (now - w.start) / w.length), 0, 1);
+    // Assisted strokes cycle the ratchet twice. A skipped frame must never
+    // queue a burst of clicks, or play them over the final torque snap.
+    if (w.socket && !w.physical && w.tool !== toolId.impact && w.progress < 0.9) {
+      const tooth = Math.floor(w.progress * 3);
+      if (tooth > w.click && now >= w.soundAt) {
+        w.click = tooth;
+        w.soundAt = now + 88;
+        this.hooks.feedback?.('pawl', w.tool, 122);
+      }
+    }
     this.sim.stroke(Math.max(0.001, w.progress), w.bolt, w.delta);
     this.hooks.stroke?.(w);
     if (w.progress >= 1) this.complete();
@@ -943,6 +955,7 @@ export class Workshop {
     this.go('service');
     this.aim('default');
     this.station(2, 0);
+    this.hooks.order?.(true);
   }
   act(cmd) {
     if (!cmd || this.stroke || this.cable || this.sweep) return;
@@ -1370,12 +1383,17 @@ export class Workshop {
         run('REACH', clamp(s.reach + k, 50, 200));
         this.station(handsOn(this) ? 3 : 0);
         break;
+      case 'music':
+      case 'voice':
+      case 'sfx':
       case 'volume':
-        prefs.volume = clamp(prefs.volume + k, 0, 100);
+        if (op === 'volume' && prefs.volume) prefs.unmuted = prefs.volume;
+        prefs[op] = clamp(prefs[op] + k, 0, 100);
         this.hooks.volume?.(prefs.volume);
         break;
       case 'mute':
-        prefs.volume = prefs.volume ? 0 : 68;
+        if (prefs.volume) prefs.unmuted = prefs.volume;
+        prefs.volume = prefs.volume ? 0 : prefs.unmuted;
         this.hooks.volume?.(prefs.volume);
         break;
       case 'quality':

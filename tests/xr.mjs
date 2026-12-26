@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { chromiumTest } from './chrome.mjs';
+import { listen, mixReport, played } from './listener.mjs';
 import { start } from './emulator.mjs';
 mkdirSync('.work/shots', { recursive: true });
 
@@ -572,6 +573,7 @@ export async function xrChecks(device) {
           this.app.run('OPTIONS', this.app.s.settings | 4096);
         };
       });
+      await listen(page);
       await page.click('#enterVR');
       await page.waitForFunction(() => window.drawCount > 9);
       const out = await page.evaluate(() => ({
@@ -649,6 +651,18 @@ export async function xrChecks(device) {
       await press('finish:1');
       await page.waitForFunction(() => pad.a.s.active === 0);
       assert.equal(await page.evaluate(() => pad.a.s.jobs), 1);
+      await played(page, 'pit/invoice');
+      const mix = await mixReport(page);
+      assert.equal(mix.contexts, 1);
+      assert.deepEqual(mix.loops, ['garage']);
+      assert.equal(mix.starts.filter((id) => id === 'pit/torque').length, 2);
+      for (const id of ['pit/socket', 'pit/teeth', 'pit/bay-one', 'pit/rollers', 'pit/dyno'])
+        assert.ok(mix.starts.includes(id), 'No sound for ' + id);
+      if (device === 'quest3s') {
+        for (const id of ['drain', 'fluid', 'plunger']) assert.ok(mix.starts.includes(id), id);
+        assert.equal(mix.starts.filter((id) => id === 'plunger').length, 2);
+      }
+      assert.ok(mix.peaks.out > 0.01 && mix.peaks.out < 1, JSON.stringify(mix.peaks));
       await page.evaluate(() => headset.activeSession.end());
       await page.waitForFunction(() => !pad.a.xr && !document.querySelector('#hud').hidden);
       const ending = await page.evaluate(() => ({

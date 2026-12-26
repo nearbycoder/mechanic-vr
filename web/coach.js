@@ -332,7 +332,7 @@ export class Coach {
     const line = lines[id];
     if (!line?.say) return;
     const heard = prefs.heard.includes(id);
-    if (!force && !this.lesson && heard) return;
+    if (!force && !this.lesson && (heard || app.caption)) return;
     if (!heard) prefs.heard.push(id);
     this.spoken = performance.now();
     app.hooks.speak?.(line.sayHand && this.bare ? id + '-hand' : id);
@@ -492,6 +492,7 @@ export class Coach {
     const next = upgradeList.find((u, i) => u[3] > s.rank && !(s.upgrades & (1 << i)));
     this.cards.receipt({
       name: carName(vehicles[bill.car]),
+      caption: app.caption,
       pay: money(bill.pay * (1 - (1 - run) ** 3)),
       lines: [
         ['Labor', money(bill.pay - bill.bonus - bill.tip)],
@@ -575,7 +576,7 @@ export class Coach {
       const w = app.stroke;
       const warned = now < this.noteUntil;
       const bolt = this.now.target === 'bolt';
-      const note = warned ? this.note : app.note;
+      const note = warned ? this.note : app.tone === 'error' ? app.note : app.caption || app.note;
       const warning = warned || app.tone === 'error' || app.tone === 'warn';
       let text = this.fill((this.bare && line.hand) || line.text);
       if (this.id === 'fluid.bleed' && m[140])

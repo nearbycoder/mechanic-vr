@@ -54,6 +54,13 @@ async function boot() {
       headset?.invalidate(reset);
     },
     volume: (n) => audio.set(n),
+    order: (announce) => audio.order(announce),
+    caption: (text) => {
+      const caption = byId('pit-caption');
+      caption.querySelector('span').textContent = text;
+      caption.hidden = !text;
+      headset?.invalidate(false);
+    },
     quality: (n) => {
       autoScale = 1;
       remember(1);
@@ -101,7 +108,11 @@ async function boot() {
   display = new Display(app);
   audio = new GarageAudio(app);
   dir = new Director(app);
-  control = new FlatInput(app, display, dir, () => audio.unlock());
+  control = new FlatInput(app, display, dir, (e) => {
+    // A first press on mute must never start a sound before the click.
+    if (audio.volume && e.target.closest?.('[data-do="mute"]')) return;
+    audio.unlock();
+  });
   const { s, x } = sim;
   function resize() {
     const preset = app.saves.prefs.quality;
@@ -135,7 +146,7 @@ async function boot() {
     byId('vr-info').showModal();
   }
   function leaveXR() {
-    audio.hush();
+    audio.pause(true);
     headset?.close();
     headset = undefined;
     app.xr = false;
@@ -145,7 +156,7 @@ async function boot() {
     last = 0;
     dir.first = true;
     app.aim('view');
-    audio.pause(false);
+    audio.pause(document.hidden || !document.hasFocus());
     app.redraw();
     if (alive) request = requestAnimationFrame(flat);
   }
@@ -160,16 +171,25 @@ async function boot() {
     try {
       const module = headsetModule || (await import('./headset.js'));
       app.xr = true;
+      audio.pause(true);
       cancelAnimationFrame(request);
       control.releaseAll();
       app.cancelStroke();
       app.save();
-      const device = await module.startHeadset({ app, r, onEnd: leaveXR, step: advance, fail });
+      const device = await module.startHeadset({
+        app,
+        r,
+        onEnd: leaveXR,
+        step: advance,
+        fail,
+        onVisibility: (visible) => audio.pause(!visible),
+      });
       if (!app.xr) return;
       headset = device;
       display.hud.hidden = true;
       app.station(0);
       device.ready();
+      audio.pause(!device.xr.visible);
     } catch (error) {
       leaveXR();
       warning(error.message + ' You can continue in the browser.');
@@ -239,7 +259,7 @@ async function boot() {
       app.save();
       saveAt = now;
     }
-    audio.frame(dir.cam);
+    audio.frame(dir.cam, headset?.coach.lesson);
     if (s.view === 7 && s.settings & 2048 && !(app.xr && s.settings & 128)) cluster(r, sim.meter, s, now);
     if (s.view === 6 || s.view === 7) display.readings(r, now);
     updateInstruments(r, sim, display, now);
@@ -268,6 +288,7 @@ async function boot() {
       request = requestAnimationFrame(flat);
     } catch (error) {
       alive = false;
+      audio.pause(true);
       fail(error);
     }
   }
@@ -275,17 +296,26 @@ async function boot() {
     e.preventDefault();
     app.save();
     alive = false;
+    audio.pause(true);
     progress('Graphics paused. Restoring the workshop…');
     loading.hidden = false;
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
+  function focus() {
+    if (!app.xr && alive) audio.pause(document.hidden || !document.hasFocus());
+  }
+  window.addEventListener('blur', () => {
+    if (!app.xr) audio.pause(true);
+  });
+  window.addEventListener('focus', focus);
+  window.addEventListener('pageshow', focus);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) app.refreshDay();
     app.save();
     if (!app.xr) {
       cancelAnimationFrame(request);
       last = 0;
-      audio.pause(document.hidden);
+      focus();
       control.releaseAll();
       if (!document.hidden && alive) request = requestAnimationFrame(flat);
     }
