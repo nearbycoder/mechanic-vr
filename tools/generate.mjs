@@ -1,7 +1,7 @@
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { vehicles, paints, shapes } from '../content/vehicles.mjs';
 import { commissions, chapters } from '../content/commissions.mjs';
-import { parts, prerequisites, partId } from '../content/parts.mjs';
+import { parts, prerequisites, partId, tightening } from '../content/parts.mjs';
 import { tools, sockets, upgradeList, systems } from '../content/tools.mjs';
 import { actions, steps, problems, durable, partFields, fleetFields, telemetry } from '../content/schema.mjs';
 import assert from 'node:assert/strict';
@@ -136,6 +136,16 @@ for (let i = 0; i < chapters.length; i++)
   }
 ints('COMMISSION_START', jobStart);
 ints('COMMISSION_PART', jobs);
+assert.equal(tightening.length, 7);
+for (const [count, indices] of tightening.entries())
+  assert.deepEqual(
+    [...indices].sort(),
+    Array.from({ length: count }, (_, i) => i),
+  );
+ints(
+  'TIGHTENING',
+  tightening.flatMap((seq) => seq.concat(Array(6 - seq.length).fill(0))),
+);
 for (const key of ['price', 'bolts', 'socket', 'nm', 'tool', 'repair', 'system', 'fault', 'lift', 'test'])
   ints(
     'PART_' + upper(key),

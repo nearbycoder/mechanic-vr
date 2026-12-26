@@ -3,6 +3,9 @@
 // equipment (e.g. a carburetor on an EV) is filtered out for each vehicle.
 import { systems, toolId } from './tools.mjs';
 export const parts = [];
+// Bolt numbers around the mounting face, in tightening order. The service
+// card and the simulation both use these zero-based indices.
+export const tightening = [[], [0], [0, 1], [0, 1, 2], [0, 2, 1, 3], [0, 2, 4, 1, 3], [0, 3, 1, 4, 2, 5]];
 const ice = (v) => !v.electric,
   car = (v) => !v.bike,
   road = (v) => car(v) && ice(v),

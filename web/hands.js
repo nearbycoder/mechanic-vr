@@ -12,6 +12,7 @@ import {
   has,
   bad,
   viewFor,
+  underneath,
   isOpen,
   pinIndex,
 } from './jobs.js';
@@ -70,7 +71,7 @@ export function handView(s, step) {
   const machine = s.selected >= 100 && s.selected < 136 && (s.selected - 100) % 9 === 1;
   if (machine && isOpen(s.parts[s.selected - 1])) return 5;
   if (s.selected >= 100 && s.selected < 136) return 2;
-  return s.part.lift ? 3 : 1;
+  return underneath(s) ? 3 : 1;
 }
 
 export class HandWork {

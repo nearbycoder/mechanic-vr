@@ -498,13 +498,14 @@ export const robot = () => {
  * A clock that moves one headset frame at a time, however fast the machine
  * draws. Runs are repeatable, and a five-minute repair takes seconds.
  */
-export const clock = `{
+export const frameClock = (hz = 72) => `{
   let now=performance.now();
   const raf=window.requestAnimationFrame.bind(window);
   performance.now=()=>now;
   let last=-1;
-  window.requestAnimationFrame=(fn)=>raf((t)=>{ if(t!==last){last=t;now+=1000/72;} fn(now); });
+  window.requestAnimationFrame=(fn)=>raf((t)=>{ if(t!==last){last=t;now+=1000/${hz};} fn(now); });
 }`;
+export const clock = frameClock();
 export const uncapped = ['--disable-frame-rate-limit', '--disable-gpu-vsync'];
 
 /** Expose the running game to the robot. */

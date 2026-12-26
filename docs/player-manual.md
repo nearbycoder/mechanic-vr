@@ -65,7 +65,9 @@ Enable **Settings → Physical tool strokes** for direct work. Aim at a highligh
 
 For a hands-on ratchet stroke, squeeze the grip to pick up the wrench. Bring the socket down onto a bolt, then hold the trigger. Swing your hand in an arc around the bolt. Short strokes work in tight spaces. A return stroke lets you reposition the handle without losing progress. Release the trigger to cancel and keep holding the grip to carry the wrench. Letting go returns a dropped tool to your kit after a short delay.
 
-The wrench fits a socket extension where it needs clearance. The head rises away from its washer as you loosen the threads. On refit, the reading stays low until the washer seats, then rises toward the setting. In the headset, the live value stays beside the bolt even when the tablet is hidden. Listen for the click and look for the next numbered target.
+The wrench fits a socket extension where it needs clearance. The head rises away from its washer as you loosen the threads. On refit, the reading stays low until the washer seats, then rises toward the wrench setting. The small gauge beside the bolt turns amber near the end. Keep turning until the click. The card shows the part specification and the order to follow. For a four-bolt clutch, go from 1 across to 3, then 2 and 4. The next number lights up as each bolt seats.
+
+After you lift the car and remove the gearbox case, work from underneath. Reach up to squeeze the selector clip. For the clutch and flywheel, look along the shaft through the opening. The focused view cuts away the gears to show the mounting face. Switch to the exploded view to see the whole train.
 
 With bare hands, squeeze and move a released component about 10 cm to pull it off or seat it. Increase **Reach** for shorter movements. Hold a damaged component on the bench by the grip alone to inspect it. Use the tablet to order the replacement. The named tablet buttons work even when you use physical strokes. **Single-tap strokes** turns off the motion requirement.
 

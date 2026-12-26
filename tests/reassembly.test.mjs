@@ -6,6 +6,7 @@ import { partId as id, parts, problems, reading, toolId } from '../web/jobs.js';
 import { Workshop } from '../web/controller.js';
 import { Camera } from '../web/graphics.js';
 import { key } from '../web/simulation.js';
+import * as abi from '../vendor/blood-xr/host/abi.js';
 
 const prior = JSON.parse(readFileSync(new URL('fixtures/v3-v12.json', import.meta.url)));
 const reason = (code) => problems[code][0];
@@ -284,4 +285,49 @@ test('an accepted custom order with too little cash can settle the required Spor
   sim.require('ACCEPT', 0, 0);
   assert.equal(s.kitDue, 0);
   assert.equal(s.parts[id.battery].stock, 8);
+});
+
+test('the clutch instructions name the next physical bolt in cross pattern order', async () => {
+  const sim = await cassini();
+  work(sim, true, (s) => s.nextStep === 'TIGHTEN' && s.targetPart === id.clutch);
+  const a = new Workshop(sim);
+  a.xr = true;
+  for (const b of [0, 2, 1, 3]) {
+    a.guide(true);
+    a.redraw();
+    assert.equal(sim.s.view, 3);
+    const row = a.model.items.find((i) => i.kind === 'tokens');
+    assert.deepEqual(
+      row.items.map((it) => it.text),
+      ['1', '3', '2', '4'],
+    );
+    assert.equal(row.items.find((it) => it.selected).cmd, 'bolt:' + b);
+    assert.equal(row.items.find((it) => !it.done).cmd, 'bolt:' + b);
+    sim.require('TIGHTEN', b);
+  }
+});
+
+test('the selector is clipped from below and the clutch has a clear opening through the case', async () => {
+  const sim = await cassini();
+  const { x } = sim;
+  function gears(view) {
+    sim.require('VIEW', view, 1);
+    new Camera().write(x.input, 1.6, 0, 1 / 90);
+    advance(sim, 1 / 90);
+    let n = 0;
+    for (let d = 0; d < x.out[abi.OUT_DRAWS] * abi.DRAW_STRIDE; d += abi.DRAW_STRIDE)
+      if (x.draws[d + abi.DRAW_MESH] === 12) n += x.draws[d + abi.DRAW_COUNT]; // GEAR
+    return n;
+  }
+  work(sim, true, (s) => s.nextStep === 'TIGHTEN' && s.targetPart === id.selector);
+  sim.require('ASSIST');
+  sim.require('OPTIONS', sim.s.settings | 4);
+  const pairs = gears(3);
+  assert.equal(sim.meter[21], -1);
+  work(sim, true, (s) => s.nextStep === 'TIGHTEN' && s.targetPart === id.clutch);
+  sim.require('ASSIST');
+  assert.equal(gears(3), pairs - 14);
+  assert.equal(gears(4), pairs);
+  sim.require('SELECT', id.gear7);
+  assert.equal(gears(3), pairs);
 });

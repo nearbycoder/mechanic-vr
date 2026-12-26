@@ -65,6 +65,45 @@ test('bolts follow a translated, scaled vehicle and are pickable in world space'
     }
   }
 });
+test('a covered V12 skips the hidden valve springs and exposes each bank on demand', async () => {
+  const sim = await game();
+  const { x } = sim;
+  function springs() {
+    eye(sim);
+    let n = 0;
+    for (let d = 0; d < x.out[abi.OUT_DRAWS] * abi.DRAW_STRIDE; d += abi.DRAW_STRIDE) {
+      if (x.draws[d + abi.DRAW_MESH] === 11) n += x.draws[d + abi.DRAW_COUNT]; // HELIX
+    }
+    return n;
+  }
+  sim.require('ACCEPT', 1, 7);
+  sim.require('OPTIONS', 5);
+  sim.require('PULL');
+  sim.require('SELECT', id.battery);
+  sim.require('VIEW', 1, 1);
+  assert.equal(springs(), 4, 'only the suspension springs');
+  assert.ok(x.out[abi.OUT_TRIANGLES] < 134000);
+  for (const p of [id.valvesL, id.valvesR]) {
+    sim.require('SELECT', p);
+    assert.equal(springs(), 16, 'one selected bank');
+    assert.equal(sim.meter[63], 1);
+  }
+  sim.require('SELECT', id.battery);
+  sim.require('VIEW', 4, 1);
+  assert.equal(springs(), 28, 'both banks in the exploded view');
+  sim.require('VIEW', 1, 1);
+  assert.equal(springs(), 4);
+  for (const part of [id.ignition, id.coverR]) {
+    sim.require('SELECT', part);
+    sim.require('ASSIST', 1);
+    for (let i = 0; i < sim.s.station; i++) sim.require('REMOVE', i);
+    sim.require('ASSIST', 1);
+    sim.require('PULL');
+  }
+  sim.require('SELECT', id.battery);
+  assert.equal(springs(), 16, 'one bank open');
+});
+
 test('tabletop drive keeps the workshop still, with the same road physics and full-scale fallback', async () => {
   const sim = await game();
   sim.require('ACCEPT', 1, 0);

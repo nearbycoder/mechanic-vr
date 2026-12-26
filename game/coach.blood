@@ -210,6 +210,10 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
             else if kind==AIM_SPOT { 0.15f32 }
             else { clamp(std.f32.atan2(to.y,std.f32.hypot(to.x,to.z))+(if kind==AIM_CLIP { 0.52 } else { 0.4f32 }),-0.47,if kind==AIM_CLIP { 0.2 } else { 0.13 }) }
         let depth=clamp(far*0.83,0.43,0.72)
+        if s.view==3 && (kind==AIM_BOLT || kind==AIM_PART || kind==AIM_MOUNT) {
+            // Under the lift, read below the work instead of through the floor.
+            slope=clamp(std.f32.atan2(to.y,std.f32.hypot(to.x,to.z))-0.51,-0.55,0.16)
+        }
         // In the car it floats over the hood, clear of the gauges and wheel.
         if kind==AIM_RIM || kind==AIM_DASH { slope=0.13; depth=0.78 }
         // Above the panel and its jacks, where nothing has to be read or reached.
@@ -229,12 +233,14 @@ fn run_coach(mut w: bxr.World,mut p: Pilot,c: Automobile,s: Shop,f: bxr.input.Fr
     let ghosting=pointed && show!=0 && visible && p.coach.age>0.55 && !arrived && (!arcs_done(p) || show==SHOW_STRETCH)
     // An arrow over one of the suspects would give the answer away.
     let open=kind==AIM_CLIP && p.cell.ctl[CTL_SPOT]>2.5
-    let mark=pointed && !open && kind!=AIM_CAR && kind!=AIM_SCREEN && kind!=AIM_ARM
+    let mark=pointed && !open && kind!=AIM_CAR && kind!=AIM_SCREEN && kind!=AIM_ARM && !(kind==AIM_BOLT && c.turning.index<6)
     w.set_shown(p.coach.marker,mark)
     w.set_shown(p.coach.ring,mark && kind!=AIM_BOLT)
     if mark {
         let clear=if kind==AIM_HOOD || kind==AIM_PART { 0.045f32 } else { 0.034f32 }
-        w.set_pos(p.coach.marker,at.add(v(0.0,clear+bob,0.0)))
+        let axis=if kind==AIM_BOLT { c.aim } else { math.Vec3.Y }
+        w.set_pos(p.coach.marker,at.add(axis.scale(clear+bob)))
+        w.set_rot(p.coach.marker,rot_axis(axis))
         w.set_pos(p.coach.ring,at.add(v(0.0,0.004,0.0)))
         // Around a button or a place on the floor the ring lies flat.
         let flat=kind==AIM_SPOT || kind==AIM_GO || kind==AIM_TABLET || kind==AIM_LIFT || kind==AIM_HEIGHT || kind==AIM_MAT

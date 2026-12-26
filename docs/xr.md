@@ -43,6 +43,14 @@ Driver view fits a seat datum to each chassis. Head position remains tracked rel
 
 The workshop instances repeated geometry, reuses the same mesh slots on a vehicle change, hides unexposed internals, computes service targets in the simulation and shares a reflection probe and grime map across the vehicles. Flat rendering caps the pixel count and can reduce resolution under load. Gameplay does not load the site film or galleries. The site preview stops rendering when off screen.
 
+### Seated repair measurements
+
+The [stereo scene and hand tests](testing.md) use Chromium and IWER. Compared with `ee5c8c6`, the open Cassini bay dropped from 148,240 to 121,620 triangles per eye by skipping the covered valve springs. Exposing one bank restores its springs, and the exploded view retains both banks. The expanded shop held at 105 draws and 120,612 triangles per eye.
+
+During the 90 Hz replay of the seventh gear clip, the instructor card went from 83 texture uploads to one and the stowed tablet from 11 to zero. The small gauge still updated 81 times. The 119-frame action sent 20.66 MiB of RGBA panel pixels, down from 151.08 MiB, counting source width × height × four bytes for each texture update. A full tarmac run previously uploaded the stowed tablet 130 times and now skips those updates until recall. These counts measure rendering work. Actual frame times depend on the device and driver.
+
+### Device checks
+
 To take a headset measurement, record the device, OS, browser version, input type, actual negotiated refresh rate, quality setting and session length. Enable the performance overlay and check the GPU compositor with the vendor's device tools. Test separately for at least ten minutes each in the opening bay, an exposed V12, the expanded workshop and a moving road course. Record frame-time percentiles, dropped frames, thermal changes and legibility of the in-world tablet. A replay hash or a desktop frame count says nothing about headset thermals.
 
 ## Native investigation

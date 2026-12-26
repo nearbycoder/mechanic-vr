@@ -341,11 +341,11 @@ function workRows(a, manual = false) {
   if (moving) {
     rows.push(
       title(
-        step === 'REMOVE' ? 'Release' : 'Tighten',
+        step === 'REMOVE' ? 'Release' : s.station > 3 ? 'Tighten across' : 'Tighten',
         (step === 'REMOVE' ? boltCount(s) : s.station - boltCount(s)) + ' / ' + s.station,
       ),
       tokens(
-        fasteners(s).map((i) => ({
+        fasteners(s, step).map((i) => ({
           text: String(i + 1),
           cmd: 'bolt:' + i,
           selected: i === bolt,

@@ -250,10 +250,17 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
       const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
       last = now;
       step(now, dt);
+      const reading = app.sim.meter[112] === 1;
+      // Refresh hit targets before the first ray or finger on recall. While
+      // stowed, even a live drive needs no tablet layout or texture upload.
+      if (reading && !quality.reading) {
+        tablet.invalidate();
+        tablet.draw(now);
+      }
       controls(dt);
       coach.step(now);
-      tablet.draw(now);
-      quality.reading = app.sim.meter[112] === 1;
+      if (reading) tablet.draw(now);
+      quality.reading = reading;
       quality.update(now, pose);
       r.drawXR(x, frame, pose);
       xr.session.requestAnimationFrame(tick);

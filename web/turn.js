@@ -17,23 +17,29 @@ export function toolReading(a) {
   const type = clip ? 'Clip' : cross ? 'Screw' : 'Bolt';
   const part = type + ' ' + (w.bolt + 1) + '/' + s.station;
   const size = s.socket + ' mm';
-  const number = load < 10 ? load.toFixed(1) : Math.round(load);
+  // The final click commits the bolt and dismisses this gauge. Until then
+  // neither a rounded load nor a full bar should tell the player to let go.
+  const number = fit
+    ? Math.min(load, s.torque - 0.1).toFixed(1)
+    : load < 10
+      ? load.toFixed(1)
+      : Math.round(load);
   const depth = ((m[132] * 1000) / m[55]).toFixed(1);
   const value = !ready
     ? s.part.socket && s.socket !== s.part.socket
       ? 'Check socket'
       : 'Check setup'
     : s.part.nm
-      ? number + (fit ? ' / ' + s.part.nm : '') + ' Nm'
+      ? number + (fit ? ' / ' + s.torque : '') + ' Nm'
       : depth + ' mm';
-  const tone = !ready ? '#ff7159' : fit && m[136] > 0.91 ? '#55efab' : '#81e4f7';
+  const tone = !ready ? '#ff7159' : fit && m[136] > 0.91 ? '#ffbd59' : '#81e4f7';
   return {
     part,
     direction,
     size: clip || cross ? '' : size,
     value,
     tone,
-    percent: Math.round(m[136] * 100),
+    percent: Math.min(99, Math.floor(m[136] * 100)),
     fit,
     clip,
   };
@@ -69,7 +75,7 @@ export function wrenchPanel(r, a) {
   c.font = 'bold 26px monospace';
   c.fillText(size || percent + '%', 428, 91);
   for (let i = 0; i < 34; i++) {
-    c.fillStyle = (i * 100) / 34 < percent ? tone : '#393f4b';
+    c.fillStyle = ((i + 1) * 100) / 34 <= percent ? tone : '#393f4b';
     c.fillRect(21 + 12 * (fit ? i : 33 - i), 111, 9, 12);
   }
   r.setTexture(50, r.wrench);

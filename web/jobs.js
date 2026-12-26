@@ -1,5 +1,5 @@
 import { tools, systems, ranks, toolId, upgradeList, modes } from '../content/tools.mjs';
-import { parts, partId, partName, prerequisites } from '../content/parts.mjs';
+import { parts, partId, partName, prerequisites, tightening } from '../content/parts.mjs';
 import { vehicles, paints } from '../content/vehicles.mjs';
 import { problems } from '../content/schema.mjs';
 import { commissions, chapters } from '../content/commissions.mjs';
@@ -39,7 +39,8 @@ export const caseId = (s) => 'WO–' + String(s.seed % 99999 || 1).padStart(5, '
 export const bad = (part) => part.health < 55 || !part.balanced;
 export const isOpen = (p) => p.state === 1;
 export const paintName = (s) => paints[s.colorPick][0];
-export const fasteners = (s) => Array.from({ length: s.station }, (_, i) => i);
+export const fasteners = (s, step) =>
+  step === 'TIGHTEN' ? tightening[s.station] : Array.from({ length: s.station }, (_, i) => i);
 export const loose = (s, i) => !!(s.current.loose & (1 << i));
 export const boltCount = (s) => fasteners(s).filter((i) => loose(s, i)).length;
 export const keys = ['A', 'B', 'C'];
@@ -295,6 +296,10 @@ export function reading(s) {
           : title + ' · ' + (fail ? 'Outside limit' : 'Within limits');
   return value + ' · ' + message;
 }
+// The case requires a lift. Its contents are reached through the same
+// opening even though they have no lift requirement of their own.
+export const underneath = (s) =>
+  s.part.lift || (s.selected >= partId.selector && s.selected <= partId.flywheel);
 export function viewFor(s, step) {
   if (['SCAN', 'DYNO', 'FINISH', 'DRIVE', 'TUNE', 'SAND', 'SPRAY', 'POLISH', 'SELECT'].includes(step))
     return 0;
@@ -308,7 +313,7 @@ export function viewFor(s, step) {
     return 5;
   if (s.selected === 0) return 0;
   if (s.selected >= 100 && s.selected < 136) return 2;
-  if (s.part.lift) return 3;
+  if (underneath(s)) return 3;
   return 1;
 }
 export function describeLock(q) {

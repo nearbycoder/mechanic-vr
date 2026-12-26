@@ -5,16 +5,18 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromiumTest } from './chrome.mjs';
 import { start } from './emulator.mjs';
-import { board, clock, uncapped } from './robot.mjs';
+import { board, frameClock, uncapped } from './robot.mjs';
+import { game, work as repair } from './driver.mjs';
+import { partId } from '../web/jobs.js';
 import { key } from '../web/simulation.js';
 
 const shots = '.work/shots';
 mkdirSync(shots, { recursive: true });
 
-async function enter(device, fn, query = '', saved) {
+async function enter(device, fn, query = '', saved, hz) {
   await chromiumTest(
     async ({ page, url }) => {
-      await page.addInitScript({ content: clock + start(device) });
+      await page.addInitScript({ content: frameClock(hz) + start(device) });
       if (saved) {
         await page.addInitScript(
           ([k, data]) => {
@@ -314,6 +316,85 @@ const cassini = () =>
     readFileSync(new URL('fixtures/v3-v12.json', import.meta.url), 'utf8'),
   );
 
+/** Count full texture uploads through the production renderer. In particular a
+ * stowed tablet must never update its 720 by 802 pixel texture. */
+function watchPanels() {
+  const r = coach.cards.r;
+  const upload = r.setTexture;
+  window.panels = { hidden: 0, visible: 0, card: 0, gauge: 0 };
+  r.setTexture = function (slot, source) {
+    if (slot === 4) panels[bot.m[112] ? 'visible' : 'hidden']++;
+    if (slot === 51) panels.card++;
+    if (slot === 50) panels.gauge++;
+    return upload.call(this, slot, source);
+  };
+}
+
+/** Fit a gear, three clips, clutch and case without looking through the
+ * cabin floor. Check actual reach as well as the robot's ability to finish. */
+const transmission = (hz) => async () => {
+  const sim = await game();
+  assert.ok(sim.restore(JSON.parse(readFileSync(new URL('fixtures/v3-v12.json', import.meta.url)))));
+  repair(sim, true, (s) => s.nextStep === 'SEAT' && s.targetPart === partId.gear7);
+  await enter(
+    'quest3',
+    async (page) => {
+      await page.evaluate(async () => {
+        app.run('REACH', 135);
+        app.guide(true);
+        app.station(2, 0);
+        await bot.frames(60);
+      });
+      await page.evaluate(watchPanels);
+      const result = await page.evaluate(async () => {
+        const bolts = [];
+        let far = 0,
+          cards = 0;
+        for (let n = 0; n < 28; n++) {
+          await bot.until(() => !bot.m[218], 'the lift to stop');
+          await bot.frames(8);
+          const { s } = app;
+          if (s.part.key === 'transOil') break;
+          const target = coach.now.target;
+          if (target === 'bolt' || target === 'mount' || target === 'tool') {
+            const [x, y, z] = bot.target.map((v, i) => v - bot.head[i]);
+            far = Math.max(far, Math.hypot(x, y + 0.2, z));
+          }
+          if (target === 'bolt' && (s.part.key === 'clutch' || s.part.key === 'gearbox'))
+            bolts.push(s.nextBolt + 1);
+          const before = panels.card;
+          await bot.act();
+          await bot.frames(8);
+          if (target === 'bolt') cards = Math.max(cards, panels.card - before);
+        }
+        const hidden = panels.hidden;
+        work.showPad(true);
+        await bot.frames(6);
+        return {
+          bolts,
+          far,
+          cards,
+          hidden,
+          visible: panels.visible,
+          gauge: panels.gauge,
+          next: app.s.part.key,
+        };
+      });
+      console.log('Seated transmission', hz, result);
+      assert.deepEqual(result.bolts, [1, 3, 2, 4, 1, 3, 2, 4]);
+      assert.equal(result.next, 'transOil');
+      assert.equal(result.hidden, 0);
+      assert.ok(result.visible > 0, 'Tablet did not refresh on recall');
+      assert.ok(result.gauge > 0, 'No live gauge while turning');
+      assert.ok(result.cards <= 5, 'Instruction card redrawn for each degree of a turn');
+      assert.ok(result.far < 0.6, 'Too far from the transmission');
+    },
+    '?mode=0',
+    JSON.stringify(sim.save()),
+    hz,
+  );
+};
+
 /** The payoff: drive the repaired car against itself with hands on the wheel. */
 const payoff =
   (vehicle, part, course, device = 'quest3') =>
@@ -329,6 +410,7 @@ const payoff =
         await run((course) => app.act('drive:' + course), course);
         await run(() => bot.frames(60));
         assert.equal(await run(() => coach.id), 'drive.start');
+        await run(watchPanels);
         assert.ok(await run(() => bot.m[270] > 0), 'There is no record of how the car arrived');
         await run(() => bot.race(bot.target));
         await run(() => bot.frames(40));
@@ -339,6 +421,7 @@ const payoff =
           m: [...bot.m.slice(270, 286)],
         }));
         assert.equal(end.id, 'drive.done', JSON.stringify(end));
+        assert.equal(await run(() => panels.hidden), 0, 'Uploading a hidden road tablet');
         assert.ok(end.gates >= 4 && end.road === 360);
         assert.equal(end.m[15], 1, 'The car never passed its own ghost');
         await run(() => bot.act());
@@ -469,6 +552,8 @@ const scenarios = {
   'job-weld-hands': job(1, 138, 'android'),
   career,
   'saved-v12': cassini,
+  'seated-transmission-60': transmission(60),
+  'seated-transmission-90': transmission(90),
   'drive-tarmac': payoff(0, 106, 0),
   'drive-gravel-hands': payoff(3, 103, 1, 'android'),
 };

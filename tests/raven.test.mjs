@@ -4,6 +4,8 @@ import { game, advance } from './driver.mjs';
 import { Workshop } from '../web/controller.js';
 import { Coach } from '../web/coach.js';
 import { HandWork } from '../web/hands.js';
+import { Camera } from '../web/graphics.js';
+import { toolReading } from '../web/turn.js';
 import { partId, toolId, instrument } from '../web/jobs.js';
 
 async function raven() {
@@ -97,11 +99,46 @@ test('wrong sockets, torque and order stop before a stroke or success feedback',
   assert.equal(a.charge('TIGHTEN', 0, 'xr1'), false);
   assert.match(a.note, /8 Nm/);
   assert.equal(s.current.loose, 3);
+  a.progress(a.notice + 1);
+  assert.equal(a.note, '');
+  assert.equal(a.tone, '');
   a.act('match');
   press(a);
   press(a);
   press(a);
   assert.equal(s.nextStep, 'DYNO');
+});
+
+test('the wrench never signals a seated terminal just before the click', async () => {
+  const a = await raven();
+  open(a);
+  for (let i = 0; i < 5; i++) press(a);
+  assert.ok(a.charge('TIGHTEN', 0));
+  const { start, length } = a.stroke;
+  a.progress(start + length * 0.999);
+  new Camera().write(a.sim.x.input, 1.6, 0, 1 / 90);
+  advance(a.sim, 1 / 90);
+  const row = toolReading(a);
+  assert.equal(a.s.current.loose, 3);
+  assert.equal(row.value, '7.9 / 8 Nm');
+  assert.equal(row.percent, 99);
+  assert.notEqual(row.tone, '#55efab');
+  a.progress(start + length + 1);
+  assert.equal(a.s.current.loose, 2);
+  assert.match(a.note, /^8 Nm/);
+});
+
+test('the instructor and confirmation follow the actual wrench setting within tolerance', async () => {
+  const a = await raven();
+  open(a);
+  for (let i = 0; i < 5; i++) press(a);
+  a.act('torque:-1');
+  assert.equal(a.s.torque, 7);
+  assert.equal(a.s.part.nm, 8);
+  assert.equal(Coach.prototype.fill.call({ app: a }, 'Click at {nm} Nm'), 'Click at 7 Nm');
+  press(a);
+  assert.equal(a.s.current.loose, 2);
+  assert.match(a.note, /^7 Nm/);
 });
 
 test('a handoff cancels a partial turn and the card follows the actual remaining terminal', async () => {

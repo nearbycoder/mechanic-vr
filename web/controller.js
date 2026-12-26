@@ -729,6 +729,7 @@ export class Workshop {
   progress(now) {
     if (this.note && now > this.notice) {
       this.note = '';
+      this.tone = '';
       this.hooks.message?.('', '');
     }
     const w = this.stroke;
@@ -765,7 +766,7 @@ export class Workshop {
             ? label(s) + ' · ' + reading(s)
             : w.step === 'TIGHTEN'
               ? s.part.nm
-                ? s.part.nm + ' Nm · Torque confirmed'
+                ? s.torque + ' Nm · Torque confirmed'
                 : 'Fastener secured'
               : w.step === 'WASH' && s.current.work
                 ? 'Cleaned. Finish the repair.'

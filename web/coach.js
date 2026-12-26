@@ -17,6 +17,7 @@ import {
   bad,
   money,
   boltCount,
+  fasteners,
   complaint,
   vehicles,
   carName,
@@ -403,7 +404,7 @@ export class Coach {
     const words = {
       part: low(label(s)),
       socket: s.part.socket,
-      nm: s.part.nm,
+      nm: s.torque,
       bolt: (app.stroke?.bolt < s.station ? app.stroke.bolt : bolt) + 1,
       bolts: s.station,
       grams: s.weight,
@@ -570,7 +571,9 @@ export class Coach {
       if (place > this.peak) this.peak = place;
       const w = app.stroke;
       const warned = now < this.noteUntil;
+      const bolt = this.now.target === 'bolt';
       const note = warned ? this.note : app.note;
+      const warning = warned || app.tone === 'error' || app.tone === 'warn';
       let text = this.fill((this.bare && line.hand) || line.text);
       if (s.selected === partId.battery && s.fresh && s.mode === 0) {
         const { value, spec } = instrument(s);
@@ -592,14 +595,38 @@ export class Coach {
       ) {
         text =
           'Open Tools → Socket & torque. Change the ' + s.socket + ' mm socket to ' + s.part.socket + ' mm.';
-      }
+      } else if (
+        bolt &&
+        s.tool === toolId.torque &&
+        s.torque !== s.part.nm &&
+        app.sim.fastener(s.selectedBolt, true)
+      )
+        text = 'Open Tools → Socket & torque. Set the wrench to ' + s.part.nm + ' Nm.';
+      const step = bolt && task(app).step;
+      const order = bolt && s.station > 1 ? fasteners(s, step) : null;
+      const spec =
+        bolt && s.part.socket
+          ? '   ·   ' +
+            s.part.socket +
+            ' mm' +
+            (step === 'TIGHTEN' && s.part.nm ? '   ·   ' + s.part.nm + ' Nm' : '')
+          : '';
+      const chip = this.lesson
+        ? 'LESSON  ' + (Math.max(this.peak, place) + 1) + ' / ' + lesson.length
+        : 'NOW';
+      // The small gauge beside the socket carries the live load. Keep the
+      // larger card steady, with the actual bolt sequence and part in view.
       cards.coach({
         title: this.fill(line.title),
         text,
-        note: note || '',
-        tone: warned || app.tone === 'error' || app.tone === 'warn' ? 'warn' : 'good',
-        chip: this.lesson ? 'LESSON  ' + (Math.max(this.peak, place) + 1) + ' / ' + lesson.length : 'NOW',
-        share: w ? w.progress : this.lesson ? (this.peak + 1) / lesson.length : 0,
+        note: bolt && !warning ? '' : note || '',
+        tone: warning ? 'warn' : 'good',
+        chip: bolt ? chip + '   /   ' + label(s) + spec : chip,
+        sequence: order && !warning ? order : null,
+        active: bolt ? (w?.bolt ?? s.selectedBolt) : undefined,
+        loose: bolt ? s.current.loose : 0,
+        fitting: step === 'TIGHTEN',
+        share: w && !bolt ? w.progress : this.lesson ? (this.peak + 1) / lesson.length : 0,
         live: !!w,
       });
     }

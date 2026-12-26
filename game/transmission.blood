@@ -37,7 +37,10 @@ fn transmission(mut w: bxr.World,mut car: Automobile,b: Body) {
         }
         let shaft=mount(mut car,P_INPUT,c,0.259*r,0.031*r,down)
         let selectorAt=c.add(v(0.0,0.093*r,0.0))
-        let forks=mount(mut car,P_SELECTOR,selectorAt,0.23*r,0.034*r)
+        // The two rails are above the shafts. Their retaining clip is on
+        // the bridge beneath the centre fork, accessible from the open case.
+        let forks=mount(mut car,P_SELECTOR,c,0.23*r,0.079*r,down)
+        box(mut w,forks,ALLOY,GRAY,c.add(down.scale(0.066*r)),v(0.166,0.023,0.029).scale(r))
         let sync=mount(mut car,P_SYNC,c,0.231*r,0.065*r,down)
         for sign in [-1.0f32,1.0] {
             let line=c.add(v(sign*0.07*r,0.0,0.0))

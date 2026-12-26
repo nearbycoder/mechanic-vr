@@ -396,6 +396,9 @@ fn dock_cart(mut cell: Workcell,s: Shop,c: Automobile,f: bxr.input.Frame,roll: b
     let turn=1.19f32
     let short=clamp((1.0-arm(s))*3.8,0.0,1.0)
     let gap=0.575*blend(1.0,arm(s),0.6+short*0.4)
+    // There is no fender under the lift. Bring the back row of the tray
+    // in a little for the seated mechanic reaching for the long wrench.
+    if s.view==3 && !cell.roam { gap-=0.037*short }
     let hood=s.view==1 && s.active==1
     let at=f.head.pos
     if cell.roam {
@@ -580,7 +583,21 @@ fn stand_for(c: Automobile,s: Shop,tall: f32) -> (math.Vec3,f32) {
         return (v(0.0,b.deck+lift+0.45,hood_grip(c,s).z+dir*0.47*reach),if b.mid { HALF*2.0 } else { 0.0 })
     }
     if s.view==3 {
-        return (v(at.x,maxf(0.62,at.y-0.36),at.z+0.36*reach),0.0)
+        // The clutch faces along the shaft, including on transverse and
+        // mid-engine layouts. Approach its exposed face through the opening
+        // left by the case. Leave room for a full sweep of the wrench.
+        if p==P_CLUTCH || p==P_FLYWHEEL {
+            let face=c.facing.mul_vec3(c.parts[p].normal)
+            let seat=at.add(face.scale(0.44*reach))
+            return (v(seat.x,maxf(0.52,at.y-0.18),seat.z),std.f32.atan2(face.x,face.z))
+        }
+        if p>P_GEARBOX && p<P_CLUTCH {
+            return (v(at.x,maxf(0.52,at.y-0.235),at.z+0.36*reach),0.0)
+        }
+        // The mount is at the centre of the thick transmission case.
+        // Keep enough clearance below its face for the socket.
+        let height=if p==P_GEARBOX { minf(0.36,0.2+0.16*reach) } else { 0.36f32 }
+        return (v(at.x,maxf(0.62,at.y-height),at.z+0.36*reach),0.0)
     }
     if s.view==2 || b.bike {
         let side=if at.x<0.0 || (b.bike && at.x<0.03) { -1.0f32 } else { 1.0f32 }
@@ -623,7 +640,11 @@ fn follow_job(mut p: Pilot,mut w: bxr.World,c: Automobile,s: Shop,f: bxr.input.F
     let (to,yaw)=approach(c,s,p.cell.tall)
     let flat=v(to.x-f.head.pos.x,0.0,to.z-f.head.pos.z)
     let turn=bxr.input.wrap_angle(yaw-bxr.input.heading(ry_pose(f.rig.yaw))).abs()
-    if !force && !latch && flat.length()<0.27 && turn<0.7 && (to.y-f.head.pos.y).abs()<0.23 { return }
+    // Successive shaft stations are close together. Staying at the end
+    // gear can leave the selector out of reach, or the case at eye level.
+    let shaft=s.view==3 && s.selected>=P_GEARBOX && s.selected<=P_FLYWHEEL
+    let tolerance=if shaft { 0.117*arm(s) } else { 0.27f32 }
+    if !force && !latch && flat.length()<tolerance && turn<0.7 && (to.y-f.head.pos.y).abs()<minf(tolerance,0.23) { return }
     let place=v(to.x,clamp(to.y-f.rig.to_room(f.head).pos.y,-1.13,1.5),to.z)
     // The first frame of a session is still dark, so it starts in place.
     if now { w.rig.stand(f.head,place,yaw) } else { p.moves.go(place,yaw) }

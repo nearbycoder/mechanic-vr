@@ -490,20 +490,21 @@ fn run_visor(mut w: bxr.World,mut p: Pilot,mut j: Stage,mut k: Kit,c: Automobile
     p.cell.flash=maxf(0.0,p.cell.flash-f.dt*2.7)
     show_workcell(mut w,mut p,j,k,c,s,f)
     run_coach(mut w,mut p,c,s,f)
-    // Keep the active bolt and the gauge together when the user turns
-    // their head, even with the tablet stowed. Leave the socket visible.
+    // Place the gauge beside the sight line on the free-hand side. A
+    // world-up offset would put it inside the gearbox under a raised car.
     let turning=c.turning.index<6 && j.work>0.0
     w.set_shown(p.setting,turning)
     if turning {
-        let height=clamp(f.head.pos.sub(c.turning.tip).length(),0.47,1.5)
-        let body=ry(bxr.input.heading(f.head))
-        let side=if option(s,5) { -1.0f32 } else { 1.0f32 }
-        let at=c.turning.tip.add(body.mul_vec3(v(side*0.089,0.182,0.0).scale(height)))
-        let back=body.conjugate().mul_vec3(f.head.pos.sub(at)).normalize_or_zero()
-        let q=body.mul(math.Quat.from_rotation_arc(math.Vec3.Z,back))
+        let ray=c.turning.seat.sub(f.head.pos)
+        let depth=clamp(ray.length()*0.72,0.23,0.88)
+        let left=if hands && p.cell.toolHand<2 { p.cell.toolHand==0 } else { option(s,5) }
+        let side=if left { 0.31f32 } else { -0.31f32 }
+        let right=ry(bxr.input.heading(f.head)).mul_vec3(math.Vec3.X)
+        let down=if s.view==3 { 0.1f32 } else { 0.0f32 }
+        let at=f.head.pos.add(ray.normalize_or_zero().add(right.scale(side)).sub(v(0.0,down,0.0)).scale(depth))
         w.set_pos(p.setting,at)
-        w.set_rot(p.setting,q)
-        w.set_scale(p.setting,v(0.274*height,0.085625*height,1.0))
+        w.set_rot(p.setting,face_head(at,f))
+        w.set_scale(p.setting,v(0.416*depth,0.13*depth,1.0))
     }
     p.cursor[48]=if p.seen { 1.0 } else { 0.0 }
     p.cursor[49]=if p.pinned { 1.0 } else { 0.0 }

@@ -24,6 +24,10 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 
 `node tests/hands.mjs tire` runs one hands scenario, and `PAGES=1` runs them one at a time on a small machine.
 
+Run `node tests/hands.mjs seated` to check the short-reach Raven repair and the saved V12 transmission. At both 60 and 90 simulated Hz, the player fits the seventh gear, synchronizers, selector, clutch and case. The test measures targets from the neck, follows the two cross patterns and checks that the torque gauge stays live while the stowed tablet stays idle. The road scenarios also count tablet uploads.
+
+For repeatable stereo scene counts, use `ONLY=bay,engine,v12,second-bay,road node tools/measure.mjs before` and repeat after a rebuild with `AGAINST=before` and a new label. See the [headset checklist](xr.md) for physical performance tests.
+
 The browser runner starts a temporary loopback server for the test and closes it afterwards. It uses an installed Chrome or Chromium executable, configurable with `CHROME_PATH`. Software WebGL is the portable default. If you have a working Vulkan driver on Linux, try `CHROME_GPU=vulkan npm run test:all`. The automated XR tests are input emulations. Follow the [device checklist](xr.md) on real hardware.
 
 ## Useful captures
@@ -39,6 +43,19 @@ node tools/film.mjs --edit
 Visual arguments are vehicle ID, yaw, pitch, distance, look-at Y, look-at Z, hood open flag and view ID. Captures go to `.work/shots`. The still command updates `public/media`. The film command writes the exterior clips to `.work/reel`.
 
 [film.mjs](../tools/film.mjs) shoots the rest of the reel from inside an emulated headset, played by the test robot. Picture and sound run on one virtual clock, and the sound is the game's own mix rendered offline. `--edit` cuts the takes together, adds the instructor's lines and saves the website stills. It needs FFmpeg with WebP, H.264 and AAC support. The cut list is in the same file. If you change it, update the captions, the chapter times in `index.html` and the length in `tests/site.mjs`. Takes are ignored by Git.
+
+### Repair gallery
+
+These 1920 × 1080 WebP stills in [public/media](../public/media/) are original Mechanic VR gameplay captures under the [project license](../NOTICE.md). They are separate from the trailer frames and excluded from the offline player.
+
+| Still | In-game view |
+| --- | --- |
+| [Cover](../public/media/raven-open.webp) | Red 1971 Morrow Raven 440 with its headlights on and hood raised over the V8, beside the tool wall and Mechanic VR sign. |
+| [Fault](../public/media/raven-tester.webp) | Red and black probes connected across the Raven battery on the circuit panel. The meter reads 10.38 V. |
+| [Repair](../public/media/raven-torque.webp) | The seated player turns a 10 mm socket on the second battery terminal. The wrench reads 7.9 of 8 Nm just before the click. |
+| [Test drive](../public/media/cassini-port.webp) | Gloved hand on the Cassini steering wheel at sunset in Cinder Port. The dash shows sixth gear, 220 km/h and five of six gates. |
+
+For the exterior, use the [sequence camera](../tools/sequence.mjs) on vehicle 0 with the hood open in view 1. Set yaw 0.577, pitch 0.246, distance 6.13 and target (−0.24, 0.803, 0) at 3200 × 1800. The other three frames use the [robot](../tests/robot.mjs) on a seated 72 Hz emulated Quest 3 with one 2560 × 1440 view. Capture the stable DC supply before logging, the second terminal just before the detent and the [saved Cassini](../tests/fixtures/v3-v12.json) after reassembly at 313 m. Scale the PNG frames with Lanczos and encode with FFmpeg libwebp at quality 90.
 
 ## Pages deployment
 

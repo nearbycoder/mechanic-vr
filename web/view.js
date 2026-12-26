@@ -170,8 +170,9 @@ export class Director {
         pitch = 0.057;
         range = this.fit(Math.max(0.569, r * 3.92), Math.max(0.545, r * 3.247), 0.761, 2.24);
       } else if (s.view === 3 || norm[1] < -0.92) {
-        yaw = 0.31;
-        pitch = -1.115;
+        const axial = s.selected === partId.clutch || s.selected === partId.flywheel;
+        yaw = axial ? angle(norm[0], norm[2]) : 0.31;
+        pitch = axial ? -0.39 : -1.115;
         range = this.fit(Math.max(0.662, r * 3.81), Math.max(0.528, r * 3.068), 0.496, 1.68);
       } else {
         const above = norm[1] > 0.8;

@@ -62,18 +62,20 @@ export class Cards {
     this.r.setTexture(slot, surface);
   }
   /** The instructor's card. */
-  coach({ title, text, note, tone, chip, share, live }) {
+  coach({ title, text, note, tone, chip, share, live, sequence, active, loose, fitting }) {
     this.put(
       51,
       820,
       410,
-      [title, text, note, tone, chip, Math.round(share * 200), live].join('|'),
+      [title, text, note, tone, chip, Math.round(share * 200), live, sequence, active, loose, fitting].join(
+        '|',
+      ),
       (g, w, h) => {
         g.font = face(37, 500);
         const rows = wrap(g, text, w - 92, 3);
         // The panel is only as tall as its words, and sits on the edge
         // nearest to the work.
-        const tall = Math.min(h, 196 + rows.length * 47 + (note ? 52 : 0) + 18);
+        const tall = Math.min(h, 196 + rows.length * 47 + (note || sequence ? 56 : 0) + 18);
         const top = h - tall;
         const edge = tone === 'warn' ? '#ffb53b' : live ? '#5dffa9' : '#54cdf5';
         round(g, 0, top, w, tall, 34, '#0b0e14');
@@ -84,11 +86,31 @@ export class Cards {
         g.roundRect(1.5, top + 1.5, w - 3, tall - 3, 33);
         g.stroke();
         g.font = face(21);
-        round(g, 44, top + 30, g.measureText(chip).width + 40, 38, 19, '#222b37');
+        round(g, 44, top + 30, Math.min(w - 88, g.measureText(chip).width + 40), 38, 19, '#222b37');
         write(g, chip, 64, top + 57, face(21), '#9fdcf5', w - 120);
         write(g, title, 44, top + 133, face(57, 800), '#ffffff', w - 84);
         rows.forEach((row, i) => write(g, row, 44, top + 190 + i * 47, face(37, 500), '#e4eaf2', w - 84));
         if (note) write(g, note, 44, h - 47, face(29), tone === 'warn' ? '#ffb53b' : '#7dfcbf', w - 84);
+        if (sequence) {
+          const pitch = Math.min(126, (w - 88) / sequence.length);
+          sequence.forEach((i, n) => {
+            const x = 44 + pitch * n;
+            const done = !!(loose & (1 << i)) !== fitting;
+            const current = i === active;
+            if (n) write(g, '→', x - 21, h - 56, face(36), '#acbacb', 36, 'center');
+            round(g, x, h - 95, pitch - 42, 54, 12, current ? '#78e5ff' : done ? '#154f42' : '#283240');
+            write(
+              g,
+              String(i + 1),
+              x + (pitch - 42) / 2,
+              h - 55,
+              face(38, 800),
+              current ? '#081320' : done ? '#97ffc8' : '#e4eaf2',
+              pitch - 50,
+              'center',
+            );
+          });
+        }
         round(g, 44, h - 28, w - 88, 8, 4, '#2a323e');
         if (share > 0) round(g, 44, h - 28, Math.max(8, (w - 88) * Math.min(1, share)), 8, 4, '#24d27a');
       },

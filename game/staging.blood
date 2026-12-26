@@ -108,7 +108,18 @@ fn part_visible(s: Shop,p: u64,open: bool,bench: bool,preview: bool) -> bool {
     if group==1 && !open && !preview && s.view!=3 && s.view!=4 && CAR_SHAPE[s.vehicle]!=SH_BIKE {
         return p==P_SUMP || p==P_OIL || p==P_FILTER || p==P_EXHAUST
     }
-    if group==3 && p>P_GEARBOX && s.parts[P_GEARBOX].state!=ON_BENCH && s.view!=4 && !preview { return false }
+    // Each valve carries a full helical spring. The opposite bank can
+    // stay covered even while the mechanic is working on the first.
+    if !preview && s.view!=4 && (p==P_VALVES_L || p==P_VALVES_R) {
+        let lid=if p==P_VALVES_L { P_COVER_L } else { P_COVER_R }
+        if in_position(s,lid) { return false }
+    }
+    if group==3 && p>P_GEARBOX && s.view!=4 && !preview {
+        if s.parts[P_GEARBOX].state!=ON_BENCH { return false }
+        // Looking into the bell housing, cut away the gear cluster in
+        // front of the clutch. The exploded view keeps the entire train.
+        if s.view==3 && s.focus==1 && (s.selected==P_CLUTCH || s.selected==P_FLYWHEEL) && p<P_CLUTCH { return false }
+    }
     if p==P_CELLS && s.parts[P_PACK].state==ON_CAR && s.view!=3 && s.view!=4 && !preview { return false }
     if s.view==TRACK || s.view==DYNO || s.view==8 {
         if group==2 || group==3 { return false }
