@@ -246,9 +246,13 @@ priv fn step(
     let ended = m.had_pointer && !pointing
     let joints = shape.is_some()
     let bare = h.kind == bxr.abi.HAND_TRACKED_HAND
+    // A controller can stay connected, with its buttons and stick down, while
+    // both poses are missing. The flat host can still send a mouse button.
+    let controller = h.kind == bxr.abi.HAND_CONTROLLER && (f.mode == bxr.abi.MODE_FLAT
+        || (h.tracked & (bxr.abi.TRACKED_GRIP | bxr.abi.TRACKED_AIM)) != 0)
     // A hand whose joints vanish is lost even if the host still lists it. One that never had any
     // is a host that only reports pinches.
-    let seen = pointing || ended || h.kind == bxr.abi.HAND_CONTROLLER
+    let seen = pointing || ended || controller
         || (bare && (joints || h.trigger > 0.0 || (!m.had_joints && h.tracked != 0)))
     if !seen {
         lose(mut s, mut m, dt)

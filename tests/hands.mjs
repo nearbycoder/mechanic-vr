@@ -434,6 +434,159 @@ const payoff =
       '?mode=free',
     );
 
+// Keep the input source and its gamepad connected. Lose just the requested
+// WebXR poses, upstream of the production host's tracking flags.
+async function occlusion() {
+  const abi = await import('./vendor/blood-xr/host/abi.js');
+  const pose = XRFrame.prototype.getPose;
+  const hidden = new Set();
+  XRFrame.prototype.getPose = function (space, ...args) {
+    return hidden.has(space) ? null : pose.call(this, space, ...args);
+  };
+  window.obscure = (h, grip = true, aim = true) => {
+    const source = bot.hands[h].inputSource;
+    hidden.clear();
+    if (grip) hidden.add(source.gripSpace);
+    if (aim) hidden.add(source.targetRaySpace);
+  };
+  window.sample = (h) => {
+    const at = abi.IN_HANDS + h * abi.HAND_STRIDE;
+    const read = (k) => app.sim.x.input[at + k];
+    return {
+      kind: read(abi.HAND_KIND),
+      tracked: read(abi.HAND_TRACKED),
+      stick: read(abi.HAND_STICK_Y),
+      trigger: read(abi.HAND_TRIGGER),
+      squeeze: read(abi.HAND_SQUEEZE),
+      live: bot.m[68 + h * 24],
+      tool: bot.m[195],
+      stroke: app.stroke?.step,
+    };
+  };
+}
+
+const lostStick = () =>
+  enter('quest3', async (page) => {
+    await order(page, 0, 3);
+    await page.evaluate(occlusion);
+    const result = await page.evaluate(async () => {
+      await bot.walk([-2.13, 0, 1.62]);
+      const distance = async (frames) => {
+        const [x, , z] = bot.head;
+        await bot.frames(frames);
+        return Math.hypot(bot.head[0] - x, bot.head[2] - z);
+      };
+      bot.stick(0, -1);
+      const before = await distance(22);
+      obscure(0);
+      await bot.frames(30);
+      const drift = await distance(40);
+      const lost = sample(0);
+      obscure(0, false, true);
+      const grip = await distance(18);
+      const first = sample(0).tracked;
+      obscure(0, true, false);
+      const aim = await distance(18);
+      const second = sample(0).tracked;
+      bot.stick(0, 0);
+      return { before, drift, lost, grip, aim, first, second };
+    });
+    const { lost, before, drift, grip, aim, first, second } = result;
+    console.log('Connected stick', { before, drift, grip, aim });
+    assert.deepEqual([lost.kind, lost.tracked, lost.stick], [1, 0, -1]);
+    assert.ok(before > 0.1 && grip > 0.1 && aim > 0.1);
+    assert.deepEqual([first, second], [1, 2]);
+    assert.ok(drift < 0.001, 'Walking without a pose');
+    assert.equal(lost.live, 0);
+  });
+
+const lostTool = (powered) => async () => {
+  const sim = await game();
+  if (powered)
+    assert.ok(sim.restore(JSON.parse(readFileSync(new URL('fixtures/v3-v12.json', import.meta.url)))));
+  else sim.require('ACCEPT', 0, 0);
+  repair(sim, true, (s) =>
+    powered
+      ? s.nextStep === 'TIGHTEN' && s.targetPart === partId.gear7
+      : s.nextStep === 'REMOVE' && s.targetPart === partId.battery,
+  );
+  await enter(
+    'quest3',
+    async (page) => {
+      await page.evaluate(occlusion);
+      const result = await page.evaluate(async (powered) => {
+        app.guide(true);
+        app.station(2, 0);
+        await bot.frames(65);
+        const h = powered ? 1 : 0;
+        const initial = coach.id;
+        await bot.look(bot.target);
+        await bot.move(h, bot.target);
+        obscure(h);
+        await bot.frames(3);
+        bot.close(h);
+        await bot.frames(8);
+        const missed = sample(h);
+        bot.close(h, 0);
+        await bot.frames(4);
+        obscure(h, false, false);
+        await bot.frames(32);
+        await bot.grab(h, bot.target);
+        await bot.frames(6);
+        const picked = sample(h).tool;
+        obscure(h);
+        await bot.frames(10);
+        const held = sample(h);
+        obscure(h, false, false);
+        await bot.frames(6);
+        const restored = sample(h);
+        await bot.look(bot.target);
+        await bot.move(h, bot.target, { from: () => bot.at(229), slack: 0.004 });
+        bot.pull(h);
+        await bot.until(() => !!app.stroke, 'tool contact');
+        // The timed clip is one frame from committing. The ratchet has
+        // seated but the wrist has yet to turn.
+        if (powered)
+          await bot.until(
+            () => app.stroke.progress + 1000 / 72 / app.stroke.length >= 1,
+            'last squeeze frame',
+          );
+        else await bot.frames(5);
+        const progress = app.stroke.progress;
+        const loose = app.s.current.loose;
+        obscure(h);
+        await bot.frames(8);
+        const lost = sample(h);
+        await bot.frames(90);
+        const end = [app.s.part.key, app.s.current.loose, app.s.nextStep];
+        bot.pull(h, 0);
+        obscure(h, false, false);
+        await bot.frames(12);
+        await bot.act();
+        await bot.frames(8);
+        const resumed = [app.s.part.key, app.s.current.loose, app.s.nextStep];
+        return { initial, missed, picked, held, restored, loose, progress, lost, end, resumed };
+      }, powered);
+      const { initial, missed, picked, held, restored, lost, loose, progress, end, resumed } = result;
+      console.log('Connected tool', { initial, progress, end, resumed });
+      assert.equal(initial, powered ? 'pliers.take' : 'ratchet.take');
+      if (powered) assert.ok(progress > 0.97 && progress < 1);
+      assert.deepEqual([missed.kind, missed.tracked, missed.squeeze], [1, 0, 1]);
+      assert.equal(missed.tool, 0, 'Grab at a stale pose');
+      assert.deepEqual([held.live, restored.live], [0, 1]);
+      assert.ok(picked && held.tool === picked && restored.tool === picked, 'Dropped a short hold');
+      assert.deepEqual(
+        [lost.kind, lost.tracked, lost.trigger, lost.live, lost.stroke],
+        [1, 0, 1, 0, undefined],
+      );
+      assert.deepEqual(end, [powered ? 'gear7' : 'battery', loose, powered ? 'TIGHTEN' : 'REMOVE']);
+      assert.deepEqual(resumed, powered ? ['sync', 1, 'SEAT'] : ['battery', 1, 'REMOVE']);
+    },
+    '?mode=0',
+    JSON.stringify(sim.save()),
+  );
+};
+
 /** Walking, what stops it, and the fit of the bay to a body. */
 const body = () =>
   enter('quest3', async (page) => {
@@ -530,6 +683,9 @@ const circuit = (device) => () =>
   );
 
 const scenarios = {
+  'tracking-walk': lostStick,
+  'tracking-ratchet': lostTool(false),
+  'tracking-trigger': lostTool(true),
   'circuit-controllers': circuit('quest3s'),
   'circuit-hands': circuit('android'),
   'lesson-controllers': lesson('quest3s'),

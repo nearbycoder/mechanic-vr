@@ -24,6 +24,8 @@ Build first. `npm run build` replaces `dist/`, generates the content tables and 
 
 `node tests/hands.mjs tire` runs one hands scenario, and `PAGES=1` runs them one at a time on a small machine.
 
+Run `node tests/hands.mjs tracking` to hide the grip and aim poses of a connected Quest 3 controller in the emulator. The robot keeps walking input or a trigger down, tries to grab a tool, briefly loses sight of a held tool and interrupts a clip one frame before it seats. It checks that there is no drift or repair while the poses are missing, then resumes walking and completes the work with tracking restored.
+
 Run `node tests/hands.mjs seated` to check the short-reach Raven repair and the saved V12 transmission. At both 60 and 90 simulated Hz, the player fits the seventh gear, synchronizers, selector, clutch and case. The test measures targets from the neck, follows the two cross patterns and checks that the torque gauge stays live while the stowed tablet stays idle. The road scenarios also count tablet uploads.
 
 For repeatable stereo scene counts, use `ONLY=bay,engine,v12,second-bay,road node tools/measure.mjs before` and repeat after a rebuild with `AGAINST=before` and a new label. See the [headset checklist](xr.md) for physical performance tests.

@@ -1,5 +1,39 @@
 namespace mechanic
 
+test "a controller with no poses pauses an existing hold without inventing a press" {
+    let b: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS,0.0)
+    b[bxr.abi.IN_DT]=0.01
+    b[bxr.abi.IN_MODE]=bxr.abi.MODE_VR.to_f32()
+    let h=bxr.abi.IN_HANDS
+    b[h+bxr.abi.HAND_KIND]=bxr.abi.HAND_CONTROLLER.to_f32()
+    b[h+bxr.abi.HAND_TRACKED]=bxr.abi.TRACKED_GRIP.to_f32()
+    b[h+bxr.abi.HAND_GRIP+6]=1.0
+    b[h+bxr.abi.HAND_STICK_Y]= -1.0
+    b[h+bxr.abi.HAND_SQUEEZE]=1.0
+    let t=bxr.input.Tracker.new()
+    t.update(bxr.input.Frame.decode(b))
+    assert t.left().grab.down && t.left().stick.y< -0.9
+    b[h+bxr.abi.HAND_TRACKED]=0.0
+    b[h+bxr.abi.HAND_TRIGGER]=1.0
+    for _ in 0..12u64 {
+        t.update(bxr.input.Frame.decode(b))
+        assert t.left().live && !t.left().tracked && t.left().grab.held
+        assert !t.left().select.held && !t.left().grab.down && t.left().stick.y==0.0
+    }
+    b[h+bxr.abi.HAND_TRIGGER]=0.0
+    b[h+bxr.abi.HAND_TRACKED]=bxr.abi.TRACKED_AIM.to_f32()
+    b[h+bxr.abi.HAND_AIM+6]=1.0
+    t.update(bxr.input.Frame.decode(b))
+    assert t.left().tracked && t.left().grab.held && !t.left().grab.down
+    b[h+bxr.abi.HAND_TRACKED]=0.0
+    let drops=0u64
+    for _ in 0..60u64 {
+        t.update(bxr.input.Frame.decode(b))
+        if t.left().grab.cancelled { drops+=1 }
+    }
+    assert drops==1 && !t.left().live
+}
+
 test "every fitted component has a mechanical mount inside its vehicle" {
     let w=bxr.World.new()
     mesh_stock(mut w)

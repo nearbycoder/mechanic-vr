@@ -27,6 +27,7 @@ The instructor's lines are recorded offline by `node tools/voice.mjs`, which nee
 - The bay sets the player's eye at a comfortable level for each job from the room height of the headset, then adds the player's own trim. The cart's purple buttons and the Comfort page change the same setting.
 - Reach is measured from one stretched arm, or set as a length. It scales the distance to the cart, the board and the work.
 - The left stick walks. Solid boxes around the car, lift posts, hoist and machines stop the body. Standing near a job eases the eye to that job's height, and walking off stands up again.
+- If a connected controller loses both grip and aim, walking and work with that controller stop. A briefly hidden tool stays in hand. Either pose restores tracking, and a fresh stroke can finish the fastener.
 - Stations still move a seated player to every job, so walking is never required.
 
 ## Seated design

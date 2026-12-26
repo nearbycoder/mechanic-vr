@@ -1,6 +1,7 @@
 import { openSession } from '../vendor/blood-xr/host/xr/session.js';
 import { createXRInput } from '../vendor/blood-xr/host/xr/input.js';
 import { createQuality } from '../vendor/blood-xr/host/xr/adapt.js';
+import * as abi from '../vendor/blood-xr/host/abi.js';
 import { Tablet } from './tablet.js';
 import { clamp } from './graphics.js';
 import { parts } from './jobs.js';
@@ -247,6 +248,17 @@ export async function startHeadset({ app, r, onEnd, step, fail }) {
     }
     try {
       input.write(frame, pose, x.input);
+      // Timed work can finish in step(), before Blood sends the release.
+      // Losing both poses must never count as a guided short press.
+      const source = app.stroke?.source;
+      if (source === 'xr0' || source === 'xr1') {
+        const at = abi.IN_HANDS + (source === 'xr0' ? 0 : abi.HAND_STRIDE);
+        if (
+          x.input[at + abi.HAND_KIND] === abi.HAND_CONTROLLER &&
+          !(x.input[at + abi.HAND_TRACKED] & (abi.TRACKED_GRIP | abi.TRACKED_AIM))
+        )
+          app.release(source, true);
+      }
       const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0;
       last = now;
       step(now, dt);
