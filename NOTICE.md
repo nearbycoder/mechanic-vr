@@ -6,7 +6,7 @@ Mechanic VR is distributed under the [MIT license](LICENSE), including the origi
 
 The game includes a source snapshot of [Blood XR at 5dfcc100](https://github.com/nearbycoder/blood-xr/tree/5dfcc100f41668ed5d7a519832dc43625283fdbc), copyright 2026 Josh Hamilton, under its [MIT license](vendor/blood-xr/LICENSE). The notice covers the selected [engine packages](vendor/blood-xr/engine), browser host, derived native host and build helpers, including the installer in `.github`. The [local extensions](vendor/blood-xr/README.md) are documented alongside the source.
 
-The Blood compiler and the math package come from [anomalyco/blood](https://github.com/anomalyco/blood/tree/v0.0.19). The compiler is installed separately. Its version and the math source commit are pinned in [workspace.blood](workspace.blood) and [package.lock](package.lock).
+The Blood compiler and the math package come from [anomalyco/blood](https://github.com/anomalyco/blood/tree/v0.0.24). The compiler is installed separately. Its version and the math source commit are pinned in [workspace.blood](workspace.blood) and [package.lock](package.lock).
 
 ## Fonts and development tools
 

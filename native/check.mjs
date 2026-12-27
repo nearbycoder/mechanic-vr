@@ -138,8 +138,7 @@ if (process.argv.includes('--android')) {
   const dir = ndk + '/toolchains/llvm/prebuilt/';
   const bin = dir + readdirSync(dir)[0] + '/bin/';
   run('blood', [...args, '--target', 'android-arm64', '-o', out + '/libshop.arm64.so'], {
-    BLOOD_CC: resolve('native/cc-android.sh'),
-    BXR_NDK_CLANG: bin + 'clang',
+    BLOOD_CC: bin + 'clang',
   });
   run(bin + 'clang', [
     '--target=aarch64-linux-android29',
