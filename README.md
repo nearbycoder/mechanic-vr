@@ -50,7 +50,7 @@ The [player manual](docs/player-manual.md) covers the controls, your first invoi
 
 ## Build from source
 
-Use Node.js 22 or later, npm, Git, the pinned Blood 0.0.24 compiler, Clang and LLD with `wasm-ld`. Use LLVM 19 or later on Linux. The installer supports Linux x86-64 and ARM64, and macOS Apple Silicon.
+Use Node.js 22 or later, npm, Git, the pinned Blood 0.0.28 compiler, Clang and LLD with `wasm-ld`. Use LLVM 19 or later on Linux. The installer supports Linux x86-64 and ARM64, and macOS Apple Silicon.
 
 ```sh
 git clone https://github.com/nearbycoder/mechanic-vr.git
